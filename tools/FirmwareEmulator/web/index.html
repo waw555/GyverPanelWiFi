@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Виртуальная панель GyverPanelWiFi</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header>
+    <div><p>GYVERPANELWIFI / ESP32</p><h1>Виртуальная панель</h1></div>
+    <output id="status" role="status">Загрузка ESP32</output>
+  </header>
+  <main>
+    <section class="display" aria-label="Матрица">
+      <div class="caption"><h2>Матрица</h2><output id="info"></output></div>
+      <div class="screen"><canvas id="panel" aria-label="Виртуальная LED-матрица"></canvas></div>
+      <button id="freeze" type="button" disabled>Стоп-кадр</button>
+    </section>
+    <aside>
+      <form id="effects">
+        <h2>Управление</h2>
+        <label for="effect">Эффект</label>
+        <select id="effect" required disabled></select>
+        <button id="apply" type="submit" disabled>Включить эффект</button>
+      </form>
+      <form id="upload">
+        <h2>Образ прошивки</h2>
+        <label for="image">Файл .bin для эмулятора</label>
+        <input id="image" type="file" accept=".bin,application/octet-stream" required>
+        <button id="boot" type="submit">Загрузить и запустить</button>
+      </form>
+      <details>
+        <summary>Журнал ESP32</summary>
+        <output id="log"></output>
+      </details>
+    </aside>
+  </main>
+</body>
+</html>

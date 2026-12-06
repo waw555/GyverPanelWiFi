@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Эмулятор GyverPanelWiFi</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div><p class="product">GYVERPANELWIFI / V1.14</p><h1>Эмулятор панели</h1></div>
+    <span id="status" role="status">Подготовка</span>
+  </header>
+  <main>
+    <section class="stage" aria-label="Предпросмотр матрицы">
+      <div class="stage-header"><h2>Матрица</h2><output id="dimensions"></output></div>
+      <div class="panel"><canvas id="matrix" aria-label="Светодиоды матрицы. Нажмите на пиксель для просмотра." tabindex="0"></canvas></div>
+      <div class="transport">
+        <button id="play" type="button">Пуск</button>
+        <button id="previous" type="button" aria-label="Предыдущий кадр">−1</button>
+        <button id="next" type="button" aria-label="Следующий кадр">+1</button>
+        <label class="frame-label">Кадр <input id="frame" type="number" min="0" max="1200" value="0"></label>
+        <output id="time">0 мс</output>
+      </div>
+      <div class="timeline"><input id="timeline" type="range" min="0" max="1200" value="0" aria-label="Позиция кадра"></div>
+    </section>
+    <aside>
+      <form id="settings">
+        <h2>Параметры</h2>
+        <label>Эффект <select id="effect" required></select></label>
+        <div class="pair">
+          <label>Ширина <input id="width" type="number" min="1" max="128" value="30" required></label>
+          <label>Высота <input id="height" type="number" min="1" max="128" value="10" required></label>
+        </div>
+        <label>Начало ленты <select id="corner">
+          <option value="bl">Снизу слева</option><option value="tl">Сверху слева</option>
+          <option value="tr">Сверху справа</option><option value="br">Снизу справа</option>
+        </select></label>
+        <label>Направление <select id="axis"><option value="columns">По столбцам</option><option value="rows">По строкам</option></select></label>
+        <label>Разводка <select id="wiring"><option value="snake">Зигзаг</option><option value="parallel">Параллельная</option></select></label>
+        <div class="pair">
+          <label>Шаг, мс <input id="step" type="number" min="5" max="200" value="20" required></label>
+          <label>Зерно <input id="seed" type="number" min="0" max="65535" value="1337" required></label>
+        </div>
+        <button class="apply" type="submit">Применить и сбросить</button>
+      </form>
+      <section class="inspector" aria-label="Данные выбранного пикселя">
+        <h2>Пиксель</h2>
+        <div><span id="swatch"></span><output id="pixel">Выберите пиксель</output></div>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

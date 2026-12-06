@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Build a full GyverPanelWiFi v1.14 ESP32 flash image for the virtual panel."""
+import argparse
+import csv
+from io import BytesIO
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tarfile
+from tempfile import TemporaryDirectory
+
+TOOL = Path(__file__).resolve().parent
+REPO = TOOL.parents[1]
+SKETCH = Path("firmware/GyverPanelWiFi_v1.14")
+DEFAULT_ARDUINO = Path("/workspace/gyver-arduino")
+FLASH_SIZE = 4 * 1024 * 1024
+APP_OFFSET = 0x10000
+
+
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"Expected exactly one occurrence of {old!r}")
+    return text.replace(old, new)
+
+
+def prepare_sketch(directory, ref):
+    if ref is None and (REPO / SKETCH).is_dir():
+        shutil.copytree(REPO / SKETCH, directory / SKETCH)
+    else:
+        archive = subprocess.check_output(
+            ["git", "archive", ref or "origin/master", "--", str(SKETCH)], cwd=REPO,
+        )
+        with tarfile.open(fileobj=BytesIO(archive)) as files:
+            files.extractall(directory, filter="data")
+    return directory / SKETCH
+
+
+def adapt_sketch(sketch, width, height):
+    hard = sketch / "a_def_hard.h"
+    text = hard.read_text()
+    start = text.index("#if defined(ESP32)\n#define WIDTH")
+    end = text.index("#endif", start)
+    profile = text[start:end]
+    for name, value in {
+        "WIDTH": width, "HEIGHT": height, "USE_MQTT": 0, "USE_WEATHER": 0,
+        "USE_POWER": 0, "USE_E131": 0, "USE_MP3": 0, "USE_TM1637": 0,
+    }.items():
+        profile, count = re.subn(rf"(?m)^(#define {name}[ \t]+)\d+", rf"\g<1>{value}", profile)
+        if count != 1:
+            raise ValueError(f"ESP32 profile is missing {name}")
+    profile += "\n#define LEDS_NUM (WIDTH * HEIGHT)\n"
+    hard.write_text(text[:start] + profile + text[end:])
+
+    main = sketch / f"{sketch.name}.ino"
+    text = main.read_text()
+    for old, new in [
+        ('#include "a_def_soft.h"', '#include "bridge.h"'),
+        ("  FastLED.addLeds<WS2812, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS)",
+         "  FastLED.addLeds(&virtualPanel, leds, NUM_LEDS)"),
+        ("void setup() {", "void setup() {\n  virtualPanelInit();"),
+        ("(int)(analogRead(0) ^ micros())", "1337"),
+        ("  connectToNetwork();", "  // QEMU virtual panel is controlled over UART."),
+        ("  ArduinoOTA.begin();", ""),
+        ("  udp.begin(localPort);", ""),
+        ("  setIdleTimer();\n}", "  setIdleTimer();\n  virtualPanelStart();\n}"),
+        ("void loop() {", "void loop() {\n  virtualPanelRead();"),
+    ]:
+        if old.startswith("#include"):
+            line = next(line for line in text.splitlines() if line.startswith(old))
+            text = replace_once(text, line, line + "\n" + new)
+        else:
+            text = replace_once(text, old, new)
+    main.write_text(text)
+    shutil.copyfile(TOOL / "bridge.h", sketch / "bridge.h")
+
+    sd_card = sketch / "sdcard.ino"
+    text = sd_card.read_text()
+    text = replace_once(text, "sd_card_ok = SD.begin(SD_CS_PIN);", "sd_card_ok = spiffs_ok;")
+    sd_card.write_text(text.replace("SD.", "LittleFS."))
+
+
+def make_flash(output, sketch, core, arduino, width, height, sd, directory):
+    partitions = core / "tools/partitions/huge_app.csv"
+    with partitions.open() as table:
+        fs = next(row for row in csv.reader(table, skipinitialspace=True) if row and row[0] == "spiffs")
+    fs_offset, fs_size = int(fs[3], 0), int(fs[4], 0)
+    data = sketch / "data"
+    sd_files = data / f"{width}x{height}"
+    if sd:
+        sd_files.mkdir(exist_ok=True)
+        for out_file in sorted(sd.glob("*.out")):
+            shutil.copyfile(out_file, sd_files / out_file.name)
+        if not any(sd_files.glob("*.out")):
+            raise ValueError("--sd must contain Jinx! .out files")
+    else:
+        sd_files.mkdir(exist_ok=True)
+        # Jinx! frames contain a marker byte followed by RGB pixels in strip order.
+        with (sd_files / "demo.out").open("wb") as file:
+            for frame in range(min(32, 262144 // (width * height * 3 + 1))):
+                file.write(bytes([0]) + bytes(
+                    channel
+                    for pixel in range(width * height)
+                    for channel in (
+                        (pixel * 5 + frame * 8) % 256,
+                        (pixel * 3 + frame * 4) % 256,
+                        (pixel * 7 - frame * 8) % 256,
+                    )
+                ))
+    packers = list((arduino / "data/packages/esp8266/tools/mklittlefs").glob("*/mklittlefs"))
+    if not packers:
+        raise ValueError("mklittlefs is missing; install ESP8266 core 2.7.4 or provide its toolchain")
+    fs_image = directory / "littlefs.bin"
+    subprocess.run([str(packers[0]), "-c", str(data), "-b", "4096", "-p", "256",
+                    "-s", str(fs_size), str(fs_image)], check=True)
+    layout = [
+        (0x1000, core / "tools/sdk/bin/bootloader_dio_40m.bin"),
+        (0x8000, output / f"{sketch.name}.ino.partitions.bin"),
+        (0xE000, core / "tools/partitions/boot_app0.bin"),
+        (APP_OFFSET, output / f"{sketch.name}.ino.bin"),
+        (fs_offset, fs_image),
+    ]
+    flash = bytearray(b"\xff" * FLASH_SIZE)
+    limit = 0
+    for offset, path in layout:
+        content = path.read_bytes()
+        if offset < limit or offset + len(content) > FLASH_SIZE:
+            raise ValueError(f"Flash section is out of bounds: {path.name}")
+        flash[offset:offset + len(content)] = content
+        limit = offset + len(content)
+    (output / "GyverPanelWiFi-v1.14-flash.bin").write_bytes(flash)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arduino", type=Path, default=DEFAULT_ARDUINO)
+    parser.add_argument("--ref", help="Git ref with v1.14; otherwise use the local sketch if present")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--width", type=int, default=16)
+    parser.add_argument("--height", type=int, default=16)
+    parser.add_argument("--sd", type=Path, help="Directory with Jinx! .out files for this matrix size")
+    args = parser.parse_args()
+    if not (1 <= args.width <= 127 and 1 <= args.height <= 127):
+        parser.error("Matrix dimensions must be in 1..127")
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    core = args.arduino / "data/packages/esp32/hardware/esp32/1.0.6"
+    env = os.environ.copy()
+    if (args.arduino / "python").is_dir():
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(args.arduino / "python"), env.get("PYTHONPATH")]))
+    with TemporaryDirectory(prefix="gyver-firmware-") as work:
+        directory = Path(work)
+        sketch = prepare_sketch(directory, args.ref)
+        adapt_sketch(sketch, args.width, args.height)
+        subprocess.run(
+            [str(args.arduino / "bin/arduino-cli"), "--config-file", str(args.arduino / "arduino-cli.yaml"),
+             "compile", "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app,FlashMode=dio",
+             "--jobs", "4", "--libraries", str(REPO / "libraries"),
+             "--build-property", f"runtime.tools.ctags.path={args.arduino / 'bin'}",
+             "--build-property", "compiler.c.elf.extra_flags="
+             "-Wl,--wrap=esp_dport_access_stall_other_cpu_start "
+             "-Wl,--wrap=esp_dport_access_stall_other_cpu_end",
+             "--output-dir", str(output), str(sketch)],
+            check=True, env=env,
+        )
+        make_flash(output, sketch, core, args.arduino, args.width, args.height, args.sd, directory)
+    print(output / "GyverPanelWiFi-v1.14-flash.bin")
+
+
+if __name__ == "__main__":
+    main()
