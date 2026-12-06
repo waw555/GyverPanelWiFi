@@ -122,6 +122,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.emulator = emulator
         super().__init__(*args, directory=str(TOOL / "web"), **kwargs)
 
+    def log_message(self, format, *args):
+        try:
+            super().log_message(format, *args)
+        except OSError:
+            # The cloud terminal can detach while the HTTP server is still running.
+            pass
+
     def log_request(self, code="-", size="-"):
         if self.path not in ("/api/frame", "/api/status") or str(code)[0] != "2":
             super().log_request(code, size)

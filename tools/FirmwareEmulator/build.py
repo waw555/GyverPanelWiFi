@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a full GyverPanelWiFi v1.14 ESP32 flash image for the virtual panel."""
+"""Build a full GyverPanelWiFi ESP32 flash image for the virtual panel."""
 import argparse
 import csv
 from io import BytesIO
@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 
 TOOL = Path(__file__).resolve().parent
 REPO = TOOL.parents[1]
-SKETCH = Path("firmware/GyverPanelWiFi_v1.14")
+SKETCH = Path("firmware/GyverPanelWiFi_v1.15")
+LEGACY_SKETCH = Path("firmware/GyverPanelWiFi_v1.14")
 DEFAULT_ARDUINO = Path("/workspace/gyver-arduino")
 FLASH_SIZE = 4 * 1024 * 1024
 APP_OFFSET = 0x10000
@@ -27,17 +28,24 @@ def replace_once(text, old, new):
 
 def prepare_sketch(directory, ref):
     if ref is None and (REPO / SKETCH).is_dir():
-        shutil.copytree(REPO / SKETCH, directory / SKETCH)
-    else:
-        archive = subprocess.check_output(
-            ["git", "archive", ref or "origin/master", "--", str(SKETCH)], cwd=REPO,
-        )
-        with tarfile.open(fileobj=BytesIO(archive)) as files:
-            files.extractall(directory, filter="data")
-    return directory / SKETCH
+        shutil.copytree(REPO / SKETCH, directory / SKETCH, ignore=shutil.ignore_patterns("*.zip"))
+        return directory / SKETCH
+
+    revision = ref or "origin/master"
+    for sketch in (SKETCH, LEGACY_SKETCH):
+        main = sketch / f"{sketch.name}.ino"
+        if subprocess.run(["git", "cat-file", "-e", f"{revision}:{main.as_posix()}"],
+                          cwd=REPO, stderr=subprocess.DEVNULL).returncode == 0:
+            archive = subprocess.check_output(
+                ["git", "archive", revision, "--", sketch.as_posix()], cwd=REPO,
+            )
+            with tarfile.open(fileobj=BytesIO(archive)) as files:
+                files.extractall(directory, filter="data")
+            return directory / sketch
+    raise ValueError(f"No supported firmware sketch in {revision}")
 
 
-def adapt_sketch(sketch, width, height):
+def adapt_sketch(sketch, width, height, matrix_options):
     hard = sketch / "a_def_hard.h"
     text = hard.read_text()
     start = text.index("#if defined(ESP32)\n#define WIDTH")
@@ -46,11 +54,11 @@ def adapt_sketch(sketch, width, height):
     for name, value in {
         "WIDTH": width, "HEIGHT": height, "USE_MQTT": 0, "USE_WEATHER": 0,
         "USE_POWER": 0, "USE_E131": 0, "USE_MP3": 0, "USE_TM1637": 0,
+        **matrix_options,
     }.items():
         profile, count = re.subn(rf"(?m)^(#define {name}[ \t]+)\d+", rf"\g<1>{value}", profile)
         if count != 1:
             raise ValueError(f"ESP32 profile is missing {name}")
-    profile += "\n#define LEDS_NUM (WIDTH * HEIGHT)\n"
     hard.write_text(text[:start] + profile + text[end:])
 
     main = sketch / f"{sketch.name}.ino"
@@ -129,20 +137,38 @@ def make_flash(output, sketch, core, arduino, width, height, sd, directory):
             raise ValueError(f"Flash section is out of bounds: {path.name}")
         flash[offset:offset + len(content)] = content
         limit = offset + len(content)
-    (output / "GyverPanelWiFi-v1.14-flash.bin").write_bytes(flash)
+    image = output / f"{sketch.name.replace('_v', '-v')}-flash.bin"
+    image.write_bytes(flash)
+    return image
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arduino", type=Path, default=DEFAULT_ARDUINO)
-    parser.add_argument("--ref", help="Git ref with v1.14; otherwise use the local sketch if present")
+    parser.add_argument("--ref", help="Git ref with a supported firmware sketch; defaults to the current working sketch")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--width", type=int, default=16)
     parser.add_argument("--height", type=int, default=16)
+    parser.add_argument("--angle", type=int, choices=range(4),
+                        help="First LED corner: 0 bottom left, 1 top left, 2 top right, 3 bottom right")
+    parser.add_argument("--direction", type=int, choices=range(4),
+                        help="First strip direction: 0 right, 1 up, 2 left, 3 down")
+    parser.add_argument("--layout", choices=("serpentine", "parallel"),
+                        help="Strip routing (defaults to the sketch setting)")
     parser.add_argument("--sd", type=Path, help="Directory with Jinx! .out files for this matrix size")
     args = parser.parse_args()
     if not (1 <= args.width <= 127 and 1 <= args.height <= 127):
         parser.error("Matrix dimensions must be in 1..127")
+    if (args.angle is None) != (args.direction is None):
+        parser.error("--angle and --direction must be supplied together")
+    matrix_options = {}
+    if args.angle is not None:
+        allowed = ((0, 1), (0, 3), (2, 3), (2, 1))
+        if args.direction not in allowed[args.angle]:
+            parser.error("--direction must point into the matrix from --angle")
+        matrix_options.update(CONNECTION_ANGLE=args.angle, STRIP_DIRECTION=args.direction)
+    if args.layout is not None:
+        matrix_options["MATRIX_TYPE"] = int(args.layout == "parallel")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     core = args.arduino / "data/packages/esp32/hardware/esp32/1.0.6"
@@ -152,7 +178,7 @@ def main():
     with TemporaryDirectory(prefix="gyver-firmware-") as work:
         directory = Path(work)
         sketch = prepare_sketch(directory, args.ref)
-        adapt_sketch(sketch, args.width, args.height)
+        adapt_sketch(sketch, args.width, args.height, matrix_options)
         subprocess.run(
             [str(args.arduino / "bin/arduino-cli"), "--config-file", str(args.arduino / "arduino-cli.yaml"),
              "compile", "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app,FlashMode=dio",
@@ -164,8 +190,8 @@ def main():
              "--output-dir", str(output), str(sketch)],
             check=True, env=env,
         )
-        make_flash(output, sketch, core, args.arduino, args.width, args.height, args.sd, directory)
-    print(output / "GyverPanelWiFi-v1.14-flash.bin")
+        image = make_flash(output, sketch, core, args.arduino, args.width, args.height, args.sd, directory)
+    print(image)
 
 
 if __name__ == "__main__":

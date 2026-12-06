@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a native renderer from the v1.14 sources and serve its debugger."""
+"""Build a native renderer from the firmware sources and serve its debugger."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -12,7 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 
 TOOL = Path(__file__).resolve().parent
 REPO = TOOL.parents[1]
-SKETCH = Path("firmware/GyverPanelWiFi_v1.14/effects.ino")
+SKETCH = Path("firmware/GyverPanelWiFi_v1.15/effects.ino")
+LEGACY_SKETCH = Path("firmware/GyverPanelWiFi_v1.14/effects.ino")
 FASTLED = REPO / "libraries/FastLED/src"
 EFFECTS = {
     48: ("Светлячки 2", "lightersRoutine2"),
@@ -30,7 +31,7 @@ def source(path, ref):
         return (REPO / path).read_text(encoding="utf-8-sig")
     return subprocess.check_output(
         ["git", "show", f"{ref or 'origin/master'}:{path.as_posix()}"],
-        cwd=REPO, encoding="utf-8-sig",
+        cwd=REPO, encoding="utf-8-sig", stderr=subprocess.DEVNULL,
     )
 
 
@@ -43,7 +44,10 @@ def function(text, signature):
 
 
 def build_renderer(directory, ref):
-    firmware = source(SKETCH, ref)
+    try:
+        firmware = source(SKETCH, ref)
+    except subprocess.CalledProcessError:
+        firmware = source(LEGACY_SKETCH, ref)
     signatures = [rf"void {symbol}\(\s*\)" for _, symbol in EFFECTS.values()]
     signatures += [
         r"void addGlitter\([^\n]*\)", r"void nblendU8TowardU8\([^\n]*\)",
@@ -77,6 +81,13 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, renderer, **kwargs):
         self.renderer = renderer
         super().__init__(*args, directory=str(TOOL / "web"), **kwargs)
+
+    def log_message(self, format, *args):
+        try:
+            super().log_message(format, *args)
+        except OSError:
+            # The cloud terminal can detach while the HTTP server is still running.
+            pass
 
     def send_data(self, content, mime):
         self.send_response(200)

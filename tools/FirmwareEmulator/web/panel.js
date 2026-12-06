@@ -3,6 +3,7 @@ const canvas = get("panel");
 const context = canvas.getContext("2d");
 let paused = false;
 let uploading = false;
+let connected = false;
 let lastFrame;
 let names = [];
 let lastSelection;
@@ -11,6 +12,13 @@ let error = "";
 function setStatus(message) {
   get("status").textContent = error || message;
   get("status").toggleAttribute("data-error", Boolean(error));
+}
+
+function setConnection(available) {
+  connected = available;
+  get("connection-help").hidden = available;
+  get("image").disabled = !available;
+  get("boot").disabled = !available || uploading;
 }
 
 function draw() {
@@ -39,7 +47,7 @@ function draw() {
 async function request(path, options) {
   const response = await fetch(path, options);
   if (!response.ok) {
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     throw new Error(data.error || "Ошибка сервера");
   }
   return response;
@@ -59,6 +67,8 @@ async function pollStatus() {
       const response = await request("/api/status");
       const state = await response.json();
       if (!uploading) {
+        if (!Array.isArray(state.effects)) throw new Error("Сервер эмулятора недоступен");
+        setConnection(true);
         setEffects(state.effects);
         if (state.selected !== lastSelection) {
           lastSelection = state.selected;
@@ -71,16 +81,17 @@ async function pollStatus() {
         setStatus(message);
       }
     }
-  } catch (failure) {
-    error = failure.message;
-    setStatus("");
+  } catch {
+    setConnection(false);
+    setEffects([]);
+    setStatus("Сервер эмулятора недоступен");
   }
   setTimeout(pollStatus, 500);
 }
 
 async function pollFrame() {
   try {
-    if (!paused && !uploading) {
+    if (connected && !paused && !uploading) {
       const frame = new Uint8Array(await (await request("/api/frame")).arrayBuffer());
       if (!paused && !uploading && frame.length > 3 && frame.length === 3 + frame[0] * frame[1] * 3) {
         lastFrame = frame;
@@ -88,9 +99,8 @@ async function pollFrame() {
         draw();
       }
     }
-  } catch (failure) {
-    error = failure.message;
-    setStatus("");
+  } catch {
+    // The status poll checks the connection and updates the controls.
   }
   setTimeout(pollFrame, 50);
 }
@@ -134,10 +144,14 @@ get("upload").onsubmit = async event => {
     setStatus("");
   } finally {
     uploading = false;
-    get("boot").disabled = false;
+    get("boot").disabled = !connected;
   }
 };
 
 new ResizeObserver(draw).observe(canvas.parentElement);
-pollStatus();
-pollFrame();
+if (location.protocol === "file:") {
+  setStatus("Открыт HTML-файл. Запустите serve.py");
+} else {
+  pollStatus();
+  pollFrame();
+}

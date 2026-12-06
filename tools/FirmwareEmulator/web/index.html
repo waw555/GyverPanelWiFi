@@ -10,8 +10,11 @@
 <body>
   <header>
     <div><p>GYVERPANELWIFI / ESP32</p><h1>Виртуальная панель</h1></div>
-    <output id="status" role="status">Загрузка ESP32</output>
+    <output id="status" role="status">Подключение к серверу эмулятора</output>
   </header>
+  <p id="connection-help" role="note">Откройте страницу по адресу сервера <code>serve.py</code>.
+    Если вы открыли <code>index.html</code> как файл, запустите сервер и откройте
+    адрес, указанный в терминале.</p>
   <main>
     <section class="display" aria-label="Матрица">
       <div class="caption"><h2>Матрица</h2><output id="info"></output></div>
@@ -28,8 +31,8 @@
       <form id="upload">
         <h2>Образ прошивки</h2>
         <label for="image">Файл .bin для эмулятора</label>
-        <input id="image" type="file" accept=".bin,application/octet-stream" required>
-        <button id="boot" type="submit">Загрузить и запустить</button>
+        <input id="image" type="file" accept=".bin,application/octet-stream" required disabled>
+        <button id="boot" type="submit" disabled>Загрузить и запустить</button>
       </form>
       <details>
         <summary>Журнал ESP32</summary>
