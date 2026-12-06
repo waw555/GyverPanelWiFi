@@ -8,6 +8,8 @@ let lastFrame;
 let names = [];
 let lastSelection;
 let error = "";
+let canConfigure = false;
+let loadedConfig = null;
 
 function setStatus(message) {
   get("status").textContent = error || message;
@@ -74,6 +76,9 @@ async function pollStatus() {
           lastSelection = state.selected;
           if (state.selected !== null) get("effect").value = state.selected;
         }
+        canConfigure = Boolean(state.configuration);
+        if (!canConfigure) { loadedConfig = null; get("configuration").hidden = true; }
+        else if (names.length && loadedConfig !== get("effect").value) refreshConfig();
         get("log").textContent = state.log;
         const message = !state.running ? "ESP32 остановлен" :
           state.timedOut ? "UART-мост не ответил. Проверьте журнал ESP32" :
@@ -133,6 +138,7 @@ get("upload").onsubmit = async event => {
     await request("/api/firmware", { method: "POST", body: file });
     setEffects([]);
     lastSelection = null;
+    loadedConfig = null;
     lastFrame = null;
     context.clearRect(0, 0, canvas.width, canvas.height);
     get("info").textContent = "";
@@ -155,3 +161,32 @@ if (location.protocol === "file:") {
   pollStatus();
   pollFrame();
 }
+
+async function changeConfig(action) {
+  const id = Number(get("effect").value);
+  const fields = get("configuration").elements;
+  const body = {id, action};
+  if (action === "write") {
+    for (const name of ["speed", "contrast", "density", "style"]) body[name] = Number(fields[name].value);
+  }
+  const state = await (await request("/api/config", {method:"POST", body:JSON.stringify(body)})).json();
+  if (id !== Number(get("effect").value)) return;
+  for (const name of ["speed", "contrast", "density", "style"]) fields[name].value = state[name];
+  get("configuration").hidden = false;
+}
+
+function refreshConfig() {
+  if (!canConfigure) return;
+  loadedConfig = get("effect").value;
+  get("configuration").hidden = true;
+  changeConfig("read").catch(failure => { error = failure.message; setStatus(""); });
+}
+
+get("effect").addEventListener("change", refreshConfig);
+get("configuration").onsubmit = event => {
+  event.preventDefault();
+  changeConfig("write").catch(failure => { error = failure.message; setStatus(""); });
+};
+get("reset-config").onclick = () => {
+  changeConfig("reset").catch(failure => { error = failure.message; setStatus(""); });
+};

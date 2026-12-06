@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
-from threading import Lock, Thread
+from threading import Condition, Lock, Thread
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -26,6 +26,10 @@ class Firmware:
         flash = Path(self.directory.name) / "flash.bin"
         flash.write_bytes(image)
         self.lock = Lock()
+        self.ready = Condition(self.lock)
+        self.configuration = False
+        self.config_reply = None
+        self.config_lock = Lock()
         self.effects = []
         self.selected = None
         self.frame = b""
@@ -63,6 +67,11 @@ class Firmware:
                 selection = re.search(rb"@GPS (\d+)\r?\n$", line)
                 if event >= 0:
                     self.effects = line[event + 5:].decode(errors="replace").strip().split(",")
+                elif line.rstrip().endswith(b"@GPA 1"):
+                    self.configuration = True
+                elif match := re.search(rb"@GPC (\d+) (\d+) (\d+) (\d+) (\d+)\r?\n$", line):
+                    self.config_reply = tuple(map(int, match.groups()))
+                    self.ready.notify_all()
                 elif selection:
                     self.selected = int(selection[1])
                 elif line.strip():
@@ -75,9 +84,34 @@ class Firmware:
             self.process.stdin.write(f"{effect}\n".encode())
             self.process.stdin.flush()
 
+    def config(self, payload):
+        if not isinstance(payload, dict) or type(payload.get("id")) is not int:
+            raise ValueError("Неверный номер эффекта")
+        effect = payload["id"]
+        action = payload.get("action")
+        if action in ("read", "reset"):
+            command = f"{'Q' if action == 'read' else 'R'} {effect}"
+        elif action == "write":
+            values = [payload.get(name) for name in ("speed", "contrast", "density", "style")]
+            if any(type(n) is not int or not 0 <= n <= 255 for n in values) or values[1] < 10:
+                raise ValueError("Неверные параметры эффекта")
+            command = " ".join(map(str, ["P", effect, *values]))
+        else:
+            raise ValueError("Неизвестная операция")
+        with self.config_lock, self.ready:
+            if not self.configuration or not 0 <= effect < len(self.effects):
+                raise ValueError("Настройки недоступны для загруженного образа")
+            self.config_reply = None
+            self.process.stdin.write((command + "\n").encode())
+            self.process.stdin.flush()
+            if not self.ready.wait_for(lambda: self.config_reply is not None and
+                                       self.config_reply[0] == effect, timeout=3):
+                raise ValueError("Прошивка не ответила на запрос параметров")
+            return dict(zip(("id", "speed", "contrast", "density", "style"), self.config_reply))
+
     def status(self):
         with self.lock:
-            return dict(effects=self.effects, selected=self.selected, log="\n".join(self.log),
+            return dict(effects=self.effects, selected=self.selected, configuration=self.configuration, log="\n".join(self.log),
                         running=self.process.poll() is None, timedOut=not self.effects and monotonic() - self.started > 12)
 
     def close(self):
@@ -154,12 +188,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ("/api/firmware", "/api/effect"):
+        if path not in ("/api/firmware", "/api/effect", "/api/config"):
             self.send_error(404)
             return
         try:
             size = int(self.headers.get("Content-Length", "-1"))
-            limit = FLASH_SIZE if path == "/api/firmware" else 3
+            limit = {"/api/firmware": FLASH_SIZE, "/api/effect": 3, "/api/config": 256}[path]
             if not 1 <= size <= limit:
                 raise ValueError("Недопустимый размер запроса")
             self.connection.settimeout(10)
@@ -168,6 +202,9 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError("Неполный запрос")
             if path == "/api/firmware":
                 self.emulator.load(body)
+            elif path == "/api/config":
+                self.reply(self.emulator.firmware.config(json.loads(body)))
+                return
             else:
                 if not body.isdigit():
                     raise ValueError("Некорректный номер эффекта")

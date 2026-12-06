@@ -56,21 +56,62 @@ static void virtualPanelStart() {
     clockOverlayEnabled = false;
     Serial.print("@GPE ");
     Serial.println(EFFECT_LIST);
+    #if defined(MC_GENERATIVE_FIRST)
+    Serial.println("@GPA 1");
+    #endif
     virtualPanelSelect(MC_RAINBOW2);
 }
 
+#if defined(MC_GENERATIVE_FIRST)
+void resetPanelEffect(uint8_t effect);
+void putEffectSpeed(uint8_t effect, uint8_t speed);
+void putEffectContrast(uint8_t effect, uint8_t contrast);
+void putScaleForEffect(uint8_t effect, uint8_t value);
+void putScaleForEffect2(uint8_t effect, uint8_t value);
+void setTimersForMode(uint8_t effect);
+
+static void virtualPanelConfigure(const char *command) {
+    unsigned id, speed, contrast, density, style;
+    char extra;
+    if (sscanf(command, "Q %u %c", &id, &extra) == 1 && id < MAX_EFFECT) {
+        Serial.printf("@GPC %u %u %u %u %u\n", id, 255 - effectSpeed[id], effectContrast[id],
+                      effectScaleParam[id], effectScaleParam2[id]);
+    } else if (sscanf(command, "R %u %c", &id, &extra) == 1 && id < MAX_EFFECT) {
+        resetPanelEffect(id);
+        if (id == thisMode) setTimersForMode(id);
+        Serial.printf("@GPC %u %u %u %u %u\n", id, 255 - effectSpeed[id], effectContrast[id],
+                      effectScaleParam[id], effectScaleParam2[id]);
+    } else if (sscanf(command, "P %u %u %u %u %u %c", &id, &speed, &contrast, &density, &style, &extra) == 5 &&
+               id < MAX_EFFECT && speed <= 255 && contrast >= 10 && contrast <= 255 && density <= 255 && style <= 255) {
+        putEffectSpeed(id, 255 - speed);
+        putEffectContrast(id, contrast);
+        putScaleForEffect(id, density);
+        putScaleForEffect2(id, style);
+        if (id == thisMode) setTimersForMode(id);
+        Serial.printf("@GPC %u %u %u %u %u\n", id, 255 - effectSpeed[id], effectContrast[id],
+                      effectScaleParam[id], effectScaleParam2[id]);
+    }
+}
+#endif
+
 static void virtualPanelRead() {
-    static unsigned selection = 0;
-    static bool hasDigits = false;
+    static char command[32];
+    static size_t length = 0;
     while (Serial.available() > 0) {
         const int byte = Serial.read();
-        if (byte >= '0' && byte <= '9') {
-            if (selection < 1000) selection = selection * 10 + byte - '0';
-            hasDigits = true;
-        } else {
-            if (byte == '\n' && hasDigits) virtualPanelSelect(selection);
-            selection = 0;
-            hasDigits = false;
+        if (byte == '\n') {
+            if (length && length < sizeof command) {
+                command[length] = '\0';
+                #if defined(MC_GENERATIVE_FIRST)
+                virtualPanelConfigure(command);
+                #endif
+                char *end;
+                const unsigned long effect = strtoul(command, &end, 10);
+                if (end != command && *end == '\0' && effect < MAX_EFFECT) virtualPanelSelect(effect);
+            }
+            length = 0;
+        } else if (length < sizeof command) {
+            command[length++] = char(byte);
         }
     }
 }

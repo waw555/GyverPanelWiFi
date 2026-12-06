@@ -28,7 +28,15 @@
         <select id="effect" required disabled></select>
         <button id="apply" type="submit" disabled>Включить эффект</button>
       </form>
-      <form id="upload">
+      <form id="configuration" hidden>
+          <label>Скорость <input name="speed" type="number" min="0" max="255" required></label>
+          <label>Яркость эффекта <input name="contrast" type="number" min="10" max="255" required></label>
+          <label>Заполнение <input name="density" type="number" min="0" max="255" required></label>
+          <label>Вариант <input name="style" type="number" min="0" max="255" required></label>
+          <button type="submit">Применить для эмуляции</button>
+          <button id="reset-config" type="button">По умолчанию</button>
+        </form>
+        <form id="upload">
         <h2>Образ прошивки</h2>
         <label for="image">Файл .bin для эмулятора</label>
         <input id="image" type="file" accept=".bin,application/octet-stream" required disabled>

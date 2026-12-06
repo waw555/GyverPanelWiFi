@@ -1,0 +1,360 @@
+#pragma once
+
+// The standalone sketches use a fixed-size LED buffer. These modes share
+// one particle pool and draw in logical panel coordinates.
+struct MatrixPoint {
+  float x, y;
+
+  MatrixPoint operator+(MatrixPoint b) const { return {x + b.x, y + b.y}; }
+  MatrixPoint operator-(MatrixPoint b) const { return {x - b.x, y - b.y}; }
+  MatrixPoint operator*(float scale) const { return {x * scale, y * scale}; }
+  float squared() const { return x * x + y * y; }
+};
+
+struct MatrixParticle {
+  MatrixPoint position, velocity;
+  uint8_t hue, life;
+};
+
+static const uint8_t MATRIX_PARTICLES = 24;
+static MatrixParticle matrixParticles[MATRIX_PARTICLES];
+static MatrixPoint matrixTargets[2];
+static CRGBPalette16 matrixPalette;
+static uint32_t matrixStart;
+static uint32_t matrixEpoch;
+static uint8_t matrixChaosPhase, matrixChaosSaturation;
+static float matrixCohesion, matrixAlignment, matrixSeparation;
+static float matrixAttractorStrength[2];
+
+static const TProgmemRGBPalette16 MATRIX_MAGMA_BACKGROUND FL_PROGMEM = {
+  CRGB::Black, 0x0f001a, 0x1e0034, 0x2d004e, 0x3c0068, CRGB::Indigo,
+  CRGB::Indigo, CRGB::Indigo, CRGB::Indigo, CRGB::Indigo, CRGB::Indigo,
+  0x3c0084, 0x2d0086, 0x1e0087, 0x0f0089, CRGB::DarkBlue
+};
+static const TProgmemRGBPalette16 MATRIX_MAGMA_LEAPERS FL_PROGMEM = {
+  CRGB::Black, 0x001a00, 0x003300, 0x004d00, 0x006600, CRGB::Green,
+  0x239909, 0x45b313, 0x68cc1c, 0x8ae626, CRGB::GreenYellow, 0x94f530,
+  0x7ceb30, 0x63e131, 0x4bd731, CRGB::LimeGreen
+};
+
+static float matrixRandom(float extent) {
+  return random16(1024) * (extent / 1024.0f);
+}
+
+static MatrixPoint matrixRandomPoint(MatrixPoint extent) {
+  return {matrixRandom(extent.x), matrixRandom(extent.y)};
+}
+
+static MatrixPoint matrixDirection(uint8_t phase) {
+  return {(cos8(phase) - 128) / 128.0f, (sin8(phase) - 128) / 128.0f};
+}
+
+static void matrixPlot(MatrixPoint pos, CRGB color) {
+  if (pos.x >= 0 && pos.x < pWIDTH && pos.y >= 0 && pos.y < pHEIGHT) {
+    drawPixelXYF(pos.x, pos.y, color);
+  }
+}
+
+static void matrixWrap(float &position, float extent) {
+  if (position < 0) position += extent;
+  if (position >= extent) position -= extent;
+}
+
+static void matrixBounce(float &position, float &velocity, float limit, float restitution) {
+  if (position < 0 || position > limit) {
+    position = constrain(position, 0.0f, limit);
+    velocity *= -restitution;
+  }
+}
+
+static bool matrixHasViewport(uint8_t mode) {
+  return mode == MC_MATRIX_BOID_VIEW || mode == MC_MATRIX_PALETTE_GRAVITY ||
+         mode == MC_MATRIX_PALETTE_FLOCK;
+}
+
+static void matrixSelectPalette(uint8_t mode, uint32_t epoch) {
+  if (mode == MC_MATRIX_ATTRACT) matrixPalette = CloudColors_p;
+  else if (mode == MC_MATRIX_BUBBLES) matrixPalette = OceanColors_p;
+  else if (mode == MC_MATRIX_MAGMA) matrixPalette = MATRIX_MAGMA_LEAPERS;
+  else if (mode == MC_MATRIX_GRAVITY_FIREBALL) matrixPalette = LavaColors_p;
+  else if (mode == MC_MATRIX_GRAVITY_BALLS) matrixPalette = PartyColors_p;
+  else if (mode == MC_MATRIX_BOID_VIEW) matrixPalette = RainbowColors_p;
+  else if (mode == MC_MATRIX_DUAL_ATTRACT || mode == MC_MATRIX_INVERSE_FLOCK ||
+           mode == MC_MATRIX_FLOW_FIELD) matrixPalette = ForestColors_p;
+  else {
+    switch (epoch % 5) {
+      case 0: matrixPalette = PartyColors_p; break;
+      case 1: matrixPalette = OceanColors_p; break;
+      case 2: matrixPalette = HeatColors_p; break;
+      case 3: matrixPalette = ForestColors_p; break;
+      case 4: matrixPalette = RainbowColors_p; break;
+    }
+  }
+}
+
+static void matrixResetParticle(MatrixParticle &particle, MatrixPoint extent, uint8_t mode) {
+  particle.position = matrixRandomPoint(extent);
+  particle.velocity = matrixDirection(random8()) * (0.25f + matrixRandom(0.65f));
+  particle.hue = random8();
+  particle.life = random8(35, 115);
+  if (mode == MC_MATRIX_FLOW_FIELD || mode == MC_MATRIX_BUBBLES || mode == MC_MATRIX_MAGMA) {
+    particle.position.y = 0;
+    particle.velocity.y = 0.22f + matrixRandom(0.75f);
+  }
+}
+
+static MatrixPoint matrixAttraction(MatrixPoint position, MatrixPoint target, float strength) {
+  const MatrixPoint delta = target - position;
+  return delta * (strength / (2.0f + delta.squared()));
+}
+
+// Compare against the previous frame, so particle order does not bias the flock.
+static MatrixPoint matrixFlockForce(uint8_t index, const MatrixParticle *previous, uint8_t count,
+                                   MatrixPoint extent) {
+  MatrixPoint nearby = {}, matching = {}, separation = {};
+  uint8_t neighbors = 0;
+  for (uint8_t other = 0; other < count; ++other) {
+    if (other == index) continue;
+    MatrixPoint delta = previous[other].position - previous[index].position;
+    if (fabsf(delta.x) > extent.x * 0.5f) delta.x += delta.x < 0 ? extent.x : -extent.x;
+    if (fabsf(delta.y) > extent.y * 0.5f) delta.y += delta.y < 0 ? extent.y : -extent.y;
+    const float distance = delta.squared();
+    if (distance >= 36) continue;
+    nearby = nearby + delta;
+    matching = matching + previous[other].velocity;
+    if (distance < 6.25f) separation = separation - delta * (1.0f / (0.3f + distance));
+    ++neighbors;
+  }
+  if (!neighbors) return {};
+  const float inverse = 1.0f / neighbors;
+  return nearby * (inverse * matrixCohesion) +
+         (matching * inverse - previous[index].velocity) * matrixAlignment +
+         separation * matrixSeparation;
+}
+
+static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) {
+  const uint8_t phase = elapsed / 24;
+  if (mode == MC_MATRIX_ORBITS) {
+    FastLED.clear();
+    const float radius = min(center.x, center.y);
+    for (float ring = 0.75f; ring <= radius; ring += 0.25f) {
+      const uint16_t angle = uint32_t((elapsed / 20 % 65536) * (radius + 1 - ring) * (65536.0f / 360.0f));
+      MatrixPoint direction = {sin16(angle) / 32768.0f, cos16(angle) / 32768.0f};
+      matrixPlot(center + direction * ring, ColorFromPalette(PartyColors_p, uint8_t(ring * 20 + elapsed / 400)));
+    }
+    return;
+  }
+  const int16_t waveX[3] = {beatsin8(9, 0, pWIDTH), beatsin8(12, 0, pWIDTH), beatsin8(16, 0, pWIDTH)};
+  const int16_t waveY[3] = {beatsin8(11, 0, pHEIGHT), beatsin8(14, 0, pHEIGHT), beatsin8(13, 0, pHEIGHT)};
+  const uint8_t wavePhase[3] = {uint8_t(elapsed / 32), uint8_t(elapsed / 24), uint8_t(elapsed / 16)};
+  if (mode == MC_MATRIX_CHAOS) matrixChaosSaturation = qadd8(matrixChaosSaturation, random8(1, 5));
+  if (matrixChaosSaturation == 255) matrixChaosSaturation = 1;
+  for (int16_t y = 0; y < pHEIGHT; ++y) {
+    for (int16_t x = 0; x < pWIDTH; ++x) {
+      CRGB color;
+      if (mode == MC_MATRIX_DISTORTION) {
+        for (uint8_t channel = 0; channel < 3; ++channel) {
+          const int32_t dx = x - waveX[channel], dy = y - waveY[channel];
+          const uint8_t a = wavePhase[channel], b = wavePhase[(channel + 1) % 3];
+          const uint8_t warp = cos8(cos8(x * 8 + a) + cos8(y * 8 - b) + wavePhase[(channel + 2) % 3] + channel * 32) >> 1;
+          const uint8_t value = cos8(warp + a - ((dx * dx + dy * dy) << 1));
+          color[channel] = scale8_video(value, value);
+        }
+      } else if (mode == MC_MATRIX_SWIRLING) {
+        const float dx = x - center.x, dy = y - center.y;
+        const int angle = int(atan2f(dy, dx) * (128.0f / PI));
+        const int radius = int(sqrtf(dx * dx + dy * dy) * 255 / pWIDTH);
+        const uint8_t arms = 2 + (elapsed / 5000) % 5;
+        const uint8_t speed = 2 + (elapsed / 7000) % 4;
+        color = CHSV(phase + radius - 20, 255,
+                     sin8(cos8(phase + angle * arms + radius) + phase * speed +
+                          cos8(phase * speed - radius) + angle * arms * 2));
+      } else {
+        const uint8_t offset = matrixChaosPhase;
+        matrixChaosPhase += matrixChaosSaturation + beat8(offset);
+        color = CHSV(offset, matrixChaosSaturation, offset);
+        color = blend(CRGB(getPixColorXY(x, y)), color, 110);
+      }
+      drawPixelXY(x, y, color);
+    }
+  }
+  // FastLED blur assumes every XY lookup refers to a real LED.
+  if (mode == MC_MATRIX_CHAOS && sMATRIX_TYPE < 2) blur2d(leds, pWIDTH, pHEIGHT, 145);
+}
+
+static void matrixFlockFrame(uint8_t mode, uint32_t elapsed, MatrixPoint extent, MatrixPoint center) {
+  const bool viewport = matrixHasViewport(mode);
+  const bool flock = viewport || mode == MC_MATRIX_INVERSE_FLOCK;
+  const bool dual = mode == MC_MATRIX_DUAL_ATTRACT || mode == MC_MATRIX_ROTATING_DUAL;
+  const uint8_t count = flock ? 18 : MATRIX_PARTICLES;
+  MatrixParticle previous[18];
+  if (flock) memcpy(previous, matrixParticles, sizeof previous);
+
+  MatrixPoint camera = {};
+  if (viewport) {
+    camera = {extent.x * sin8(elapsed / 38) / 256, extent.y * cos8(elapsed / 49) / 256};
+  }
+  MatrixPoint first = matrixTargets[0];
+  if (mode == MC_MATRIX_EXPLOSION) {
+    first = center + MatrixPoint{center.x * 0.7f * matrixDirection(elapsed / 30).x,
+                                center.y * 0.7f * matrixDirection(elapsed / 41).y};
+  } else if (!dual) {
+    first = viewport ? camera + center : center;
+    matrixWrap(first.x, extent.x);
+    matrixWrap(first.y, extent.y);
+  }
+  for (uint8_t i = 0; i < count; ++i) {
+    MatrixParticle &particle = matrixParticles[i];
+    MatrixPoint acceleration = {};
+    if (flock) acceleration = matrixFlockForce(i, previous, count, extent);
+    if (mode == MC_MATRIX_FLOW_FIELD) {
+      const uint8_t angle = inoise8(uint16_t(particle.position.x * 42), uint16_t(particle.position.y * 42), uint16_t(elapsed / 12));
+      const MatrixPoint direction = matrixDirection(angle);
+      particle.velocity = {direction.x * 0.56f, 0.17f + (direction.y + 1) * 0.29f};
+    } else if (dual || !flock || mode == MC_MATRIX_PALETTE_GRAVITY) {
+      const float strength = mode == MC_MATRIX_GRAVITY_FIREBALL ? 1.7f : matrixAttractorStrength[0];
+      acceleration = acceleration + matrixAttraction(particle.position, first, strength);
+      if (dual) acceleration = acceleration + matrixAttraction(particle.position, matrixTargets[1], matrixAttractorStrength[1]);
+    }
+    particle.velocity = particle.velocity + acceleration;
+    const float speedSquared = particle.velocity.squared();
+    const float maxSpeed = mode == MC_MATRIX_INVERSE_FLOCK ? 1.18f : 0.85f;
+    if (speedSquared > maxSpeed * maxSpeed) {
+      particle.velocity = particle.velocity * (maxSpeed / sqrtf(speedSquared));
+    }
+    particle.position = particle.position + particle.velocity;
+    if (mode == MC_MATRIX_FLOW_FIELD && particle.position.y >= extent.y) {
+      matrixResetParticle(particle, extent, mode);
+    }
+    matrixWrap(particle.position.x, extent.x);
+    matrixWrap(particle.position.y, extent.y);
+    MatrixPoint screen = particle.position - camera;
+    matrixWrap(screen.x, extent.x);
+    matrixWrap(screen.y, extent.y);
+    const uint8_t hue = particle.hue + elapsed / 95;
+    matrixPlot(screen, ColorFromPalette(matrixPalette, hue, 235));
+  }
+}
+
+static void matrixParticleFrame(uint8_t mode, uint32_t elapsed, MatrixPoint extent, MatrixPoint center) {
+  const MatrixPoint orbit = matrixDirection(elapsed / 18);
+  const MatrixPoint emitter = center + MatrixPoint{orbit.x * center.x * 0.62f, orbit.y * center.y * 0.62f};
+  const bool fountain = mode == MC_MATRIX_BOID_FOUNTAIN;
+  const bool magma = mode == MC_MATRIX_MAGMA;
+  const bool bubbles = mode == MC_MATRIX_BUBBLES;
+  const uint8_t count = mode == MC_MATRIX_GRAVITY_BALLS ? 8 : MATRIX_PARTICLES;
+
+  if (magma) {
+    for (int16_t y = 0; y < pHEIGHT; ++y) {
+      for (int16_t x = 0; x < pWIDTH; ++x) {
+        const uint8_t heat = qsub8(inoise8(x * 42, y * 31 + elapsed / 11, elapsed / 37), y * 150 / pHEIGHT);
+        drawPixelXY(x, y, ColorFromPalette(MATRIX_MAGMA_BACKGROUND, heat, 180));
+      }
+    }
+  }
+
+  for (uint8_t i = 0; i < count; ++i) {
+    MatrixParticle &particle = matrixParticles[i];
+    if (mode == MC_MATRIX_GRAVITY_BALLS || (fountain && i < 4)) {
+      if (!fountain) particle.velocity.y -= 0.095f;
+      particle.position = particle.position + particle.velocity;
+      matrixBounce(particle.position.x, particle.velocity.x, extent.x - 1, 1);
+      matrixBounce(particle.position.y, particle.velocity.y, extent.y - 1, fountain ? 1 : 0.96f);
+      if (!fountain && particle.position.y == 0 && particle.velocity.y < 0.45f) {
+        particle.velocity.y = 0.65f + matrixRandom(0.55f);
+      }
+      matrixPlot(particle.position, ColorFromPalette(matrixPalette, particle.hue));
+      continue;
+    }
+
+    if (!particle.life || particle.position.y < 0 || particle.position.y >= extent.y) {
+      matrixResetParticle(particle, extent, mode);
+      if (fountain || mode == MC_MATRIX_GRAVITY_SPARKS) {
+        particle.position = fountain ? matrixParticles[i % 4].position : emitter;
+        particle.life = random8(15, 44);
+      }
+      if (magma) particle.velocity.y = 0.7f + matrixRandom(0.95f);
+    }
+
+    if (bubbles) {
+      const uint8_t noise = inoise8(particle.hue * 13, elapsed / 15 + particle.position.y * 21);
+      particle.velocity.x = (noise - 128) / 128.0f * 0.35f;
+    } else if (magma || fountain) {
+      particle.velocity.y -= magma ? 0.085f : 0.045f;
+    } else {
+      particle.velocity.y -= 0.035f;
+    }
+    particle.position = particle.position + particle.velocity;
+    if (particle.position.x < 0 || particle.position.x >= extent.x) {
+      matrixBounce(particle.position.x, particle.velocity.x, extent.x - 1, 0.75f);
+    }
+    --particle.life;
+    const uint8_t brightness = bubbles ? constrain(int(particle.position.y * 185 / extent.y) + 60, 60, 245)
+                                      : qadd8(50, qmul8(particle.life, 5));
+    const uint8_t hue = magma ? 125 + particle.hue / 2 : particle.hue;
+    matrixPlot(particle.position, mode == MC_MATRIX_GRAVITY_SPARKS ? CRGB(CHSV(hue, 255, brightness))
+                                                                  : ColorFromPalette(matrixPalette, hue, brightness));
+  }
+}
+
+static void matrixEffectsRoutine(uint8_t mode) {
+  const MatrixPoint extent = {float(pWIDTH), float(pHEIGHT)};
+  if (extent.x < 1 || extent.y < 1) return;
+  const MatrixPoint center = (extent - MatrixPoint{1, 1}) * 0.5f;
+  const MatrixPoint domain = matrixHasViewport(mode) ? extent * 1.65f : extent;
+  const uint32_t now = millis();
+  const bool entering = loadingFlag;
+  if (entering) {
+    loadingFlag = false;
+    FastLED.clear();
+    matrixStart = now;
+    matrixEpoch = UINT32_MAX;
+    matrixChaosPhase = matrixChaosSaturation = 1;
+    for (auto &particle : matrixParticles) matrixResetParticle(particle, domain, mode);
+  }
+  const uint32_t elapsed = now - matrixStart;
+  if (mode == MC_MATRIX_DISTORTION || mode == MC_MATRIX_SWIRLING ||
+      mode == MC_MATRIX_CHAOS || mode == MC_MATRIX_ORBITS) {
+    matrixWaveFrame(mode, elapsed, center);
+    return;
+  }
+
+  const uint32_t epoch = elapsed / (mode == MC_MATRIX_EXPLOSION ? 4500 : 8000);
+  if (epoch != matrixEpoch) {
+    matrixEpoch = epoch;
+    matrixTargets[0] = matrixRandomPoint(domain);
+    matrixTargets[1] = matrixRandomPoint(domain);
+    matrixSelectPalette(mode, epoch);
+    matrixAttractorStrength[0] = 0.72f;
+    matrixAttractorStrength[1] = 0.72f;
+    if (mode == MC_MATRIX_ROTATING_DUAL) {
+      matrixAttractorStrength[0] = 0.3f + matrixRandom(1.0f);
+      matrixAttractorStrength[1] = 0.3f + matrixRandom(1.0f);
+    }
+    const bool shifting = mode == MC_MATRIX_INVERSE_FLOCK || mode == MC_MATRIX_PALETTE_FLOCK ||
+                          mode == MC_MATRIX_BOID_VIEW;
+    matrixCohesion = shifting ? matrixRandom(0.056f) - 0.025f : 0.018f;
+    matrixAlignment = shifting ? matrixRandom(0.26f) - 0.075f : 0.12f;
+    matrixSeparation = 0.07f + matrixRandom(0.13f);
+    if (mode == MC_MATRIX_EXPLOSION) {
+      for (auto &particle : matrixParticles) {
+        particle.position = center;
+        particle.velocity = matrixDirection(random8()) * (0.45f + matrixRandom(0.6f));
+      }
+    }
+  }
+
+  fadeToBlackBy(leds, NUM_LEDS, mode == MC_MATRIX_GRAVITY_BALLS ? 56 : 33);
+  switch (mode) {
+    case MC_MATRIX_GRAVITY_SPARKS:
+    case MC_MATRIX_GRAVITY_BALLS:
+    case MC_MATRIX_BOID_FOUNTAIN:
+    case MC_MATRIX_BUBBLES:
+    case MC_MATRIX_MAGMA:
+      matrixParticleFrame(mode, elapsed, extent, center);
+      break;
+    default:
+      matrixFlockFrame(mode, elapsed, domain, center);
+      break;
+  }
+}

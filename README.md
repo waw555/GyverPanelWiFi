@@ -7,6 +7,10 @@
 * [Как скачать и прошить](#chapter-4)
 * [Полезная информация](#chapter-5)
 
+## Прошивка v1.16
+
+[Скетч 16×16](firmware/GyverPanelWiFi_v1.16) · [Прошивка 16×16 для D2](firmware/GyverPanelWiFi_v1.16/GyverPanelWiFi-v1.16-ESP8266-D2.zip) · [Описание HTTP и ревизии](docs/v1.16.md) · [Android APK](Android/PanelControl/GyverPanelControl-v1.16.apk) · [Studio для Windows](Windows/PanelStudio/GyverPanelStudio-v1.16-Windows.zip)
+
 ## Прошивка v1.15
 
 [Исходники v1.15](firmware/GyverPanelWiFi_v1.15) · [Скачать прошивки ESP8266 для D2](firmware/GyverPanelWiFi_v1.15/GyverPanelWiFi-v1.15-ESP8266-D2.zip)

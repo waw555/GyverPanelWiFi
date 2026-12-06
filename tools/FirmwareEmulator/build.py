@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 
 TOOL = Path(__file__).resolve().parent
 REPO = TOOL.parents[1]
-SKETCH = Path("firmware/GyverPanelWiFi_v1.15")
+SKETCH = Path("firmware/GyverPanelWiFi_v1.16")
+PREVIOUS_SKETCH = Path("firmware/GyverPanelWiFi_v1.15")
 LEGACY_SKETCH = Path("firmware/GyverPanelWiFi_v1.14")
 DEFAULT_ARDUINO = Path("/workspace/gyver-arduino")
 FLASH_SIZE = 4 * 1024 * 1024
@@ -32,7 +33,7 @@ def prepare_sketch(directory, ref):
         return directory / SKETCH
 
     revision = ref or "origin/master"
-    for sketch in (SKETCH, LEGACY_SKETCH):
+    for sketch in (SKETCH, PREVIOUS_SKETCH, LEGACY_SKETCH):
         main = sketch / f"{sketch.name}.ino"
         if subprocess.run(["git", "cat-file", "-e", f"{revision}:{main.as_posix()}"],
                           cwd=REPO, stderr=subprocess.DEVNULL).returncode == 0:
@@ -80,6 +81,7 @@ def adapt_sketch(sketch, width, height, matrix_options):
             text = replace_once(text, line, line + "\n" + new)
         else:
             text = replace_once(text, old, new)
+    text = text.replace("  startPanelHttp();", "").replace("  pollPanelHttp();", "")
     main.write_text(text)
     shutil.copyfile(TOOL / "bridge.h", sketch / "bridge.h")
 
@@ -145,6 +147,7 @@ def make_flash(output, sketch, core, arduino, width, height, sd, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arduino", type=Path, default=DEFAULT_ARDUINO)
+    parser.add_argument("--sketch", type=Path, help="Local Arduino sketch directory")
     parser.add_argument("--ref", help="Git ref with a supported firmware sketch; defaults to the current working sketch")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--width", type=int, default=16)
@@ -177,7 +180,11 @@ def main():
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(args.arduino / "python"), env.get("PYTHONPATH")]))
     with TemporaryDirectory(prefix="gyver-firmware-") as work:
         directory = Path(work)
-        sketch = prepare_sketch(directory, args.ref)
+        if args.sketch:
+            sketch = directory / args.sketch.name
+            shutil.copytree(args.sketch.resolve(), sketch)
+        else:
+            sketch = prepare_sketch(directory, args.ref)
         adapt_sketch(sketch, args.width, args.height, matrix_options)
         subprocess.run(
             [str(args.arduino / "bin/arduino-cli"), "--config-file", str(args.arduino / "arduino-cli.yaml"),
