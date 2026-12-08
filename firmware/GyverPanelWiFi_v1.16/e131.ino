@@ -367,7 +367,8 @@ void processCommandPacket(e131_packet_t *packet) {
       syncEffectParam2   = packet->property_values[8];              // Параметр эффекта 2
       masterWidth        = packet->property_values[12];
       masterHeight       = packet->property_values[13];
-      globalColor = CRGB(packet->property_values[9],packet->property_values[10],packet->property_values[11]);
+      globalColor = (uint32_t(packet->property_values[9]) << 16) |
+                    (uint32_t(packet->property_values[10]) << 8) | packet->property_values[11];
       setEffect(packet->property_values[4]);        
       //DEBUGLN("GOT CMD_EFFECT");
       break;
@@ -437,7 +438,8 @@ void processCommandPacket(e131_packet_t *packet) {
 
     case CMD_COLOR:
       // globalColor
-      globalColor = CRGB(packet->property_values[4],packet->property_values[5],packet->property_values[6]);
+      globalColor = (uint32_t(packet->property_values[4]) << 16) |
+                    (uint32_t(packet->property_values[5]) << 8) | packet->property_values[6];
       //DEBUGLN("GOT CMD_COLOR");
       break;      
 
