@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run ESP32 flash images in QEMU and serve their UART frames."""
 import argparse
+from hmac import compare_digest
 from collections import deque
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -28,6 +29,8 @@ class Firmware:
         self.lock = Lock()
         self.ready = Condition(self.lock)
         self.configuration = False
+        self.configuration_version = 0
+        self.config_controls = None
         self.config_reply = None
         self.config_lock = Lock()
         self.effects = []
@@ -67,8 +70,12 @@ class Firmware:
                 selection = re.search(rb"@GPS (\d+)\r?\n$", line)
                 if event >= 0:
                     self.effects = line[event + 5:].decode(errors="replace").strip().split(",")
-                elif line.rstrip().endswith(b"@GPA 1"):
+                elif match := re.search(rb"@GPA ([12])\r?\n$", line):
                     self.configuration = True
+                    self.configuration_version = int(match[1])
+                elif match := re.search(rb"@GPM (\d+)\t([^\t\r\n]*)\t([^\r\n]*)\r?\n$", line):
+                    self.config_controls = (int(match[1]), *(part.decode("utf-8", "replace") for part in match.groups()[1:]))
+                    self.ready.notify_all()
                 elif match := re.search(rb"@GPC (\d+) (\d+) (\d+) (\d+) (\d+)\r?\n$", line):
                     self.config_reply = tuple(map(int, match.groups()))
                     self.ready.notify_all()
@@ -102,12 +109,19 @@ class Firmware:
             if not self.configuration or not 0 <= effect < len(self.effects):
                 raise ValueError("Настройки недоступны для загруженного образа")
             self.config_reply = None
+            self.config_controls = None
             self.process.stdin.write((command + "\n").encode())
             self.process.stdin.flush()
             if not self.ready.wait_for(lambda: self.config_reply is not None and
-                                       self.config_reply[0] == effect, timeout=3):
+                                       self.config_reply[0] == effect and
+                                       (self.configuration_version < 2 or (
+                                           self.config_controls is not None and
+                                           self.config_controls[0] == effect)), timeout=3):
                 raise ValueError("Прошивка не ответила на запрос параметров")
-            return dict(zip(("id", "speed", "contrast", "density", "style"), self.config_reply))
+            response = dict(zip(("id", "speed", "contrast", "density", "style"), self.config_reply))
+            if self.config_controls:
+                response["densityControl"], response["styleControl"] = self.config_controls[1:]
+            return response
 
     def status(self):
         with self.lock:
@@ -152,8 +166,9 @@ class Emulator:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, emulator, **kwargs):
+    def __init__(self, *args, emulator, shutdown_token=None, **kwargs):
         self.emulator = emulator
+        self.shutdown_token = shutdown_token
         super().__init__(*args, directory=str(TOOL / "web"), **kwargs)
 
     def log_message(self, format, *args):
@@ -188,6 +203,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path == "/api/shutdown":
+            supplied = self.headers.get("X-Studio-Token", "")
+            if not self.shutdown_token or not supplied.isascii() or not compare_digest(self.shutdown_token, supplied):
+                self.send_error(403)
+                return
+            self.reply({"ok": True})
+            Thread(target=self.server.shutdown, daemon=True).start()
+            return
         if path not in ("/api/firmware", "/api/effect", "/api/config"):
             self.send_error(404)
             return
@@ -220,6 +243,7 @@ def main():
     parser.add_argument("--qemu", type=Path, required=True, help="Espressif qemu-system-xtensa")
     parser.add_argument("--flash", type=Path, required=True, help="Default 4 MiB emulator image")
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--shutdown-token", help=argparse.SUPPRESS)
     args = parser.parse_args()
     base = args.flash.read_bytes()
     if (len(base) != FLASH_SIZE or base[0x1000] != 0xE9 or base[APP_OFFSET] != 0xE9
@@ -227,7 +251,7 @@ def main():
         parser.error("--flash must be the full ESP32 image produced by build.py")
     emulator = Emulator(args.qemu.resolve(), base)
     try:
-        with ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, emulator=emulator)) as server:
+        with ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, emulator=emulator, shutdown_token=args.shutdown_token)) as server:
             print(f"http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

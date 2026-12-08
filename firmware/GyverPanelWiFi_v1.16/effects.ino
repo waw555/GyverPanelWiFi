@@ -4432,8 +4432,17 @@ void draw() {
 #include "matrix_effects.h"
 #include "wave_effects.h"
 #include "generative_effects.h"
+#include "radar_dna_effects.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (mode == MC_CARDIOGRAM_SWEEP) {
+    matrixCardiogramSweep();
+    return;
+  }
+  if (mode >= MC_GREEN_RADAR && mode <= MC_BLUE_GALAXY) {
+    renderReferenceEffect(mode);
+    return;
+  }
   if (mode >= MC_GENERATIVE_FIRST) {
     renderGenerativeEffect(mode);
     return;

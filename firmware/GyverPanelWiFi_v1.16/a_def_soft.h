@@ -106,7 +106,9 @@
   "Притяжение и палитры,Стая со сменой палитр,Орбитальные частицы,Два центра со сменой палитр," \
   "Волновая спираль,Хаос волн,Брызги магмы," \
   "Цветная волна,Волна Aurora,Кардиограмма," \
-  "Гравитационная линза,Город под дождём,Призма затмения,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор"
+  "Гравитационная линза,Город под дождём,Призма затмения,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
+  "Зелёный радар,ДНК — двойная спираль," \
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,The Matrix,Шарики,Звездопад,Конфетти," \
@@ -245,7 +247,13 @@
 
 #define MC_GENERATIVE_FIRST (MC_MATRIX_CARDIOGRAM + 1)
 #define MC_GENERATIVE_COUNT 10
-#define MAX_EFFECT (MC_GENERATIVE_FIRST + MC_GENERATIVE_COUNT)
+#define MC_GREEN_RADAR (MC_GENERATIVE_FIRST + MC_GENERATIVE_COUNT)
+#define MC_VERTICAL_DNA (MC_GREEN_RADAR + 1)
+#define MC_RAINBOW_RIBBON (MC_VERTICAL_DNA + 1)
+#define MC_COLOR_PINWHEEL (MC_RAINBOW_RIBBON + 1)
+#define MC_BLUE_GALAXY (MC_COLOR_PINWHEEL + 1)
+#define MC_CARDIOGRAM_SWEEP (MC_BLUE_GALAXY + 1)
+#define MAX_EFFECT (MC_CARDIOGRAM_SWEEP + 1)
 static_assert(EFFECT_EEPROM + MAX_EFFECT * 5 <= TEXT_EEPROM, "Effects overlap text settings");
 
 void mapTwinkleRoutineRelease();

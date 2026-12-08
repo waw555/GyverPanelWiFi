@@ -206,7 +206,7 @@
                                 // будильника - увеличивайте значение задержки
 
 #define LED_PIN  2              // D2 физческий пин ленты: укажите здесь 2 (это GPIO2 или D4) для ядра 2.7.4 и выбранной платы NodeMCU v1.0 (ESP12-E) вывод все равно будет переназначен ядром на D2
-#define PIN_BTN D3              // D4 кнопка подключена сюда (D4 --- КНОПКА --- GND) 
+#define PIN_BTN 0               // GPIO0 (D3 на NodeMCU), кнопка подключается к GND.
                                 // D6 для схем с DFPlayer    (D6 --- КНОПКА --- GND)
 #define POWER_PIN D1            // D1 управляющий пин вкл/выкл матрицы через MOSFET / реле; POWER_ON - HIGH, POWER_OFF - LOW
 #define SD_CS_PIN D8            // пин выбора SD карты - ChipSelect; Также SD карта использует D5 (CLK), D6 (MISO), D7 (MOSI)

@@ -48,7 +48,7 @@ def prepare_sketch(directory, ref):
 
 def adapt_sketch(sketch, width, height, matrix_options):
     hard = sketch / "a_def_hard.h"
-    text = hard.read_text()
+    text = hard.read_text(encoding="utf-8")
     start = text.index("#if defined(ESP32)\n#define WIDTH")
     end = text.index("#endif", start)
     profile = text[start:end]
@@ -60,10 +60,10 @@ def adapt_sketch(sketch, width, height, matrix_options):
         profile, count = re.subn(rf"(?m)^(#define {name}[ \t]+)\d+", rf"\g<1>{value}", profile)
         if count != 1:
             raise ValueError(f"ESP32 profile is missing {name}")
-    hard.write_text(text[:start] + profile + text[end:])
+    hard.write_text(text[:start] + profile + text[end:], encoding="utf-8")
 
     main = sketch / f"{sketch.name}.ino"
-    text = main.read_text()
+    text = main.read_text(encoding="utf-8")
     for old, new in [
         ('#include "a_def_soft.h"', '#include "bridge.h"'),
         ("  FastLED.addLeds<WS2812, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS)",
@@ -82,13 +82,16 @@ def adapt_sketch(sketch, width, height, matrix_options):
         else:
             text = replace_once(text, old, new)
     text = text.replace("  startPanelHttp();", "").replace("  pollPanelHttp();", "")
-    main.write_text(text)
+    panel_api = sketch / "panel_api.ino"
+    if panel_api.is_file() and "String panelEffectControl(" in panel_api.read_text(encoding="utf-8"):
+        text = "#define VIRTUAL_PANEL_METADATA 1\n" + text
+    main.write_text(text, encoding="utf-8")
     shutil.copyfile(TOOL / "bridge.h", sketch / "bridge.h")
 
     sd_card = sketch / "sdcard.ino"
-    text = sd_card.read_text()
+    text = sd_card.read_text(encoding="utf-8")
     text = replace_once(text, "sd_card_ok = SD.begin(SD_CS_PIN);", "sd_card_ok = spiffs_ok;")
-    sd_card.write_text(text.replace("SD.", "LittleFS."))
+    sd_card.write_text(text.replace("SD.", "LittleFS."), encoding="utf-8")
 
 
 def make_flash(output, sketch, core, arduino, width, height, sd, directory):
@@ -118,7 +121,7 @@ def make_flash(output, sketch, core, arduino, width, height, sd, directory):
                         (pixel * 7 - frame * 8) % 256,
                     )
                 ))
-    packers = list((arduino / "data/packages/esp8266/tools/mklittlefs").glob("*/mklittlefs"))
+    packers = list((arduino / "data/packages/esp8266/tools/mklittlefs").glob("*/mklittlefs.exe" if os.name == "nt" else "*/mklittlefs"))
     if not packers:
         raise ValueError("mklittlefs is missing; install ESP8266 core 2.7.4 or provide its toolchain")
     fs_image = directory / "littlefs.bin"
@@ -178,6 +181,10 @@ def main():
     env = os.environ.copy()
     if (args.arduino / "python").is_dir():
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(args.arduino / "python"), env.get("PYTHONPATH")]))
+    executable = ".exe" if os.name == "nt" else ""
+    cli = args.arduino / "bin" / ("arduino-cli" + executable)
+    ctags = args.arduino / "bin" / ("ctags" + executable)
+    ctags_option = ["--build-property", f"runtime.tools.ctags.path={ctags.parent}"] if ctags.is_file() else []
     with TemporaryDirectory(prefix="gyver-firmware-") as work:
         directory = Path(work)
         if args.sketch:
@@ -187,10 +194,10 @@ def main():
             sketch = prepare_sketch(directory, args.ref)
         adapt_sketch(sketch, args.width, args.height, matrix_options)
         subprocess.run(
-            [str(args.arduino / "bin/arduino-cli"), "--config-file", str(args.arduino / "arduino-cli.yaml"),
+            [str(cli), "--config-file", str(args.arduino / "arduino-cli.yaml"),
              "compile", "--fqbn", "esp32:esp32:esp32:PartitionScheme=huge_app,FlashMode=dio",
              "--jobs", "4", "--libraries", str(REPO / "libraries"),
-             "--build-property", f"runtime.tools.ctags.path={args.arduino / 'bin'}",
+             *ctags_option,
              "--build-property", "compiler.c.elf.extra_flags="
              "-Wl,--wrap=esp_dport_access_stall_other_cpu_start "
              "-Wl,--wrap=esp_dport_access_stall_other_cpu_end",

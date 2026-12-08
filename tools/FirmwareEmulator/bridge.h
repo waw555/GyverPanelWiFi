@@ -57,7 +57,11 @@ static void virtualPanelStart() {
     Serial.print("@GPE ");
     Serial.println(EFFECT_LIST);
     #if defined(MC_GENERATIVE_FIRST)
-    Serial.println("@GPA 1");
+      #if defined(VIRTUAL_PANEL_METADATA)
+      Serial.println("@GPA 2");
+      #else
+      Serial.println("@GPA 1");
+      #endif
     #endif
     virtualPanelSelect(MC_RAINBOW2);
 }
@@ -70,17 +74,29 @@ void putScaleForEffect(uint8_t effect, uint8_t value);
 void putScaleForEffect2(uint8_t effect, uint8_t value);
 void setTimersForMode(uint8_t effect);
 
+#if defined(VIRTUAL_PANEL_METADATA)
+String panelEffectControl(uint8_t effect, bool second);
+#endif
+
+static void virtualPanelSendConfig(unsigned id) {
+    Serial.printf("@GPC %u %u %u %u %u\n", id, 255 - effectSpeed[id], effectContrast[id],
+                  effectScaleParam[id], effectScaleParam2[id]);
+    #if defined(VIRTUAL_PANEL_METADATA)
+    const String density = panelEffectControl(id, false);
+    const String style = panelEffectControl(id, true);
+    Serial.printf("@GPM %u\t%s\t%s\n", id, density.c_str(), style.c_str());
+    #endif
+}
+
 static void virtualPanelConfigure(const char *command) {
     unsigned id, speed, contrast, density, style;
     char extra;
     if (sscanf(command, "Q %u %c", &id, &extra) == 1 && id < MAX_EFFECT) {
-        Serial.printf("@GPC %u %u %u %u %u\n", id, 255 - effectSpeed[id], effectContrast[id],
-                      effectScaleParam[id], effectScaleParam2[id]);
+        virtualPanelSendConfig(id);
     } else if (sscanf(command, "R %u %c", &id, &extra) == 1 && id < MAX_EFFECT) {
         resetPanelEffect(id);
         if (id == thisMode) setTimersForMode(id);
-        Serial.printf("@GPC %u %u %u %u %u\n", id, 255 - effectSpeed[id], effectContrast[id],
-                      effectScaleParam[id], effectScaleParam2[id]);
+        virtualPanelSendConfig(id);
     } else if (sscanf(command, "P %u %u %u %u %u %c", &id, &speed, &contrast, &density, &style, &extra) == 5 &&
                id < MAX_EFFECT && speed <= 255 && contrast >= 10 && contrast <= 255 && density <= 255 && style <= 255) {
         putEffectSpeed(id, 255 - speed);
@@ -88,8 +104,7 @@ static void virtualPanelConfigure(const char *command) {
         putScaleForEffect(id, density);
         putScaleForEffect2(id, style);
         if (id == thisMode) setTimersForMode(id);
-        Serial.printf("@GPC %u %u %u %u %u\n", id, 255 - effectSpeed[id], effectContrast[id],
-                      effectScaleParam[id], effectScaleParam2[id]);
+        virtualPanelSendConfig(id);
     }
 }
 #endif

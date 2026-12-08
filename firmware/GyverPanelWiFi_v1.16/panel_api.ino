@@ -31,6 +31,19 @@ static int panelNumber(const char *key, int maximum) {
   return number <= maximum ? int(number) : -1;
 }
 
+String panelEffectControl(uint8_t effect, bool second) {
+  switch (effect) {
+    case MC_GREEN_RADAR: return second ? F("Длина послесвечения") : F("Количество отметок");
+    case MC_VERTICAL_DNA: return second ? F("Шаг перемычек") : F("Частота витков");
+    case MC_RAINBOW_RIBBON: return second ? F("Ширина ленты") : F("Длина ленты");
+    case MC_COLOR_PINWHEEL: return second ? F("Ширина лучей") : F("Число лучей");
+    case MC_CARDIOGRAM_SWEEP: return second ? F("Яркость сетки") : F("Длина послесвечения");
+    case MC_BLUE_GALAXY: return second ? F("Неровность колец") : F("Число колец");
+  }
+  if (effect >= MC_GENERATIVE_FIRST) return second ? F("Сдвиг палитры") : F("Порог заполнения");
+  return second ? getParam2ForMode(effect) : getParamForMode(effect);
+}
+
 static void panelSettings(uint8_t effect) {
   StaticJsonDocument<512> doc;
   doc["id"] = effect;
@@ -38,8 +51,8 @@ static void panelSettings(uint8_t effect) {
   doc["contrast"] = getEffectContrast(effect);
   doc["density"] = getScaleForEffect(effect);
   doc["style"] = getScaleForEffect2(effect);
-  doc["densityControl"] = effect >= MC_GENERATIVE_FIRST ? String("Порог заполнения") : getParamForMode(effect);
-  doc["styleControl"] = effect >= MC_GENERATIVE_FIRST ? String("Сдвиг палитры") : getParam2ForMode(effect);
+  doc["densityControl"] = panelEffectControl(effect, false);
+  doc["styleControl"] = panelEffectControl(effect, true);
   panelJson(doc);
 }
 
@@ -166,7 +179,8 @@ static void panelWrite() {
 
 void startPanelHttp() {
   const char *keys[] = {"X-Panel-Control"};
-  panelHttp.collectHeaders(keys, 1);
+  // Match the array overload on both ESP8266 2.x and 3.x.
+  panelHttp.collectHeaders(static_cast<const char **>(keys), size_t(1));
   panelHttp.on("/", HTTP_GET, []() {
     panelHttp.send_P(200, "text/html; charset=utf-8", PANEL_WEB);
   });

@@ -7,6 +7,10 @@
 * [Как скачать и прошить](#chapter-4)
 * [Полезная информация](#chapter-5)
 
+## Обновление v1.16.1
+
+В обновлении исправлена сборка для ESP8266 3.1.2 и профиля Generic ESP8266 Module. Добавлены «Кардиограмма 2», зелёный радар, двойная спираль ДНК и три анимации по примерам SmartMatrix. Новый Studio для Windows x64 включает установщик и деинсталлятор. [Скачать обновление](https://github.com/waw555/GyverPanelWiFi/releases/tag/v1.16.1)
+
 ## Прошивка v1.16
 
 [Скетч 16×16](firmware/GyverPanelWiFi_v1.16) · [Прошивка 16×16 для D2](firmware/GyverPanelWiFi_v1.16/GyverPanelWiFi-v1.16-ESP8266-D2.zip) · [Описание HTTP и ревизии](docs/v1.16.md) · [Android APK](Android/PanelControl/GyverPanelControl-v1.16.apk) · [Studio для Windows](Windows/PanelStudio/GyverPanelStudio-v1.16-Windows.zip)

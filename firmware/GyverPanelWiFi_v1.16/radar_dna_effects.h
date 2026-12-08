@@ -1,0 +1,165 @@
+#pragma once
+
+// Radar sweep inspired by Aurora PatternRadar (Jason Coon):
+// https://github.com/pixelmatix/aurora/blob/master/PatternRadar.h
+// Opposing DNA strand phases inspired by ldirko's DNA Spiral, as seen in WLED:
+// https://editor.soulmatelights.com/gallery/512-dna-spiral-variation
+
+static uint8_t radarAngle(int16_t x, int16_t y) {
+  return uint8_t(int16_t(atan2f(y, x) * (128.0f / PI)));
+}
+
+static void referencePlot(float x, float y, CRGB color) {
+  if (x >= 0 && x < pWIDTH && y >= 0 && y < pHEIGHT) drawPixelXYF(x, y, color);
+}
+
+static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+  const int16_t radius = max(1, (min(pWIDTH, pHEIGHT) - 1) * 3 / 4);
+  const uint8_t trail = map8(style, 150, 252);
+  const uint8_t spacing = max(3, radius / 3);
+  for (int16_t y = 0; y < pHEIGHT; ++y) {
+    const int16_t dy = 2 * y - (pHEIGHT - 1);
+    for (int16_t x = 0; x < pWIDTH; ++x) {
+      const int16_t dx = 2 * x - (pWIDTH - 1);
+      const uint16_t distance = sqrtf(int32_t(dx) * dx + int32_t(dy) * dy);
+      const bool grid = distance % spacing == 0 || dx == (pWIDTH % 2 == 0) ||
+                        dy == (pHEIGHT % 2 == 0);
+      uint8_t sweep = 0;
+      if (distance <= radius) {
+        const uint8_t age = phase - radarAngle(dx, dy);
+        if (age < trail) {
+          const uint8_t fade = 255UL * (trail - age) / trail;
+          sweep = scale8_video(fade, fade);
+        }
+      }
+      const uint8_t green = scale8_video(qadd8(grid ? 34 : 0, sweep), brightness);
+      drawPixelXY(x, y, CRGB(0, green, green >> 4));
+    }
+  }
+
+  static const int8_t echoes[][2] = {{47, 21}, {-26, 71}, {-61, -33}, {7, -50}, {66, -41}, {-52, 16}};
+  const uint8_t count = map8(density, 1, sizeof(echoes) / sizeof(echoes[0]));
+  const float centerX = (pWIDTH - 1) * 0.5f, centerY = (pHEIGHT - 1) * 0.5f;
+  for (uint8_t i = 0; i < count; ++i) {
+    const uint8_t age = phase - radarAngle(echoes[i][0], echoes[i][1]);
+    const uint8_t intensity = scale8_video(qsub8(255, uint16_t(age) * 255 / 256), brightness);
+    const float x = centerX + echoes[i][0] * radius / 200.0f;
+    const float y = centerY + echoes[i][1] * radius / 200.0f;
+    if (x >= 0 && x < pWIDTH && y >= 0 && y < pHEIGHT) {
+      drawPixelXYF(x, y, CRGB(intensity / 3, intensity, intensity / 6));
+    }
+  }
+}
+
+static void renderVerticalDna(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+  const float center = (pWIDTH - 1) * 0.5f;
+  const float radius = center * 0.86f;
+  const uint16_t twist = 130 + uint16_t(density) * 420 / 255;
+  const uint8_t rungStep = map8(style, 2, 5);
+  for (int16_t y = 0; y < pHEIGHT; ++y) {
+    const uint8_t angle = phase + uint32_t(y) * twist / max(1, pHEIGHT - 1);
+    const float offset = (sin8(angle) - 128) * radius / 128.0f;
+    const float firstX = center + offset, secondX = center - offset;
+    const uint8_t depth = cos8(angle);
+    const uint8_t firstLight = scale8_video(84 + scale8(depth, 171), brightness);
+    const uint8_t secondLight = scale8_video(84 + scale8(255 - depth, 171), brightness);
+
+    if (y % rungStep == 0) {
+      const uint8_t light = scale8_video(84, brightness);
+      drawLine(int(firstX + 0.5f), y, int(secondX + 0.5f), y, CRGB(light / 3, light / 2, light));
+    }
+    const CRGB front(firstLight, scale8(firstLight, 224), scale8(firstLight, 195));
+    const CRGB back(scale8(secondLight, 200), scale8(secondLight, 217), secondLight);
+    referencePlot(firstX, y, front);
+    referencePlot(secondX, y, back);
+    if ((y & 1) == 0) {
+      const CRGB red(firstLight / 2, firstLight / 12, 0);
+      const CRGB gold(secondLight / 2, secondLight / 3, 0);
+      referencePlot(firstX + (offset >= 0 ? 0.65f : -0.65f), y, red);
+      referencePlot(secondX + (offset >= 0 ? -0.65f : 0.65f), y, gold);
+    }
+  }
+}
+
+// The SmartMatrix stills guide the palette and shape of these procedural effects.
+static void renderRainbowRibbon(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+  const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
+  const uint8_t length = map8(density, 200, 255);
+  const float spread = 0.35f + style / 255.0f;
+  for (uint16_t tail = 0; tail < length; tail += 3) {
+    const uint8_t angle = phase - tail;
+    const float x = (sin8(angle) - 128) / 128.0f;
+    const float y = (sin8(angle * 2 + 16) - 128) / 128.0f;
+    const float px = cx + cx * (0.72f * x - 0.12f * y);
+    const float py = cy + cy * (0.58f * y + 0.25f * x);
+    const uint8_t light = scale8_video(brightness, 100 + 155UL * (length - tail) / length);
+    const CRGB color = CHSV(angle + phase, 240, light);
+    referencePlot(px, py, color);
+    referencePlot(px + spread, py, color);
+    referencePlot(px - spread, py, color);
+  }
+}
+
+static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+  const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
+  const float radius = min(cx, cy);
+  const uint8_t count = 5 + min(4, density / 50);
+  const float width = 0.28f + style / 255.0f;
+  for (uint8_t ray = 0; ray < count; ++ray) {
+    const uint8_t angle = phase + 256U * ray / count;
+    const float dx = (cos8(angle) - 128) / 128.0f, dy = (sin8(angle) - 128) / 128.0f;
+    const float end = radius * (0.80f + sin8(phase * 2 + ray * 37) / 2000.0f);
+    const CRGB color = CHSV(256U * ray / count + phase / 4, 225, scale8_video(brightness, 165));
+    for (float r = radius * 0.35f; r <= end; r += 0.45f) {
+      const float x = cx + r * dx, y = cy + r * dy;
+      referencePlot(x, y, color);
+      referencePlot(x - dy * width, y + dx * width, color);
+      referencePlot(x + dy * width, y - dx * width, color);
+    }
+  }
+}
+
+static void renderBlueGalaxy(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+  const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
+  const uint8_t rings = map8(density, 2, 4);
+  const float wobble = 0.055f + style / 2000.0f;
+  for (uint8_t ring = 0; ring < rings; ++ring) {
+    for (uint16_t t = 0; t < 256; t += 4) {
+      const uint8_t angle = t + phase;
+      const float ripple = (sin8(angle * 5 + phase * 2 + ring * 37) - 128) / 128.0f;
+      const float radius = 0.92f - ring * 0.21f + wobble * ripple;
+      const float dx = (cos8(angle) - 128) / 128.0f, dy = (sin8(angle) - 128) / 128.0f;
+      const uint8_t light = scale8_video(brightness, 27 + sin8(angle - phase * 3 + ring * 41) / 3);
+      referencePlot(cx + cx * radius * dx, cy + cy * radius * dy, CRGB(light / 3, light / 2, light));
+    }
+  }
+  const float x = cx + cx * (cos8(phase) - 128) / 410.0f;
+  const float y = cy + cy * (sin8(phase) - 128) / 410.0f;
+  const CRGB halo(brightness / 5, brightness / 3, brightness / 2);
+  referencePlot(x - 0.6f, y, halo);
+  referencePlot(x + 0.6f, y, halo);
+  referencePlot(x, y - 0.6f, halo);
+  referencePlot(x, y + 0.6f, halo);
+  referencePlot(x, y, CRGB(brightness / 2, brightness * 3 / 4, brightness));
+}
+
+static void renderReferenceEffect(uint8_t mode) {
+  static uint16_t phase;
+  if (loadingFlag) {
+    loadingFlag = false;
+    phase = 0;
+  }
+  if (pWIDTH < 1 || pHEIGHT < 1) return;
+  phase += 12 + (255 - getEffectSpeedValue(mode)) / 3;
+  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
+  const uint8_t density = getEffectScaleParamValue(mode);
+  const uint8_t style = getEffectScaleParamValue2(mode);
+  FastLED.clear();
+  switch (mode) {
+    case MC_GREEN_RADAR: renderGreenRadar(phase >> 4, brightness, density, style); break;
+    case MC_VERTICAL_DNA: renderVerticalDna(phase >> 4, brightness, density, style); break;
+    case MC_RAINBOW_RIBBON: renderRainbowRibbon(phase >> 4, brightness, density, style); break;
+    case MC_COLOR_PINWHEEL: renderColorPinwheel(phase >> 4, brightness, density, style); break;
+    case MC_BLUE_GALAXY: renderBlueGalaxy(phase >> 4, brightness, density, style); break;
+  }
+}

@@ -176,3 +176,57 @@ static void matrixCardiogram() {
     }
   }
 }
+
+static void matrixCardiogramSweep() {
+  static uint32_t previousFrame;
+  static uint16_t sweepPhase;
+  const uint32_t now = millis();
+  if (loadingFlag) {
+    loadingFlag = false;
+    previousFrame = now;
+    sweepPhase = 0;
+  }
+  if (pWIDTH < 1 || pHEIGHT < 1) return;
+  const uint16_t sweepDuration = 850 + uint16_t(getEffectSpeedValue(MC_CARDIOGRAM_SWEEP)) * 14;
+  sweepPhase += ((now - previousFrame) % sweepDuration * 65536UL) / sweepDuration;
+  previousFrame = now;
+
+  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_CARDIOGRAM_SWEEP));
+  const uint8_t grid = scale8_video(map8(getEffectScaleParamValue2(MC_CARDIOGRAM_SWEEP), 8, 48), brightness);
+  FastLED.clear();
+  for (int16_t y = 0; y < pHEIGHT; ++y) {
+    for (int16_t x = 0; x < pWIDTH; ++x) {
+      if (x % 3 == 0 || y % 3 == 0) drawPixelXY(x, y, CRGB(grid, grid / 12, 0));
+    }
+  }
+
+  const float lastX = pWIDTH - 1;
+  const float lastY = pHEIGHT - 1;
+  const float head = lastX * sweepPhase / 65535.0f;
+  const float trail = max(1.0f, lastX * (0.25f + getEffectScaleParamValue(MC_CARDIOGRAM_SWEEP) / 340.0f));
+  const float tail = max(0.0f, head - trail);
+  const float baseline = lastY * 0.46f, heightScale = lastY * 0.0043f;
+  const float beatWidth = max(4.0f, lastX / 2.0f);
+  float headY = baseline;
+  for (float start = 0; start <= head; start += beatWidth) {
+    for (uint8_t i = 1; i < sizeof(CARDIOGRAM_BEAT) / sizeof(CARDIOGRAM_BEAT[0]); ++i) {
+      const auto &from = CARDIOGRAM_BEAT[i - 1], &to = CARDIOGRAM_BEAT[i];
+      const float x0 = start + beatWidth * from.phase / 255.0f;
+      const float x1 = start + beatWidth * to.phase / 255.0f;
+      if (x1 < tail || x0 > head || x1 <= x0) continue;
+      const float lo = max(tail, x0), hi = min(head, x1);
+      const float y0 = baseline + heightScale * from.amplitude;
+      const float rise = heightScale * (to.amplitude - from.amplitude) / (x1 - x0);
+      if (head <= x1) headY = y0 + rise * (head - x0);
+      const uint16_t steps = 1 + uint16_t(2 * max(hi - lo, fabsf(rise * (hi - lo))));
+      for (uint16_t step = 0; step < steps; ++step) {
+        const float x = lo + (hi - lo) * step / steps;
+        const float y = y0 + rise * (x - x0);
+        const uint8_t fade = uint8_t(220.0f * (1.0f - (head - x) / trail));
+        const uint8_t intensity = scale8_video(fade, brightness);
+        drawPixelXYF(x, y, CRGB(intensity, intensity / 6, 0));
+      }
+    }
+  }
+  drawPixelXYF(head, headY, CRGB(brightness, brightness / 2, brightness / 3));
+}
