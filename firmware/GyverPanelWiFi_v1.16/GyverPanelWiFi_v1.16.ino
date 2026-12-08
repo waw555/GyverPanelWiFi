@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.06/12/2026")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.2")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -61,7 +61,6 @@
 // Вне зависимости от реальной платы выбирать NodeMCU v1.0 (ESP12-E)
 // Пин вывода тя ленту LED_PIN обозначен как 2 (GPIO2) или D4
 // Тем не менее при указанной выше комбинации Ядро/библиотека назначает вывод на пин D2 микроконтроллера
-// Если используется плеер MP3 DFPlayer - будет ли он работать - чистая лотерея, зависит от чипа и фаз луны
 // В некоторых случаях может быть циклическая перезагрузка после подключения к сети,
 // в некоторых случаях - перезагрузка микроконтроллера при порытке проиграть мелодию будильника из приложения
 // Но, может и работать нормально.
@@ -311,8 +310,6 @@ void setup() {
   DEBUG((USE_SD == 1 ? "+" : "-"));
   DEBUGLN(F(" Эффекты Jinx! с SD-карты"));
 
-  DEBUG((USE_MP3 == 1 ? "+" : "-"));
-  DEBUGLN(F(" Поддержка MP3 Player"));
 
   DEBUGLN();
 
@@ -345,7 +342,7 @@ void setup() {
     putMatrixSegmentType(sMATRIX_TYPE);
   }
 
-  FastLED.addLeds<WS2812, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS).setCorrection( TypicalLEDStrip );
+  startPanelLeds();
 
   /*
   // Это пример, как выводить на две матрицы 16х16 (сборная матрица 32х16) через два пина D2 и D3
@@ -391,9 +388,6 @@ void setup() {
   #endif
      
   // Первый этап инициализации плеера - подключение и основные настройки
-  #if (USE_MP3 == 1)
-    InitializeDfPlayer1();
-  #endif
 
   #if defined(ESP8266)
     WiFi.setSleepMode(WIFI_NONE_SLEEP);
@@ -404,15 +398,6 @@ void setup() {
   butt.setClickTimeout(500);
 
   // Второй этап инициализации плеера - проверка наличия файлов звуков на SD карте
-  #if (USE_MP3 == 1)
-    if (isDfPlayerOk) {
-      InitializeDfPlayer2();
-      if (!isDfPlayerOk) {
-        DEBUGLN(F("MP3 плеер недоступен."));
-      }
-    } else
-        DEBUGLN(F("MP3 плеер недоступен."));
-  #endif
 
   // Подключение к сети
   connectToNetwork();

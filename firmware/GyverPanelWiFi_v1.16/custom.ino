@@ -102,18 +102,6 @@ void doEffectWithOverlay(uint8_t aMode) {
         SendMQTT(out, TOPIC_TXT);
       #endif
 
-      #if (USE_MP3 == 1)
-      if (runTextSound >= 0) {
-        if (isDfPlayerOk && noteSoundsCount > 0) {
-          dfPlayer.stop();                                     delay(GUARD_DELAY);
-          dfPlayer.setVolume(constrain(maxAlarmVolume,1,30));  delay(GUARD_DELAY);
-          dfPlayer.playFolderTrack(3, runTextSound);           delay(GUARD_DELAY);
-        } else {
-          runTextSound = -1;
-          runTextSoundRepeat = false;
-        }
-      }        
-      #endif      
     }
 
     // Если указано, что строка должна отображаться на фоне конкретного эффекта - его надо инициализировать    
@@ -188,14 +176,6 @@ void doEffectWithOverlay(uint8_t aMode) {
     // от которого отсчитывается когда начинать следующий показ
     textLastTime = nextTextLineIdx >= 0 ? 0 : millis();
 
-    #if (USE_MP3 == 1)
-      // Если воспроизводился звук указанный для строки - остановить его
-      if (runTextSound >= 0) {
-        runTextSound = -1;
-        runTextSoundRepeat = false;
-        dfPlayer.stop(); delay(GUARD_DELAY);
-      }
-    #endif
 
     #if (USE_MQTT == 1)
       DynamicJsonDocument doc(256);

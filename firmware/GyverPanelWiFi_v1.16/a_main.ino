@@ -228,7 +228,7 @@ void process() {
     #if (USE_E131 == 1)
         
     // Если сработал будильник - отрабатывать его эффект, даже если идет стриминг с мастера    
-    if (workMode == SLAVE && (e131_streaming || e131_wait_command) && (!(isAlarming || isPlayAlarmSound))) {      
+    if (workMode == SLAVE && (e131_streaming || e131_wait_command) && (!(isAlarming || isAlarmActive))) {
       needProcessEffect = e131_wait_command;
       // Если идет прием потока данных с MASTER-устройства - проверить наличие пакета от мастера
       if (e131 && !e131->isEmpty()) {
@@ -370,7 +370,7 @@ void process() {
     }
 
     // Любое нажатие кнопки останавливает будильник
-    if ((isAlarming || isPlayAlarmSound) && (isButtonHold || clicks > 0)) {
+    if ((isAlarming || isAlarmActive) && (isButtonHold || clicks > 0)) {
       DEBUG(F("Выключение будильника кнопкой."));  
       stopAlarm();
       clicks = 0;
@@ -466,7 +466,7 @@ void process() {
     }
     
     // Проверить - если долгое время не было ручного управления - переключиться в автоматический режим
-    if (!(isAlarming || isPlayAlarmSound)) checkIdleState();
+    if (!(isAlarming || isAlarmActive)) checkIdleState();
 
     // Если есть несохраненные в EEPROM данные - сохранить их
     if (saveSettingsTimer.isReady()) {
@@ -1083,13 +1083,6 @@ void parsing() {
               // MMx   - минуты дня недели x (1-пн..7-вс)
               //
               // Остановить будильник, если он сработал
-              #if (USE_MP3 == 1)
-              if (isDfPlayerOk) {
-                dfPlayer.stop(); delay(GUARD_DELAY);
-              }
-              set_soundFolder(0);
-              set_soundFile(0);
-              #endif
               
               set_isAlarming(false);
               set_isAlarmStopped(false);
@@ -1900,7 +1893,7 @@ void parsing() {
           else {
             /* Почему-то в момент срабатывания рассвета/будильника при наличии данной конструкции
              * приложение на телефоне не может подключиться к устройству пока не закончи работать будильник 
-            if ((isAlarming || isPlayAlarmSound) && !isAlarmStopped) {
+            if ((isAlarming || isAlarmActive) && !isAlarmStopped) {
               sendPageParams(95);  // Параметры, статуса IsAlarming (AL:1), чтобы изменить в смартфоне отображение активности будильника  
             } 
             */
@@ -2070,118 +2063,12 @@ void parsing() {
       // ----------------------------------------------------
       
       case 20:
-        switch (intData[1]) { 
-          case 0:  
-            // $20 0;       - отключение будильника (сброс состояния isAlarming)
-            if (isAlarming || isPlayAlarmSound) stopAlarm();            
-            break;
-          case 2:
-            #if (USE_MP3 == 1)          
-            if (isDfPlayerOk) {
-              // $20 2 X VV MA MB;
-              //    X    - исп звук будильника X=0 - нет, X=1 - да 
-              //   VV    - максимальная громкость
-              //   MA    - номер файла звука будильника
-              //   MB    - номер файла звука рассвета
-              dfPlayer.stop(); delay(GUARD_DELAY);
-              set_soundFolder(0);
-              set_soundFile(0);
-              set_isAlarming(false);
-              set_isAlarmStopped(false);
-              set_useAlarmSound(intData[2] == 1);              
-              set_maxAlarmVolume(constrain(intData[3],0,30));
-              set_alarmSound(intData[4] - 2);  // Индекс от приложения: 0 - нет; 1 - случайно; 2 - 1-й файл; 3 - ... -> -1 - нет; 0 - случайно; 1 - 1-й файл и т.д
-              set_dawnSound(intData[5] - 2);   // Индекс от приложения: 0 - нет; 1 - случайно; 2 - 1-й файл; 3 - ... -> -1 - нет; 0 - случайно; 1 - 1-й файл и т.д
-            }
-            #endif
-            break;
-          case 3:
-            #if (USE_MP3 == 1)
-            if (isDfPlayerOk) {
-              // $20 3 X NN VV; - пример звука будильника
-              //  X  - 1 играть 0 - остановить
-              //  NN - номер файла звука будильника из папки SD:/01
-              //  VV - уровень громкости
-              if (intData[2] == 0) {
-                StopSound(0);
-                set_soundFolder(0);
-                set_soundFile(0);
-              } else {
-                b_tmp = intData[3] - 2;  // Знач: -1 - нет; 0 - случайно; 1 и далее - файлы; -> В списке индексы: 1 - нет; 2 - случайно; 3 и далее - файлы
-                if (b_tmp > 0 && b_tmp <= alarmSoundsCount) {
-                  dfPlayer.stop(); delay(GUARD_DELAY);
-                  set_soundFolder(1);
-                  set_soundFile(b_tmp);
-                  dfPlayer.setVolume(constrain(intData[4],0,30));   delay(GUARD_DELAY);
-                  dfPlayer.playFolderTrack(soundFolder, soundFile); delay(GUARD_DELAY);
-                  dfPlayer.setRepeatPlayCurrentTrack(true);         delay(GUARD_DELAY);
-                } else {
-                  set_soundFolder(0);
-                  set_soundFile(0);
-                }
-              }
-            }  
-            #endif
-            break;
-          case 4:
-            #if (USE_MP3 == 1)
-            if (isDfPlayerOk) {
-              // $20 4 X NN VV; - пример звука рассвета
-              //    X  - 1 играть 0 - остановить
-              //    NN - номер файла звука рассвета из папки SD:/02
-              //    VV - уровень громкости
-              if (intData[2] == 0) {
-                StopSound(0);
-                set_soundFolder(0);
-                set_soundFile(0);
-              } else {
-                dfPlayer.stop(); delay(GUARD_DELAY);
-                b_tmp = intData[3] - 2; // Знач: -1 - нет; 0 - случайно; 1 и далее - файлы; -> В списке индексы: 1 - нет; 2 - случайно; 3 и далее - файлы
-                if (b_tmp > 0 && b_tmp <= dawnSoundsCount) {
-                  set_soundFolder(2);
-                  set_soundFile(b_tmp);
-                  dfPlayer.setVolume(constrain(intData[4],0,30));   delay(GUARD_DELAY);
-                  dfPlayer.playFolderTrack(soundFolder, soundFile); delay(GUARD_DELAY);
-                  dfPlayer.setRepeatPlayCurrentTrack(true);         delay(GUARD_DELAY);
-                } else {
-                  set_soundFolder(0);
-                  set_soundFile(0);
-                }
-              }
-            }
-            #endif
-            break;
-          case 5:
-            #if (USE_MP3 == 1)
-            if (isDfPlayerOk && soundFolder > 0) {
-             // $20 5 VV; - установить уровень громкости проигрывания примеров (когда уже играет)
-             //    VV - уровень громкости
-             set_maxAlarmVolume(constrain(intData[2],0,30));
-             dfPlayer.setVolume(maxAlarmVolume); delay(GUARD_DELAY);
-            }
-            #endif
-            break;
-          default:
-            err = true;
-            #if (USE_MQTT == 1)
-            notifyUnknownCommand(incomeBuffer);
-            #endif
-            break;
-        }
-        if (!err) {
-          // Для команд, пришедших от MQTT отправлять только ACK;
-          // Для команд, пришедших от UDP отправлять при необходимости другие данные, например - состояние элементов управления на странице от которой пришла команда 
-          if (cmdSource == UDP) {
-            if (intData[1] == 0) {
-              sendPageParams(5, cmdSource);
-            } else if (intData[1] == 1 || intData[1] == 2) { // Режимы установки параметров - сохранить
-              sendPageParams(5, cmdSource);
-            } else {
-              sendPageParams(96);
-            }        
-          } else {
-            sendAcknowledge(cmdSource);
-          }          
+        if (intData[1] == 0) {
+          stopAlarm();
+          if (cmdSource == UDP) sendPageParams(5, cmdSource);
+          else sendAcknowledge(cmdSource);
+        } else {
+          err = true;
         }
         break;
 
@@ -2591,31 +2478,9 @@ void sendPageParams(uint8_t page, eSources src) {
       addKeyToChanged("TY");       // Отправить также строку в канал MQTT
       addKeyToChanged("TS");       // Текст в строке мог быть изменен - отправить в канал MQTT состояние строк
       break;
-    #if (USE_MP3 == 1)
-    case 92:  // Запрос списка звуков бегущей строки
-      str = getStateString("S3");
-      break;
-    case 93:  // Запрос списка звуков будильника
-      str = getStateString("S1");
-      break;
-    case 94:  // Запрос списка звуков рассвета
-      str = getStateString("S2");
-      break;
-    #else   
-    case 92:  // Запрос списка звуков бегущей строки
-    case 93:  // Запрос списка звуков будильника
-    case 94:  // Запрос списка звуков рассвета
-      // Если MP3-плеер отключен - просто игнорировать
-      break;
-    #endif      
     case 95:  // Ответ состояния будильника - сообщение по инициативе сервера
       str = getStateString("AL");
       cmd95 = str;
-      src = BOTH;
-      break;
-    case 96:  // Ответ демо-режима звука - сообщение по инициативе сервера
-      str = getStateString("MP");
-      cmd96 = str;
       src = BOTH;
       break;
     case 97:  // Запрос списка эффектов с SD-карты
@@ -2866,10 +2731,10 @@ String getStateValue(String &key, int8_t effect, JsonVariant* value = nullptr) {
   // Сработал будильник 0-нет, 1-да
   if (key == "AL") {
     if (value) {
-      value->set((isAlarming || isPlayAlarmSound) && !isAlarmStopped);
-      return String((isAlarming || isPlayAlarmSound) && !isAlarmStopped);
+      value->set((isAlarming || isAlarmActive) && !isAlarmStopped);
+      return String((isAlarming || isAlarmActive) && !isAlarmStopped);
     }
-    return str + "AL:" + String(((isAlarming || isPlayAlarmSound) && !isAlarmStopped)); 
+    return str + "AL:" + String(((isAlarming || isAlarmActive) && !isAlarmStopped));
   }
 
   // Смена режимов в случайном порядке, где Х = 0 - выкл; 1 - вкл
@@ -3403,13 +3268,12 @@ String getStateValue(String &key, int8_t effect, JsonVariant* value = nullptr) {
     return str + "AE:" + String(alarmEffect);
   }
 
-  // Доступность MP3-плеера    
   if (key == "MX") {
     if (value) {
-      value->set(isDfPlayerOk);
-      return String(isDfPlayerOk);
+      value->set(false);
+      return String(0);
     }
-    return str + "MX:" + String(isDfPlayerOk);
+    return str + "MX:" + String(false);
   }
 
   // Наличие индикатора TM1637    
@@ -3421,92 +3285,6 @@ String getStateValue(String &key, int8_t effect, JsonVariant* value = nullptr) {
     return str + "TM:" + String(USE_TM1637 == 1);
   }
 
-#if (USE_MP3 == 1)
-  // Использовать звук будильника
-  if (key == "MU") {
-    if (value) {
-      value->set(useAlarmSound);
-      return String(useAlarmSound); 
-    }
-    return str + "MU:" + String(useAlarmSound); 
-  }
-
-  // Сколько минут звучит будильник, если его не отключили
-  if (key == "MD") {
-    if (value) {
-      value->set(alarmDuration);
-      return String(alarmDuration);
-    }
-    return str + "MD:" + String(alarmDuration); 
-  }
-
-  // Максимальная громкость будильника
-  if (key == "MV") {
-    if (value) {
-      value->set(maxAlarmVolume);
-      return String(maxAlarmVolume);
-    }
-    return str + "MV:" + String(maxAlarmVolume); 
-  }
-
-  // Номер файла звука будильника из SD:/01
-  if (key == "MA") {
-    if (value) {
-      value->set(alarmSound);
-      return String(alarmSound);
-    }
-    return str + "MA:" + String(alarmSound+2);                      // Знач: -1 - нет; 0 - случайно; 1 и далее - файлы; -> В списке индексы: 1 - нет; 2 - случайно; 3 и далее - файлы
-  }
-
-  // Номер файла звука рассвета из SD:/02
-  if (key == "MB") {
-    if (value) {
-      value->set(dawnSound);
-      return String(dawnSound);
-    }
-    return str + "MB:" + String(dawnSound+2);                       // Знач: -1 - нет; 0 - случайно; 1 и далее - файлы; -> В списке индексы: 1 - нет; 2 - случайно; 3 и далее - файлы
-  }
-
-  // Номер папки и файла звука который проигрывается
-  if (key == "MP") {
-    tmp = String(soundFolder) + '~' + String(soundFile+2);
-    if (value) {
-      value->set(tmp);
-      return tmp;
-    }
-    return str + "MP:" + tmp; 
-  }
-
-  // Запрос звуков будильника
-  if (key == "S1") {
-    tmp = String(ALARM_SOUND_LIST);
-    if (value) {
-      value->set(tmp);
-      return tmp;
-    }
-    return str + "S1:" + "[" + tmp.substring(0,BUF_MAX_SIZE-12) + "]"; 
-  }
-
-  // Запрос звуков рассвета
-  if (key == "S2") {
-    tmp = String(DAWN_SOUND_LIST);
-    if (value) {
-      value->set(tmp);
-      return tmp;
-    }
-    return str + "S2:" + "[" + tmp.substring(0,BUF_MAX_SIZE-12) + "]"; 
-  }
-
-  // Запрос звуков бегкщей строки
-  if (key == "S3") {
-    tmp = String(NOTIFY_SOUND_LIST);
-    if (value) {
-      value->set(tmp);
-      return tmp;
-    }
-    return str + "S3:" + "[" + tmp.substring(0,BUF_MAX_SIZE-12) + "]"; 
-  }
-#endif
 
   // uptime - время работы системы в секундах
   if (key == "UP") {
@@ -4208,11 +3986,9 @@ String getParam2ForMode(uint8_t mode) {
 
 void sendAcknowledge(eSources src) {
   if (src != UDP && src != BOTH) return;
-  String *pending[] = {&cmd95, &cmd96};
-  for (auto *command : pending) {
-    if (!command->length()) continue;
-    String reply = "$18 " + *command;
-    *command = "";
+  if (cmd95.length()) {
+    String reply = "$18 " + cmd95;
+    cmd95 = "";
     if (!reply.endsWith(";")) reply += ";";
     sendStringData(reply, UDP);
     delay(100);
@@ -4324,7 +4100,7 @@ void resetModesExt() {
   resetModes();
   gamePaused = false;
   set_isAlarming(false); 
-  set_isPlayAlarmSound(false);
+  set_isAlarmActive(false);
   set_manualMode(false);
   autoplayTimer = millis();
   set_autoplayTime(getAutoplayTime());  

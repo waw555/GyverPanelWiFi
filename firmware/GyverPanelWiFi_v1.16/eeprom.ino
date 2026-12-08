@@ -23,11 +23,11 @@ void loadSettings() {
   //   20 - Будильник, дни недели                                                                            // getAlarmWeekDay()             // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
   //   21 - Будильник, продолжительность "рассвета"                                                          // getDawnDuration()             // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
   //   22 - Будильник, эффект "рассвета"                                                                     // getAlarmEffect()              // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
-  //   23 - Будильник, использовать звук                                                                     // getUseAlarmSound()            // putAlarmSounds(useAlarmSound, maxAlarmVolume, alarmSound, dawnSound)
+  //   23 - зарезервировано
   //   24 - Будильник, играть звук N минут после срабатывания                                                // getAlarmDuration()            // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
-  //   25 - Будильник, Номер мелодии будильника (из папки 01 на SD карте)                                    // getAlarmSound()               // putAlarmSounds(useAlarmSound, maxAlarmVolume, alarmSound, dawnSound)
-  //   26 - Будильник, Номер мелодии рассвета (из папки 02 на SD карте)                                      // getDawnSound()                // putAlarmSounds(useAlarmSound, maxAlarmVolume, alarmSound, dawnSound)
-  //   27 - Будильник, Максимальная громкость будильника                                                     // getMaxAlarmVolume()           // putAlarmSounds(useAlarmSound, maxAlarmVolume, alarmSound, dawnSound)
+  //   25 - зарезервировано
+  //   26 - зарезервировано
+  //   27 - зарезервировано
   //   28 - Номер последнего активного спец-режима или -1, если были включены обычные эффекты                // getCurrentSpecMode()          // putCurrentSpecMode(xxx)                     
   //   29 - Номер последнего активированного вручную режима                                                  // getCurrentManualMode()        // putCurrentManualMode(xxx)
   //   30 - Отображать часы оверлеем в режимах                                                               // getClockOverlayEnabled()      // putClockOverlayEnabled(clockOverlayEnabled)
@@ -54,7 +54,7 @@ void loadSettings() {
   //   51 - Будильник, время: суббота : минуты                                                               // getAlarmMinute(6)             // putAlarmTime(6, alarmHour[5], alarmMinute[5])
   //   52 - Будильник, время: воскресенье : часы                                                             // getAlarmHour(7)               // putAlarmTime(7, alarmHour[6], alarmMinute[6])
   //   53 - Будильник, время: воскресенье : минуты                                                           // getAlarmMinute(7)             // putAlarmTime(7, alarmHour[6], alarmMinute[6])
-  //  54-63   - имя точки доступа    - 10 байт                                                               // getSoftAPName().toCharArray(apName, 10)       // putSoftAPName(String(apName))       // char apName[11] = ""
+  //  54-63   - имя точки доступа    - 10 байт                                                               // getSoftAPName().toCharArray(apName, sizeof(apName))       // putSoftAPName(String(apName))       // char apName[11] = ""
   //  64-79   - пароль точки доступа - 16 байт                                                               // getSoftAPPass().toCharArray(apPass, 17)       // putSoftAPPass(String(apPass))       // char apPass[17] = "" 
   //   80 - ширина сегмента матрицы
   //   81 - высота сегмента матрицы
@@ -113,7 +113,8 @@ void loadSettings() {
   //  248 - Режим по времени "Закат" - так же как для режима 1                                               // getAM6effect()                 // putAM6effect(dawn_effect_id)
   //**249 - не используется
   // 250-279 - префикс топика сообщения (30 симв)                                                            // getMqttPrefix()                // putMqttPrefix(mqtt_prefix)
-  //**280 - не используется
+  //  280-281 - интервал отправки uptime
+  //  282 - GPIO матрицы плюс 1 (0 — профиль скетча)
   //  ...
   //**399 - не используется
   //  400 - 400+(Nэфф*5)   - скорость эффекта
@@ -237,12 +238,6 @@ void loadSettings() {
       effectSpeed[i]       = getEffectSpeed(i);
     }
 
-    #if (USE_MP3 == 1)
-      useAlarmSound     = getUseAlarmSound();
-      alarmSound        = getAlarmSound();
-      dawnSound         = getDawnSound();
-      maxAlarmVolume    = getMaxAlarmVolume();
-    #endif
 
     #if (USE_E131 == 1)
       workMode          = getSyncWorkMode();
@@ -255,7 +250,7 @@ void loadSettings() {
     globalTextColor     = getGlobalTextColor();     // цвет часов бегущей строки в режиме цвета "Монохром"
 
     useSoftAP = getUseSoftAP();
-    getSoftAPName().toCharArray(apName, 10);        //  54-63   - имя точки доступа    ( 9 байт макс) + 1 байт '\0'
+    getSoftAPName().toCharArray(apName, sizeof(apName));        //  54-63   - имя точки доступа    ( 9 байт макс) + 1 байт '\0'
     getSoftAPPass().toCharArray(apPass, 17);        //  64-79   - пароль точки доступа (16 байт макс) + 1 байт '\0'
     getNtpServer().toCharArray(ntpServerName, 31);  //  120-149 - имя NTP сервера      (30 байт макс) + 1 байт '\0'
 
@@ -387,9 +382,6 @@ void saveDefaults() {
   putTurnOffClockOnLampOff(needTurnOffClock);
 
   putAlarmParams(alarmWeekDay,dawnDuration,alarmEffect,alarmDuration);
-  #if (USE_MP3 == 1)
-    putAlarmSounds(useAlarmSound, maxAlarmVolume, alarmSound, dawnSound);
-  #endif
 
   for (uint8_t i=0; i<7; i++) {
     putAlarmTime(i+1, alarmHour[i], alarmMinute[i]);
@@ -1041,50 +1033,12 @@ uint8_t getDawnDuration() {
   return constrain(EEPROMread(21),1,59);
 }
 
-void putAlarmSounds(bool useSound, uint8_t maxVolume, int8_t alarmSound, int8_t dawnSound) {
-  //   23 - Будильник звук: вкл/выкл 1 - вкл; 0 -выкл
-  //   25 - Будильник, мелодия будильника
-  //   26 - Будильник, мелодия рассвета
-  //   27 - Будильник, максимальная громкость
-  if (alarmEffect != getAlarmEffect()) {
-    EEPROMwrite(22, alarmEffect);
-  }
-  if (useSound != getUseAlarmSound()) {
-    EEPROMwrite(23, useSound ? 1 : 0);
-  }
-  if (alarmSound != getAlarmSound()) {
-    EEPROMwrite(25, (uint8_t)alarmSound);
-  }
-  if (dawnSound != getDawnSound()) {
-    EEPROMwrite(26, (uint8_t)dawnSound);
-  }
-  if (maxVolume != getMaxAlarmVolume()) {
-    EEPROMwrite(27, maxVolume);
-  }
-}
-
 uint8_t getAlarmEffect() { 
   return EEPROMread(22);
 }
 
-bool getUseAlarmSound() { 
-  return EEPROMread(23) != 0;
-}
-
 uint8_t getAlarmDuration() { 
   return constrain(EEPROMread(24),1,10);
-}
-
-uint8_t getMaxAlarmVolume() { 
-  return constrain(EEPROMread(27),0,30);
-}
-
-int8_t getAlarmSound() { 
-  return constrain((int8_t)EEPROMread(25),-1,127);
-}
-
-int8_t getDawnSound() { 
-  return constrain((int8_t)EEPROMread(26),-1,127);
 }
 
 bool getUseSoftAP() {
@@ -1157,7 +1111,7 @@ bool putSsid(String Ssid) {
     file = LittleFS.open(fileName, "w");
     if (file) {
       size_t len = Ssid.length()+1, lenw = 0;
-      if (len > 32) len = 32;
+      if (len > 33) len = 33;
       char buf[33];
       memset(buf, '\0', 33);
       Ssid.toCharArray(buf, len);
@@ -1214,7 +1168,7 @@ bool putPass(String Pass) {
     file = LittleFS.open(fileName, "w");
     if (file) {
       size_t len = Pass.length()+1, lenw = 0;
-      if (len > 64) len = 64;
+      if (len > 65) len = 65;
       char buf[65];
       memset(buf, '\0', 65);
       Pass.toCharArray(buf, len);
@@ -1622,19 +1576,6 @@ void loadTexts() {
   }
   */
   
-  // Подсчитать контрольную сумму строк в массиве. Это позволит определить были ли изменения, нужно ли сохранять массив в EEPROM,
-  // если флаг eepromModified == true
-  crc = 0;
-  for (uint8_t i=0; i<size; i++) {
-    String text = textLines[i];
-    uint16_t len = text.length();
-    if (len > BUF_MAX_SIZE) len = BUF_MAX_SIZE;
-    if (len>0) {
-      text.toCharArray(incomeBuffer, len);
-      crc ^= getCrc16((uint8_t*)incomeBuffer, len);
-    }
-  }
-
   if (textLines[0] == "#") textLines[0] = "##";
   
   /*
@@ -1692,19 +1633,6 @@ bool saveTexts() {
   uint8_t  size = sizeof(textLines) / sizeof(String);
 
   set_memoryAvail((EEPROM_MAX - TEXT_EEPROM) / 2);  // UTF8 кириллицы - один символ 2 байта
-
-  // Подсчитать контрольную сумму строк в массиве. Это позволит определить были ли изменения, нужно ли сохранять массив в EEPROM,
-  uint16_t new_crc = 0; 
-  for (uint8_t i=0; i<size; i++) {
-    String text = textLines[i];
-    uint16_t len = text.length();
-    if (len > BUF_MAX_SIZE) len = BUF_MAX_SIZE;
-    text.toCharArray(incomeBuffer, len);
-    new_crc ^= getCrc16((uint8_t*)incomeBuffer, len);
-  }
-
-  // CRC совпадает - массив строк не изменен - сохранять нечего
-  if (crc == new_crc) return true;
 
   bool completed = true;
   
@@ -1995,7 +1923,8 @@ uint8_t EEPROMread(uint16_t addr) {
   return EEPROM.read(addr);
 }
 
-void EEPROMwrite(uint16_t addr, uint8_t value) {    
+void EEPROMwrite(uint16_t addr, uint8_t value) {
+  if (EEPROMread(addr) == value) return;
   EEPROM.write(addr, value);
   eepromModified = true;
   saveSettingsTimer.reset();

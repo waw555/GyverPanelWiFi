@@ -6,6 +6,8 @@ static ESP8266WebServer panelHttp(80);
 static WebServer panelHttp(80);
 #endif
 #include "panel_web.h"
+#include "panel_preferences.h"
+#include <errno.h>
 
 static uint32_t panelRestartAt;
 static bool panelRestartPending;
@@ -47,6 +49,9 @@ String panelEffectControl(uint8_t effect, bool second) {
 static void panelSettings(uint8_t effect) {
   StaticJsonDocument<512> doc;
   doc["id"] = effect;
+  doc["autoplay"] = getEffectUsage(effect);
+  doc["textOverlay"] = getEffectTextOverlayUsage(effect);
+  doc["clockOverlay"] = getEffectClockOverlayUsage(effect);
   doc["speed"] = 255 - getEffectSpeed(effect);
   doc["contrast"] = getEffectContrast(effect);
   doc["density"] = getScaleForEffect(effect);
@@ -64,9 +69,22 @@ static void panelStatus() {
   doc["on"] = !isTurnedOff;
   doc["width"] = pWIDTH;
   doc["height"] = pHEIGHT;
+  doc["segmentWidth"] = sWIDTH;
+  doc["segmentHeight"] = sHEIGHT;
+  doc["columns"] = mWIDTH;
+  doc["rows"] = mHEIGHT;
+  doc["segmentAngle"] = mANGLE;
+  doc["segmentDirection"] = mDIRECTION;
+  doc["segmentLayout"] = mTYPE;
   doc["angle"] = sCONNECTION_ANGLE;
   doc["direction"] = sSTRIP_DIRECTION;
   doc["layout"] = sMATRIX_TYPE;
+  doc["gpio"] = panelLedGpio();
+  JsonArray pins = doc["gpioChoices"].to<JsonArray>();
+  for (int gpio = 0; gpio <= 39; ++gpio) if (panelGpioAllowed(gpio)) pins.add(gpio);
+#if defined(ESP8266)
+  doc["nodeMcu"] = true;
+#endif
   doc["game"] = thisMode == MC_MAZE || thisMode == MC_SNAKE || thisMode == MC_TETRIS || thisMode == MC_ARKANOID;
   panelJson(doc);
 }
@@ -78,6 +96,157 @@ void resetPanelEffect(uint8_t effect) {
   set_EffectContrast(effect, 128);
   set_EffectScaleParam(effect, density);
   set_EffectScaleParam2(effect, style);
+}
+
+static void panelRestart() {
+  saveSettings();
+  panelHttp.send(202, "application/json", "{\"restarting\":true}");
+  panelRestartAt = millis();
+  panelRestartPending = true;
+}
+
+static void panelNetwork() {
+  StaticJsonDocument<512> doc;
+  doc["ssid"] = ssid;
+  doc["hasPassword"] = pass.length() != 0;
+  doc["ip"] = IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]).toString();
+  doc["apName"] = apName;
+  doc["keepAp"] = useSoftAP;
+  doc["routerIp"] = wifi_connected ? WiFi.localIP().toString() : String();
+  panelJson(doc);
+}
+
+static void panelSaveNetwork() {
+  const String name = panelHttp.arg("ssid"), password = panelHttp.arg("password");
+  const String accessPoint = panelHttp.arg("apName"), apPassword = panelHttp.arg("apPassword");
+  const bool open = panelNumber("openNetwork", 1) == 1;
+  const int keepAp = panelNumber("keepAp", 1);
+  IPAddress address;
+  const String ip = panelHttp.arg("ip");
+  const bool validAddress = address.fromString(ip.c_str()) &&
+    (address == IPAddress(0, 0, 0, 0) || address[0] == 10 ||
+     (address[0] == 172 && address[1] >= 16 && address[1] <= 31) ||
+     (address[0] == 192 && address[1] == 168));
+  if (!name.length() || name.length() > 32 || keepAp < 0 || !validAddress ||
+      (password.length() && (password.length() < 8 || password.length() > 63)) ||
+      !accessPoint.length() || accessPoint.length() > 10 ||
+      (apPassword.length() && (apPassword.length() < 8 || apPassword.length() > 16))) {
+    panelError(400, "Недопустимое имя сети, пароль или IP");
+    return;
+  }
+  const String nextPassword = open ? String() : (password.length() ? password : pass);
+  if (!open && nextPassword.length() < 8) {
+    panelError(400, "Введите пароль роутера или выберите открытую сеть");
+    return;
+  }
+  const bool ssidChanged = name != ssid;
+  if (ssidChanged && !putSsid(name)) {
+    putSsid(ssid);
+    panelError(500, "Ошибка сохранения имени сети");
+    return;
+  }
+  if (nextPassword != pass && !putPass(nextPassword)) {
+    putPass(pass);
+    if (ssidChanged) putSsid(ssid);
+    panelError(500, "Ошибка сохранения пароля");
+    return;
+  }
+  ssid = name;
+  pass = nextPassword;
+  set_StaticIP(address[0], address[1], address[2], address[3]);
+  set_SoftAPName(accessPoint);
+  if (apPassword.length()) set_SoftAPPass(apPassword);
+  putUseSoftAP(keepAp == 1);
+  panelRestart();
+}
+
+static bool panelInteger(const String &input, long &value) {
+  if (!input.length() || input.length() > 11) return false;
+  char *end;
+  errno = 0;
+  value = strtol(input.c_str(), &end, 10);
+  return errno == 0 && end != input.c_str() && *end == '\0';
+}
+
+static void panelPreferences() {
+  DynamicJsonDocument doc(3072);
+#define PANEL_READ(key, current, write, low, high) doc[key] = current;
+  PANEL_PREFERENCES(PANEL_READ)
+#undef PANEL_READ
+  doc["ntpServer"] = ntpServerName;
+  JsonArray times = doc["alarmTimes"].to<JsonArray>();
+  for (int day = 0; day < 7; ++day) times.add(60 * alarmHour[day] + alarmMinute[day]);
+#if USE_MQTT == 1
+  doc["mqttEnabled"] = useMQTT;
+  doc["mqttServer"] = mqtt_server;
+  doc["mqttUser"] = mqtt_user;
+  doc["mqttPort"] = mqtt_port;
+  doc["mqttPrefix"] = mqtt_prefix;
+#endif
+  panelJson(doc);
+}
+
+static bool panelSavePreference() {
+  const String field = panelHttp.arg("field"), input = panelHttp.arg("value");
+  long value;
+  if (field == "ntpServer") {
+    if (!input.length() || input.length() >= sizeof(ntpServerName)) return false;
+    set_ntpServerName(input);
+    refresh_time = true;
+    ntp_t = 0;
+    ntp_cnt = 0;
+    return true;
+  }
+#if USE_MQTT == 1
+  if (field == "mqttServer" && input.length() < sizeof(mqtt_server)) { set_MqttServer(input); return true; }
+  if (field == "mqttUser" && input.length() < sizeof(mqtt_user)) { set_MqttUser(input); return true; }
+  if (field == "mqttPassword" && input.length() < sizeof(mqtt_pass)) { set_MqttPass(input); return true; }
+  if (field == "mqttPrefix" && input.length() < sizeof(mqtt_prefix)) { set_MqttPrefix(input); return true; }
+#endif
+  if (!panelInteger(input, value)) return false;
+  if (field == "alarmTime") {
+    const int day = panelNumber("day", 7);
+    if (day < 1 || value < 0 || value >= 1440) return false;
+    set_alarmTime(day, value / 60, value % 60);
+    calculateDawnTime();
+    return true;
+  }
+#if USE_MQTT == 1
+  if (field == "mqttEnabled" && value >= 0 && value <= 1) { set_useMQTT(value); return true; }
+  if (field == "mqttPort" && value > 0 && value <= 32767) { set_mqtt_port(value); return true; }
+#endif
+#define PANEL_WRITE(key, current, write, low, high) \
+  if (field == key) { if (value < (low) || value > (high)) return false; write; return true; }
+  PANEL_PREFERENCES(PANEL_WRITE)
+#undef PANEL_WRITE
+  return false;
+}
+
+static void panelReadText() {
+  const int index = panelNumber("index", 35);
+  if (index < 0) { panelError(400, "Недопустимый номер строки"); return; }
+  DynamicJsonDocument doc(JSON_OBJECT_SIZE(1) + textLines[index].length() + 1);
+  doc["text"] = textLines[index];
+  panelJson(doc);
+}
+
+static bool panelSaveText() {
+  const int index = panelNumber("index", 35);
+  if (index < 0 || !panelHttp.hasArg("text")) return false;
+  const String input = panelHttp.arg("text");
+  if (input.indexOf('\r') >= 0 || input.indexOf('\n') >= 0) return false;
+  const String previous = textLines[index];
+  textLines[index] = index == 0 && input == "#" ? "##" : input;
+  size_t used = 1;
+  for (const String &line : textLines) used += line.length() + 1;
+  if (used >= EEPROM_MAX - TEXT_EEPROM) {
+    textLines[index] = previous;
+    return false;
+  }
+  saveTexts();
+  rescanTextEvents();
+  addKeyToChanged("TY");
+  return true;
 }
 
 static void panelWrite() {
@@ -93,7 +262,88 @@ static void panelWrite() {
 
   const String action = panelHttp.arg("action");
   const int effect = panelNumber("id", MAX_EFFECT - 1);
-  if (action == "select" && effect >= 0) {
+  if (action == "network") {
+    panelSaveNetwork();
+    return;
+  } else if (action == "preference") {
+    if (!panelSavePreference()) {
+      panelError(400, "Недопустимое значение настройки");
+      return;
+    }
+    const String field = panelHttp.arg("field");
+    if (field.startsWith("sync") || field.startsWith("mqtt")) {
+      panelRestart();
+    } else {
+      if (field == "clockOrientation" || field == "clockSize") checkClockOrigin();
+      if (field == "clockSpeed" || field == "textSpeed") setTimersForMode(thisMode);
+      if (field == "ntp" || field == "timezone" || field == "ntpPeriod") {
+        ntpSyncTimer.setInterval(60000UL * SYNC_TIME_PERIOD);
+        refresh_time = true;
+        ntp_t = 0;
+        ntp_cnt = 0;
+      }
+      if (field == "nightBrightness" && isNightClock) {
+        set_specialBrightness(nightClockBrightness);
+        FastLED.setBrightness(specialBrightness);
+      }
+      calculateDawnTime();
+      saveSettings();
+      panelPreferences();
+    }
+    return;
+  } else if (action == "time") {
+    const int year = panelNumber("year", 2099), month = panelNumber("month", 12);
+    const int day = panelNumber("day", 31), hour = panelNumber("hour", 23);
+    const int minute = panelNumber("minute", 59);
+    static const uint8_t days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (year < 2020 || month < 1 || day < 1 || hour < 0 || minute < 0 ||
+        day > days[month - 1] + (month == 2 && year % 4 == 0)) {
+      panelError(400, "Недопустимая дата или время");
+      return;
+    }
+    setCurrentTime(hour, minute, 0, day, month, year);
+    panelHttp.send(200, "application/json", "{}");
+    return;
+  } else if (action == "backup" || action == "restore") {
+    const bool sd = panelHttp.arg("storage") == "SD";
+    if (sd && USE_SD == 0) { panelError(400, "SD-карта отключена"); return; }
+    const String storage = sd ? "SD" : "FS";
+    if (action == "backup") {
+      if (!saveEepromToFile(storage)) { panelError(500, "Ошибка создания резервной копии"); return; }
+      panelHttp.send(200, "application/json", "{}");
+    } else {
+      if (!loadEepromFromFile(storage)) { panelError(500, "Ошибка восстановления настроек"); return; }
+      panelRestart();
+    }
+    return;
+  } else if (action == "stopAlarm") {
+    stopAlarm();
+    panelHttp.send(200, "application/json", "{}");
+    return;
+  } else if (action == "previewText") {
+    const String input = panelHttp.arg("text");
+    if (!input.length() || input.length() > 512) { panelError(400, "Введите до 512 байт текста"); return; }
+    setImmediateText(input);
+    panelHttp.send(200, "application/json", "{}");
+    return;
+  } else if (action == "text") {
+    if (!panelSaveText()) {
+      panelError(400, "Недопустимая строка или недостаточно места");
+      return;
+    }
+    saveSettings();
+    panelHttp.send(200, "application/json", "{}");
+    return;
+  } else if (action == "gpio") {
+    const int gpio = panelNumber("gpio", 39);
+    if (!panelGpioAllowed(gpio)) {
+      panelError(400, "GPIO недоступен");
+      return;
+    }
+    savePanelLedGpio(gpio);
+    panelRestart();
+    return;
+  } else if (action == "select" && effect >= 0) {
     set_isTurnedOff(false);
     setManualModeTo(true);
     setEffect(effect);
@@ -107,6 +357,18 @@ static void panelWrite() {
         panelError(400, "Invalid effect settings");
         return;
       }
+      const int use = panelNumber("autoplay", 1);
+      const int textOverlay = panelNumber("textOverlay", 1);
+      const int clockOverlay = panelNumber("clockOverlay", 1);
+      if ((panelHttp.hasArg("autoplay") && use < 0) ||
+          (panelHttp.hasArg("textOverlay") && textOverlay < 0) ||
+          (panelHttp.hasArg("clockOverlay") && clockOverlay < 0)) {
+        panelError(400, "Invalid effect flags");
+        return;
+      }
+      if (use >= 0) set_EffectUsage(effect, use);
+      if (textOverlay >= 0) set_EffectTextOverlayUsage(effect, textOverlay);
+      if (clockOverlay >= 0) set_EffectClockOverlayUsage(effect, clockOverlay);
       set_EffectSpeed(effect, 255 - speed);
       set_EffectContrast(effect, contrast);
       set_EffectScaleParam(effect, density);
@@ -124,13 +386,38 @@ static void panelWrite() {
     }
     set_globalBrightness(brightness);
     set_isTurnedOff(!on);
+  } else if (action == "map") {
+    const int index = panelNumber("index", MAX_MAP_FILES - 1);
+    if (index < 0 || index >= mapListLen) { panelError(400, "Карта индексов недоступна"); return; }
+    String name = mapFiles[index];
+    name.toLowerCase();
+    const int split = name.indexOf('x');
+    const int width = name.substring(0, split).toInt(), height = name.substring(split + 1).toInt();
+    if (split < 1 || name != String(width) + "x" + String(height) ||
+        width < 8 || height < 8 || width > 64 || height > 64 || width * height > 1024) {
+      panelError(400, "Недопустимый размер карты индексов");
+      return;
+    }
+    putMatrixMapWidth(width);
+    putMatrixMapHeight(height);
+    putMatrixSegmentType(2);
+    panelRestart();
+    return;
   } else if (action == "geometry") {
     const int w = panelNumber("width", 64), h = panelNumber("height", 64);
     const int angle = panelNumber("angle", 3), direction = panelNumber("direction", 3);
     const int layout = panelNumber("layout", 1);
+    const int columns = panelHttp.hasArg("columns") ? panelNumber("columns", 15) : 1;
+    const int rows = panelHttp.hasArg("rows") ? panelNumber("rows", 15) : 1;
+    const int segmentAngle = panelHttp.hasArg("segmentAngle") ? panelNumber("segmentAngle", 3) : 0;
+    const int segmentDirection = panelHttp.hasArg("segmentDirection") ? panelNumber("segmentDirection", 3) : 1;
+    const int segmentLayout = panelHttp.hasArg("segmentLayout") ? panelNumber("segmentLayout", 1) : 0;
     static const uint8_t directions[] = {0b0011, 0b1001, 0b1100, 0b0110};
-    if (w < 4 || h < 4 || w * h > 1024 || angle < 0 || direction < 0 ||
-        layout < 0 || !(directions[angle] & (1 << direction))) {
+    if (w < 4 || h < 4 || columns < 1 || rows < 1 || w * columns > 64 || h * rows > 64 ||
+        w * h * columns * rows > 1024 || angle < 0 || direction < 0 ||
+        layout < 0 || !(directions[angle] & (1 << direction)) ||
+        segmentAngle < 0 || segmentDirection < 0 || segmentLayout < 0 ||
+        !(directions[segmentAngle] & (1 << segmentDirection))) {
       panelError(400, "Invalid geometry (4..64 per side, up to 1024 pixels)");
       return;
     }
@@ -139,12 +426,12 @@ static void panelWrite() {
     putMatrixSegmentAngle(angle);
     putMatrixSegmentDirection(direction);
     putMatrixSegmentType(layout);
-    putMetaMatrixWidth(1);
-    putMetaMatrixHeight(1);
-    saveSettings();
-    panelHttp.send(202, "application/json", "{\"restarting\":true}");
-    panelRestartAt = millis();
-    panelRestartPending = true;
+    putMetaMatrixWidth(columns);
+    putMetaMatrixHeight(rows);
+    putMetaMatrixAngle(segmentAngle);
+    putMetaMatrixDirection(segmentDirection);
+    putMetaMatrixType(segmentLayout);
+    panelRestart();
     return;
   } else if (action == "game") {
     const int game = panelNumber("game", 3);
@@ -184,6 +471,16 @@ void startPanelHttp() {
   panelHttp.on("/", HTTP_GET, []() {
     panelHttp.send_P(200, "text/html; charset=utf-8", PANEL_WEB);
   });
+  panelHttp.on("/api/v1/preferences", HTTP_GET, panelPreferences);
+  panelHttp.on("/api/v1/text", HTTP_GET, panelReadText);
+  panelHttp.on("/api/v1/maps", HTTP_GET, []() {
+    DynamicJsonDocument doc(512);
+    JsonArray maps = doc["maps"].to<JsonArray>();
+    for (uint8_t index = 0; index < mapListLen; ++index) maps.add(mapFiles[index]);
+    doc["sd"] = USE_SD == 1;
+    panelJson(doc);
+  });
+  panelHttp.on("/api/v1/network", HTTP_GET, panelNetwork);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {
     panelHttp.send(200, "text/plain; charset=utf-8", String(EFFECT_LIST));

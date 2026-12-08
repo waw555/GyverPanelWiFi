@@ -52,10 +52,11 @@ def adapt_sketch(sketch, width, height, matrix_options):
     start = text.index("#if defined(ESP32)\n#define WIDTH")
     end = text.index("#endif", start)
     profile = text[start:end]
+    audio_options = {"USE_MP3": 0} if "#define USE_MP3 " in profile else {}
     for name, value in {
         "WIDTH": width, "HEIGHT": height, "USE_MQTT": 0, "USE_WEATHER": 0,
-        "USE_POWER": 0, "USE_E131": 0, "USE_MP3": 0, "USE_TM1637": 0,
-        **matrix_options,
+        "USE_POWER": 0, "USE_E131": 0, "USE_TM1637": 0,
+        **audio_options, **matrix_options,
     }.items():
         profile, count = re.subn(rf"(?m)^(#define {name}[ \t]+)\d+", rf"\g<1>{value}", profile)
         if count != 1:
@@ -64,10 +65,14 @@ def adapt_sketch(sketch, width, height, matrix_options):
 
     main = sketch / f"{sketch.name}.ino"
     text = main.read_text(encoding="utf-8")
+    led_setup = (
+        "  startPanelLeds();" if "  startPanelLeds();" in text else
+        "  FastLED.addLeds<WS2812, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS).setCorrection( TypicalLEDStrip );"
+    )
     for old, new in [
         ('#include "a_def_soft.h"', '#include "bridge.h"'),
-        ("  FastLED.addLeds<WS2812, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS)",
-         "  FastLED.addLeds(&virtualPanel, leds, NUM_LEDS)"),
+        (led_setup,
+         "  FastLED.addLeds(&virtualPanel, leds, NUM_LEDS).setCorrection(TypicalLEDStrip);"),
         ("void setup() {", "void setup() {\n  virtualPanelInit();"),
         ("(int)(analogRead(0) ^ micros())", "1337"),
         ("  connectToNetwork();", "  // QEMU virtual panel is controlled over UART."),

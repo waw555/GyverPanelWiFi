@@ -85,10 +85,10 @@ void set_isAlarming(bool value) {
   addKeyToChanged("AL");
 }
 
-// AL isPlayAlarmSound
-void set_isPlayAlarmSound(bool value) {
-  if (isPlayAlarmSound == value) return;
-  isPlayAlarmSound = value;
+// AL isAlarmActive
+void set_isAlarmActive(bool value) {
+  if (isAlarmActive == value) return;
+  isAlarmActive = value;
   addKeyToChanged("AL");
 }
 
@@ -574,7 +574,7 @@ void set_pass(String value) {
 void set_SoftAPName(String value) {
   if (getSoftAPName() == value) return;
   putSoftAPName(value);
-  getSoftAPName().toCharArray(apName, 10);
+  getSoftAPName().toCharArray(apName, sizeof(apName));
   addKeyToChanged("AN");
 }              
 
@@ -582,7 +582,7 @@ void set_SoftAPName(String value) {
 void set_SoftAPPass(String value) {
   if (getSoftAPPass() == value) return;
   putSoftAPPass(value);
-  getSoftAPPass().toCharArray(apPass, 16);
+  getSoftAPPass().toCharArray(apPass, sizeof(apPass));
   addKeyToChanged("AA");
 }              
 
@@ -673,73 +673,6 @@ void set_alarmTime(uint8_t wd, uint8_t hour_value, uint8_t minute_value) {
   alarmMinute[wd-1] = getAlarmMinute(wd);
   addKeyToChanged("AT");
 }
-
-// MX isDfPlayerOk
-void set_isDfPlayerOk(bool value) {
-  if (isDfPlayerOk == value) return;
-  isDfPlayerOk = value;
-  addKeyToChanged("MX");
-}
-
-#if (USE_MP3 == 1)
-// MU useAlarmSound
-void set_useAlarmSound(bool value) {
-  if (useAlarmSound == value) return;  
-  uint8_t alarmSound = getAlarmSound();
-  uint8_t dawnSound = getDawnSound();
-  uint8_t maxAlarmVolume = getMaxAlarmVolume();
-  putAlarmSounds(value, maxAlarmVolume, alarmSound, dawnSound);
-  useAlarmSound = getUseAlarmSound();
-  addKeyToChanged("MU");
-}
-
-// MV maxAlarmVolume
-void set_maxAlarmVolume(uint8_t value) {
-  if (maxAlarmVolume == value) return;  
-  bool    useAlarmSound = getUseAlarmSound();
-  uint8_t alarmSound = getAlarmSound();
-  uint8_t dawnSound = getDawnSound();
-  putAlarmSounds(useAlarmSound, value, alarmSound, dawnSound);
-  maxAlarmVolume = getMaxAlarmVolume();
-  addKeyToChanged("MV");
-}
-
-// MA alarmSound
-void set_alarmSound(int8_t value) {
-  if (alarmSound == value) return;  
-  bool useAlarmSound = getUseAlarmSound();
-  uint8_t dawnSound = getDawnSound();
-  uint8_t maxAlarmVolume = getMaxAlarmVolume();
-  putAlarmSounds(useAlarmSound, maxAlarmVolume, value, dawnSound);
-  alarmSound = getAlarmSound();
-  addKeyToChanged("MA");
-}
-
-// MB dawnSound
-void set_dawnSound(int8_t value) {
-  if (dawnSound == value) return;  
-  bool    useAlarmSound = getUseAlarmSound();
-  uint8_t alarmSound = getAlarmSound();
-  uint8_t maxAlarmVolume = getMaxAlarmVolume();
-  putAlarmSounds(useAlarmSound, maxAlarmVolume, alarmSound, value);
-  dawnSound = getDawnSound();
-  addKeyToChanged("MB");
-}
-
-// MP soundFolder
-void set_soundFolder(uint8_t value) {
-  if (soundFolder == value) return;  
-  soundFolder = value;
-  addKeyToChanged("MP");
-}
-
-// MP soundFile
-void set_soundFile(uint8_t value) {
-  if (soundFile == value) return;  
-  soundFile = value;
-  addKeyToChanged("MP");
-}
-#endif
 
 // AU useSoftAP
 void set_useSoftAP(bool value) {

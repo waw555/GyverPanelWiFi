@@ -14,12 +14,32 @@ input[type=number]{width:5em}button{cursor:pointer;min-height:44px}button.primar
 <section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><button id="activate" class="primary">Включить</button></div>
 <div id="knobs"></div><div class="row"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div></section>
 <section><h2>Панель</h2><label>Яркость <input id="brightness" type="range" min="0" max="255"></label><label><input id="on" type="checkbox"> Питание панели</label><button id="savePanel">Сохранить панель</button></section>
-<section><h2>Размер и разводка</h2><div class="row"><label>Ширина <input id="width" type="number" min="4" max="64"></label><label>Высота <input id="height" type="number" min="4" max="64"></label></div>
+<section><h2>Размер и разводка</h2><div class="row"><label>Ширина сегмента <input id="width" type="number" min="4" max="64"></label><label>Высота сегмента <input id="height" type="number" min="4" max="64"></label></div>
 <label>Старт <select id="angle"><option>Снизу слева</option><option>Сверху слева</option><option>Сверху справа</option><option>Снизу справа</option></select></label>
 <label>Направление <select id="direction"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
-<label>Разводка <select id="layout"><option>Зигзаг</option><option>Параллельная</option></select></label><button id="saveGeometry">Сохранить и перезапустить</button></section>
+<label>Разводка <select id="layout"><option>Зигзаг</option><option>Параллельная</option></select></label><details><summary>Составная матрица</summary><div class="row"><label>Сегментов по ширине <input id="columns" type="number" min="1" max="15"></label><label>Сегментов по высоте <input id="rows" type="number" min="1" max="15"></label></div>
+<label>Первый сегмент <select id="segmentAngle"><option>Снизу слева</option><option>Сверху слева</option><option>Сверху справа</option><option>Снизу справа</option></select></label>
+<label>Направление сегментов <select id="segmentDirection"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
+<label>Разводка сегментов <select id="segmentLayout"><option>Зигзаг</option><option>Параллельная</option></select></label></details>
+<button id="saveGeometry">Сохранить и перезапустить</button><div id="maps" hidden><label>Карта индексов <select id="mapIndex"></select></label><button id="saveMap">Применить карту и перезапустить</button></div></section>
 <section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option></select><button id="startGame">Выбрать игру</button></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
+<section><h2>Wi‑Fi</h2><form id="networkForm">
+<label>Имя сети роутера <input name="ssid" required maxlength="32" autocomplete="off"></label>
+<label>Пароль роутера <input name="password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="Оставить текущий"></label>
+<label><input name="openNetwork" type="checkbox"> Открытая сеть без пароля</label>
+<label>IP панели в сети роутера <input name="ip" required inputmode="decimal"></label><p>Укажи 0.0.0.0, чтобы адрес выдал роутер.</p>
+<label>Имя точки доступа панели <input name="apName" required maxlength="10"></label>
+<label>Пароль точки доступа <input name="apPassword" type="password" minlength="8" maxlength="16" autocomplete="new-password" placeholder="Оставить текущий"></label>
+<label><input name="keepAp" type="checkbox"> Оставлять точку доступа включённой после подключения к роутеру</label>
+<button class="primary">Сохранить Wi‑Fi и перезапустить</button></form></section>
+<section><h2>Вывод матрицы</h2><label>DATA <select id="gpio"></select></label><button id="saveGpio">Сохранить GPIO и перезапустить</button></section>
+<section><h2>Настройки панели</h2><div id="preferences"></div>
+<form id="manualTime"><label>Дата и время панели <input type="datetime-local" required></label><button>Установить время</button></form></section>
+<section><h2>Бегущие строки</h2><label>Номер строки <select id="textIndex"></select></label>
+<label>Текст <input id="lineText" type="text"></label><div class="row"><button id="saveText">Сохранить строку</button><button id="previewText">Показать на матрице</button></div></section>
+<section><h2>Резервная копия настроек</h2><label>Хранилище <select id="backupStorage"><option value="FS">Память панели</option></select></label>
+<div class="row"><button id="backup">Сохранить копию</button><button id="restore">Восстановить копию</button></div></section>
 <script>
 const $=id=>document.getElementById(id);
 let settings=null, selection=0, gameActive=false;
@@ -30,8 +50,9 @@ async function request(path, data) {
 }
 function run(action){return async()=>{try{$('message').textContent='';await action()}catch(error){$('message').textContent=error.message}}}
 function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;$('brightness').value=s.brightness;$('on').checked=s.on;
-for(const field of ['width','height'])$(field).value=s[field];
-for(const field of ['angle','direction','layout'])$(field).selectedIndex=s[field];}
+$('width').value=s.segmentWidth;$('height').value=s.segmentHeight;
+for(const field of ['columns','rows'])$(field).value=s[field];
+for(const field of ['angle','direction','layout','segmentAngle','segmentDirection','segmentLayout'])$(field).selectedIndex=s[field];}
 function numeric(name,title,min,max){const label=document.createElement('label'), output=document.createElement('output'), input=document.createElement('input');
 label.textContent=title+' ';input.type='range';input.min=min;input.max=max;input.value=settings[name];output.value=input.value;
 input.oninput=()=>{settings[name]=+input.value;output.value=input.value};label.append(output,input);$('knobs').append(label)}
@@ -43,19 +64,147 @@ function param(name, value, title) {
   else if(type==='C'){const label=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=Boolean(settings[name]);check.onchange=()=>settings[name]=+check.checked;label.append(check,' '+options);$('knobs').append(label);}
   else numeric(name,/^\d+$/.test(value)?title:value,0,255);
 }
-function show(s){settings=s;$('knobs').replaceChildren();numeric('speed','Скорость',0,255);numeric('contrast','Яркость эффекта',10,255);param('density',s.densityControl,'Заполнение / параметр 1');param('style',s.styleControl,'Вариант / параметр 2');}
+function effectFlag(name,title){
+  const label=document.createElement('label'),check=document.createElement('input');
+  check.type='checkbox';check.checked=settings[name];check.onchange=()=>settings[name]=check.checked;
+  label.append(check,' '+title);$('knobs').append(label);
+}
+function show(s){settings=s;$('knobs').replaceChildren();numeric('speed','Скорость',0,255);numeric('contrast','Яркость эффекта',10,255);param('density',s.densityControl,'Заполнение / параметр 1');param('style',s.styleControl,'Вариант / параметр 2');effectFlag('autoplay','В автосмене');effectFlag('textOverlay','Бегущая строка');effectFlag('clockOverlay','Часы');}
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
 const write=data=>request('control',data);
+$('manualTime').onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const [year,month,day,hour,minute]=event.target.querySelector('input').value.split(/[-T:]/);
+    await write({action:'time',year,month,day,hour,minute});
+    $('message').textContent='Время установлено';
+  })();
+};
+const restartMessage = 'Панель перезапускается. После смены Wi‑Fi подключись к роутеру и найди IP панели. Если подключение не удалось, снова открой точку доступа панели.';
+async function loadNetwork(){
+  const network=await request('network'), fields=$('networkForm').elements;
+  for(const name of ['ssid','ip','apName']) fields[name].value=network[name];
+  fields.openNetwork.checked=!network.hasPassword;
+  fields.keepAp.checked=network.keepAp;
+}
+$('networkForm').onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const fields=event.target.elements;
+    if(fields.password.value) fields.openNetwork.checked=false;
+    const data=Object.fromEntries(new FormData(event.target));
+    await write({...data,action:'network',openNetwork:+fields.openNetwork.checked,keepAp:+fields.keepAp.checked});
+    fields.password.value=fields.apPassword.value='';
+    $('message').textContent=restartMessage;
+  })();
+};
+function gpioOptions(state){
+  const aliases={2:'D4',4:'D2',5:'D1',12:'D6',13:'D7',14:'D5'};
+  const pins=[...new Set([state.gpio,...state.gpioChoices])];
+  $('gpio').replaceChildren(...pins.map(gpio=>new Option(state.nodeMcu&&aliases[gpio]?aliases[gpio]+' (GPIO'+gpio+')':'GPIO'+gpio,gpio)));
+  $('gpio').value=state.gpio;
+}
+$('saveGpio').onclick=run(async()=>{
+  await write({action:'gpio',gpio:$('gpio').value});
+  $('message').textContent='GPIO сохранён. Панель перезапускается.';
+});
+const preferenceGroups={
+  'Питание и автосмена':{current:'Лимит тока, мА (0 — без ограничения)',manual:'Ручной выбор эффекта',random:'Случайный порядок',autoplay:'Длительность эффекта, с',idle:'Возврат к автосмене, мин',color:'Цвет лампы'},
+  'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',ntp:'Синхронизация через NTP',ntpServer:'Сервер NTP',ntpPeriod:'Интервал NTP, мин',timezone:'Смещение от UTC, ч',displayOff:'Гасить TM1637 вместе с панелью'},
+  'Бегущая строка':{textOverlay:'Строка поверх эффектов',textPeriod:'Интервал показа, с',textColorMode:'Режим цвета (0–2)',textColor:'Цвет строки',textSpeed:'Скорость прокрутки'},
+  'Будильник и расписание':{alarmDays:'Маска дней (пн = 1, вт = 2, ср = 4, чт = 8, пт = 16, сб = 32, вс = 64)',dawnDuration:'Длительность рассвета, мин',alarmDuration:'Длительность будильника, мин',alarmEffect:'Эффект рассвета',sunriseEffect:'Режим на рассвете',sunsetEffect:'Режим на закате'},
+  'Синхронизация E1.31':{syncMode:'Режим работы (0 — отдельно, 1 — ведущая, 2 — ведомая)',syncData:'Данные (0 — физический порядок, 1 — координаты, 2 — команды)',syncGroup:'Группа'},
+  'Погода':{weather:'Сервис (0 — выкл., 1 — Яндекс, 2 — OpenWeatherMap)',weatherPeriod:'Интервал запроса, мин',weatherRegion:'Регион Яндекса',weatherRegion2:'Регион OpenWeatherMap',weatherClock:'Температура в часах',temperatureColor:'Цвет температуры днём',temperatureNight:'Цвет температуры ночью'},
+  'MQTT':{mqttEnabled:'MQTT включён',mqttServer:'Сервер',mqttPort:'Порт',mqttUser:'Пользователь',mqttPassword:'Пароль',mqttPrefix:'Префикс темы'}
+};
+function renderPreferences(state,names){
+  const root=$('preferences');
+  const flagFields=new Set(['clockOrientation']);
+  for(const [title,fields] of Object.entries(preferenceGroups)){
+    const group=document.createElement('details'), summary=document.createElement('summary');
+    summary.textContent=title;group.append(summary);
+    const add=(field,label,initial,day)=>{
+      const form=document.createElement('form'), caption=document.createElement('label');
+      const schedule=/^schedule\dEffect$/.test(field)||['sunriseEffect','sunsetEffect'].includes(field);
+      const useSelect=schedule||field==='alarmEffect';
+      const input=document.createElement(useSelect?'select':'input'), button=document.createElement('button');
+      if(useSelect){
+        if(schedule) input.append(new Option('Выключить панель',-2),new Option('Ночные часы',-1),new Option('Пропустить',-3),new Option('Случайный эффект',0));
+        names.slice(0,schedule?-1:names.length).forEach((name,index)=>input.append(new Option(name,schedule?index+1:index)));
+        input.value=initial;
+      }else if(day){
+        input.type='time';input.required=true;
+        input.value=String(Math.floor(initial/60)).padStart(2,'0')+':'+String(initial%60).padStart(2,'0');
+      }else if(typeof initial==='boolean'||flagFields.has(field)){input.type='checkbox';input.checked=Boolean(initial);}
+      else if(['color','textColor','clockColor'].includes(field)){input.type='color';input.value='#'+initial.toString(16).padStart(6,'0');}
+      else {input.type=field==='mqttPassword'?'password':typeof initial==='number'?'number':'text';input.value=initial;}
+      caption.append(label+' ',input);button.textContent='Сохранить';form.className='row';form.append(caption,button);group.append(form);
+      form.onsubmit=event=>{event.preventDefault();run(async()=>{
+        let value=input.value;
+        if(input.type==='checkbox')value=+input.checked;
+        if(input.type==='color')value=parseInt(value.slice(1),16);
+        if(day){const [hours,minutes]=value.split(':').map(Number);value=hours*60+minutes;}
+        const response=await write({action:'preference',field,value,...(day?{day}:{})});
+        if(input.type==='password')input.value='';
+        $('message').textContent=response.restarting?'Настройка сохранена. Панель перезапускается.':'Сохранено в панели';
+      })();};
+    };
+    for(const [field,label] of Object.entries(fields)){
+      if(field in state)add(field,label,state[field]);
+      else if(field==='mqttPassword'&&'mqttServer' in state)add(field,label,'');
+    }
+    if(title==='Будильник и расписание'){
+      const stop=document.createElement('button');stop.textContent='Остановить будильник';
+      stop.onclick=run(async()=>{await write({action:'stopAlarm'});$('message').textContent='Будильник остановлен';});
+      group.append(stop);
+      const days=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
+      state.alarmTimes.forEach((value,i)=>add('alarmTime',days[i],value,i+1));
+      for(let i=1;i<=4;i++)for(const [part,label] of [['Hour','Часы'],['Minute','Минуты'],['Effect','Эффект']]){
+        const field='schedule'+i+part;add(field,'Режим '+i+' · '+label,state[field]);
+      }
+    }
+    if(group.children.length>1)root.append(group);
+  }
+}
+for(let i=0;i<36;i++)$('textIndex').append(new Option(i.toString(36).toUpperCase(),i));
+async function loadText(){
+  const index=$('textIndex').value;
+  const {text}=await request('text?index='+index);
+  if($('textIndex').value===index)$('lineText').value=text;
+}
+$('textIndex').onchange=run(loadText);
+$('previewText').onclick=run(()=>write({action:'previewText',text:$('lineText').value}));
+$('backup').onclick=run(async()=>{await write({action:'backup',storage:$('backupStorage').value});$('message').textContent='Копия сохранена';});
+$('restore').onclick=run(async()=>{
+  if(!confirm('Заменить текущие настройки сохранённой копией?'))return;
+  await write({action:'restore',storage:$('backupStorage').value});
+  $('message').textContent='Настройки восстановлены. Панель перезапускается.';
+});
+$('saveMap').onclick=run(async()=>{
+  await write({action:'map',index:$('mapIndex').value});
+  $('message').textContent='Карта сохранена. Панель перезапускается.';
+});
+async function loadMaps(){
+  const {maps,sd}=await request('maps');
+  if(maps.length){
+    maps.forEach((name,index)=>$('mapIndex').append(new Option(name,index)));
+    $('maps').hidden=false;
+  }
+  if(sd)$('backupStorage').append(new Option('SD-карта','SD'));
+}
+
+$('saveText').onclick=run(async()=>{await write({action:'text',index:$('textIndex').value,text:$('lineText').value});$('message').textContent='Строка сохранена';});
+
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:$('brightness').value,on:+$('on').checked})));
-$('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});
+$('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});
 $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').selectedIndex});gameActive=true;$('message').textContent='Игра выбрана. Нажмите ОК или стрелку.'});
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(gameActive&&k>=0&&!event.repeat){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect()})();
+run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
 </script></html>
 )PANEL";

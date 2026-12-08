@@ -248,7 +248,7 @@ void lifeRoutine() {
   for (uint8_t i = 0; i < pHEIGHT; i++) {
     arr_crc[i] = getCrc16((uint8_t*)world[i], BYTE_WIDTH);
   }
-  crc = getCrc16((uint8_t*)arr_crc, pHEIGHT * 2);
+  const uint16_t crc = getCrc16((uint8_t*)arr_crc, pHEIGHT * 2);
 
   bool is_cycle = false;
   for (uint8_t i = 0; i < 8; i++) {

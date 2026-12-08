@@ -911,7 +911,7 @@ void clockTicker() {
     // Если время еще не получено - отображать прочерки
     if (!init_time) {
       if (halfSec) display.displayByte(_dash, _dash, _dash, _dash);
-    } else if (!isAlarmStopped && (isPlayAlarmSound || isAlarming)) {
+    } else if (!isAlarmStopped && (isAlarmActive || isAlarming)) {
       // Сработал будильник (звук) - плавное мерцание текущего времени      
       if (halfSec) display.displayClock(hour(),minute());
       if (millis() - fade_time > 65) {
@@ -1148,9 +1148,6 @@ void checkAlarmTime() {
          // Отключить таймер автоперехода в демо-режим
          DEBUGLN(F("Переход в авторежим отключен"));
          idleTimer.stopTimer();
-         #if (USE_MP3 == 1)
-         if (useAlarmSound) PlayDawnSound();
-         #endif
          sendPageParams(95);  // Параметры, статуса IsAlarming (AL:1), чтобы изменить в смартфоне отображение активности будильника
          DEBUGLN(String(F("Рассвет ВКЛ в ")) + padNum(h,2) + ":" + padNum(m,2));
 
@@ -1173,18 +1170,13 @@ void checkAlarmTime() {
       DEBUGLN(String(F("Рассвет Авто-ВЫКЛ в ")) + padNum(h,2) + ":" + padNum(m,2));
       set_isAlarming(false);
       set_isAlarmStopped(false);
-      set_isPlayAlarmSound(true);
+      set_isAlarmActive(true);
       setSpecialMode(1);      
-      alarmSoundTimer.setInterval(alarmDuration * 60000L);
-      alarmSoundTimer.reset();
+      alarmDurationTimer.setInterval(alarmDuration * 60000L);
+      alarmDurationTimer.reset();
       // Играть звук будильника
       // Если звук будильника не используется - просто запустить таймер.
       // До окончания таймера индикатор TM1637 будет мигать, лампа гореть ярко белым.
-      #if (USE_MP3 == 1)
-      if (useAlarmSound) {
-        PlayAlarmSound();
-      }
-      #endif
       sendPageParams(95);  // Параметры, статуса IsAlarming (AL:1), чтобы изменить в смартфоне отображение активности будильника
 
       #if (USE_MQTT == 1)
@@ -1205,12 +1197,11 @@ void checkAlarmTime() {
     if (isAlarmStopped && ((w * 1000L + h * 60L + m) > (alrmWeekDay * 1000L + alrmHour * 60L + alrmMinute + alarmDuration))) {
       set_isAlarming(false);
       set_isAlarmStopped(false);
-      StopSound(0);
     }
   }
   
   // Подошло время отключения будильника - выключить, вернуться в предыдущий режим
-  if (alarmSoundTimer.isReady()) {
+  if (alarmDurationTimer.isReady()) {
 
     // Во время работы будильника индикатор плавно мерцает.
     // После завершения работы - восстановить яркость индикатора
@@ -1219,9 +1210,8 @@ void checkAlarmTime() {
     #endif
     DEBUGLN(String(F("Будильник Авто-ВЫКЛ в ")) + padNum(h,2)+ ":" + padNum(m,2));
     
-    alarmSoundTimer.stopTimer();
-    set_isPlayAlarmSound(false);
-    StopSound(1000);   
+    alarmDurationTimer.stopTimer();
+    set_isAlarmActive(false);
 
     calculateDawnTime();
     
@@ -1249,43 +1239,19 @@ void checkAlarmTime() {
 
   delay(0); // Для предотвращения ESP8266 Watchdog Timer
 
-  #if (USE_MP3 == 1)
-  // Плавное изменение громкости будильника
-  if (fadeSoundTimer.isReady()) {
-    if (fadeSoundDirection > 0) {
-      // увеличение громкости
-      dfPlayer.increaseVolume(); delay(GUARD_DELAY);
-      fadeSoundStepCounter--;
-      if (fadeSoundStepCounter <= 0) {
-        fadeSoundDirection = 0;
-        fadeSoundTimer.stopTimer();
-      }
-    } else if (fadeSoundDirection < 0) {
-      // Уменьшение громкости
-      dfPlayer.decreaseVolume(); delay(GUARD_DELAY);
-      fadeSoundStepCounter--;
-      if (fadeSoundStepCounter <= 0) {
-        set_isPlayAlarmSound(false);
-        fadeSoundDirection = 0;
-        fadeSoundTimer.stopTimer();
-        StopSound(0);
-      }
-    }
-  }
-  #endif
     
   delay(0); // Для предотвращения ESP8266 Watchdog Timer    
 }
 
 void stopAlarm() {
-  if ((isAlarming || isPlayAlarmSound) && !isAlarmStopped) {
+  if ((isAlarming || isAlarmActive) && !isAlarmStopped) {
     DEBUGLN(String(F("Рассвет ВЫКЛ в ")) + padNum(hour(),2) + ":" + padNum(minute(),2));
     set_isAlarming(false);
     set_isAlarmStopped(true);
-    set_isPlayAlarmSound(false);
+    set_isAlarmActive(false);
     cmd95 = "";
 
-    alarmSoundTimer.stopTimer();
+    alarmDurationTimer.stopTimer();
 
     // Во время работы будильника индикатор плавно мерцает.
     // После завершения работы - восстановить яркость индикатора
@@ -1294,7 +1260,6 @@ void stopAlarm() {
     display.setBrightness(7);
     #endif
 
-    StopSound(1000);
 
     resetModes();  
     setManualModeTo(false);
@@ -1348,7 +1313,7 @@ void checkAutoMode2Time() {
   if (AM2_effect_id <= -3 || AM2_effect_id >= MAX_EFFECT || !init_time) return;
 
   // Если сработал будильник - рассвет - режим не переключать - остаемся в режиме обработки будильника
-  if ((isAlarming || isPlayAlarmSound) && !isAlarmStopped) return;
+  if ((isAlarming || isAlarmActive) && !isAlarmStopped) return;
 
   hrs = hour();
   mins = minute();
