@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.5")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.6")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -553,6 +553,7 @@ void startWiFi(uint32_t waitTime) {
   
   delay(10);               // Иначе получаем Core 1 panic'ed (Cache disabled but cached memory region accessed)
   WiFi.mode(WIFI_STA);
+  ap_connected = false;
 #if defined(ESP8266)
   WiFi.hostname(host_name);
 #else
@@ -630,7 +631,10 @@ void startWiFi(uint32_t waitTime) {
 
     if (!wifi_connected && !stop_waiting)
       DEBUGLN(F("Не удалось подключиться к сети WiFi."));
-  }  
+  }
+
+  if (!wifi_connected) WiFi.mode(WIFI_AP);
+  if (!wifi_connected || useSoftAP) startSoftAP();
 }
 
 void startSoftAP() {
@@ -676,14 +680,6 @@ void startSoftAP() {
 void connectToNetwork() {
   // Подключиться к WiFi сети, ожидать подключения 180 сек пока, например, после отключения электричества роутер загрузится и поднимет сеть
   startWiFi(180000);
-
-  // Если режим точки доступа не используется и к WiFi сети подключиться не удалось - создать точку доступа
-  if (!wifi_connected){
-    WiFi.mode(WIFI_AP);
-    startSoftAP();
-  }
-
-  if (useSoftAP && !ap_connected) startSoftAP();    
 
   // Сообщить UDP порт, на который ожидаются подключения
   if (wifi_connected || ap_connected) {
