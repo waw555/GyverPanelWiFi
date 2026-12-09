@@ -41,6 +41,12 @@ body{padding-bottom:calc(95px + env(safe-area-inset-bottom))}input{max-width:100
 <label>Направление сегментов <select id="segmentDirection"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
 <label>Разводка сегментов <select id="segmentLayout"><option>Зигзаг</option><option>Параллельная</option></select></label></details>
 <button id="saveGeometry">Сохранить и перезапустить</button><div id="maps" hidden><label>Карта индексов <select id="mapIndex"></select></label><button id="saveMap">Применить карту и перезапустить</button></div></section>
+<section><h2>Общее полотно</h2><form id="wallForm">
+<label>Роль <select name="role"><option value="0">Отдельная панель</option><option value="1">Ведущая, слева</option><option value="2">Ведомая, справа</option></select></label>
+<label>IP второй панели <input name="peer" inputmode="decimal" placeholder="Например, 192.168.1.25"></label>
+<label id="wallWidth">Ширина правой панели <input name="peerWidth" type="number" min="4" max="32" value="12"></label>
+<button>Сохранить полотно и перезапустить</button></form>
+<p id="wallStatus" role="status"></p></section>
 <section><h2>Вывод матрицы</h2><label>DATA <select id="gpio"></select></label><button id="saveGpio">Сохранить GPIO и перезапустить</button></section>
 <section><h2>Wi‑Fi</h2><form id="networkForm">
 <label>Имя сети роутера <input name="ssid" required maxlength="32" autocomplete="off"></label>
@@ -106,9 +112,44 @@ function effectFlag(name,title){
   check.type='checkbox';check.checked=settings[name];check.onchange=()=>settings[name]=check.checked;
   label.append(check,' '+title);$('knobs').append(label);
 }
-function show(s){settings=s;$('knobs').replaceChildren();numeric('speed','Скорость',0,255);numeric('contrast','Яркость эффекта',10,255);param('density',s.densityControl,'Заполнение / параметр 1');param('style',s.styleControl,'Вариант / параметр 2');effectFlag('autoplay','В автосмене');effectFlag('textOverlay','Бегущая строка');effectFlag('clockOverlay','Часы');if('pause' in s)numeric('pause','Пауза между проходами, с',0,30);}
+function wallEffectOption(enabled){
+  const label=document.createElement('label'), select=document.createElement('select');
+  select.append(new Option('Одна панель',0),new Option('Общее полотно',1));
+  select.value=+enabled;select.onchange=()=>settings.wall=+select.value===1;
+  label.append('Воспроизведение ',select);$('knobs').append(label);
+}
+function show(s){settings=s;$('knobs').replaceChildren();numeric('speed','Скорость',0,255);numeric('contrast','Яркость эффекта',10,255);param('density',s.densityControl,'Заполнение / параметр 1');param('style',s.styleControl,'Вариант / параметр 2');effectFlag('autoplay','В автосмене');effectFlag('textOverlay','Бегущая строка');effectFlag('clockOverlay','Часы');if('pause' in s)numeric('pause','Пауза между проходами, с',0,30);if('wall' in s)wallEffectOption(s.wall);}
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
 const write=data=>request('control',data);
+const wallForm=$('wallForm'), wallFields=wallForm.elements;
+wallFields.role.onchange=()=>{
+  const leader=wallFields.role.value==='1';
+  $('wallWidth').hidden=!leader;
+  wallFields.peerWidth.disabled=!leader;
+  wallFields.peer.required=wallFields.role.value!=='0';
+};
+function showWallStatus(state){
+  const modes=['Одна панель','Общее полотно','Выключено'];
+  $('wallStatus').textContent=state.role===0?'':(state.confirmed?'Вторая панель на связи · '+modes[state.mode]:'Ожидание подтверждения от второй панели');
+}
+async function loadWall(){
+  const state=await request('wall');
+  wallFields.role.value=state.role;
+  wallFields.peer.value=state.peer==='0.0.0.0'?'':state.peer;
+  wallFields.peerWidth.value=state.peerWidth||12;
+  wallFields.role.onchange();
+  showWallStatus(state);
+}
+wallForm.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    await write({...Object.fromEntries(new FormData(wallForm)),action:'wall'});
+    $('message').textContent='Полотно сохранено. Панель перезапускается.';
+  })();
+};
+setInterval(()=>{
+  if(activeView==='settings'&&!document.hidden)request('wall').then(showWallStatus).catch(()=>{});
+},2000);
 $('startWiringTest').onclick=run(async()=>{
   await write({action:'wiringTest'});
   $('message').textContent='Тест запущен. Эффект вернётся после последнего диода.';
@@ -241,7 +282,7 @@ $('saveText').onclick=run(async()=>{await write({action:'text',index:$('textInde
 
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...('pause' in settings?{pause:settings.pause}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:$('brightness').value,on:+$('on').checked})));
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});
@@ -249,6 +290,6 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
+run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
 </script></html>
 )PANEL";

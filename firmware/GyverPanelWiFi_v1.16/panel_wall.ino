@@ -1,0 +1,259 @@
+#include "wall_packet.h"
+
+static WiFiUDP wallUdp;
+static bool wallSocket, wallFrameReady, wallDisplay, wallSeen;
+static uint32_t wallSession, wallSequence, wallReceivedAt, wallSentAt, wallAckAt;
+static uint32_t wallReceivedSession, wallReceivedSequence, wallAckSequence;
+static uint32_t wallFirstStateSequence;
+static uint8_t wallFrameEffect;
+static uint8_t wallLastKind = 255, wallLastEffect = 255, wallAppliedKind = 255, wallAppliedEffect = 255;
+static uint8_t wallRx[wallwire::headerSize + WALL_MAX_PIXELS * 3];
+static uint8_t wallTx[wallwire::headerSize + WALL_MAX_PIXELS * 3];
+
+uint8_t panelWallRole() {
+  const uint8_t value = EEPROMread(WALL_SETTINGS_ADDR);
+  return value <= WALL_FOLLOWER ? value : WALL_OFF;
+}
+
+uint8_t panelWallPeerWidth() {
+  return EEPROMread(WALL_SETTINGS_ADDR + 1);
+}
+
+IPAddress panelWallPeer() {
+  return IPAddress(EEPROMread(WALL_SETTINGS_ADDR + 2), EEPROMread(WALL_SETTINGS_ADDR + 3),
+                   EEPROMread(WALL_SETTINGS_ADDR + 4), EEPROMread(WALL_SETTINGS_ADDR + 5));
+}
+
+bool panelWallEffectSupported(uint8_t mode) {
+  return mode == MC_TRAIN || mode == MC_AIRPLANE;
+}
+
+bool panelWallEffectEnabled(uint8_t mode) {
+  if (!panelWallEffectSupported(mode)) return false;
+  return EEPROMread(WALL_EFFECTS_ADDR) & (mode == MC_TRAIN ? 1 : 2);
+}
+
+void setPanelWallEffect(uint8_t mode, bool enabled) {
+  if (!panelWallEffectSupported(mode)) return;
+  const uint8_t mask = mode == MC_TRAIN ? 1 : 2;
+  const uint8_t current = EEPROMread(WALL_EFFECTS_ADDR);
+  EEPROMwrite(WALL_EFFECTS_ADDR, enabled ? current | mask : current & ~mask);
+  wallFrameReady = false;
+}
+
+static bool wallDimensions(uint8_t width, uint8_t height) {
+  return width >= 4 && width <= WALL_MAX_WIDTH && height >= 4 &&
+         height <= WALL_MAX_WIDTH && uint16_t(width) * height <= WALL_MAX_PIXELS;
+}
+
+bool panelWallRendering(uint8_t effect) {
+  return !isTurnedOff && panelWallRole() == WALL_LEADER && panelWallEffectEnabled(effect) &&
+         wallDimensions(pWIDTH, pHEIGHT) && wallDimensions(panelWallPeerWidth(), pHEIGHT);
+}
+
+bool panelWallOwnsDisplay() {
+  if (panelWallRole() != WALL_FOLLOWER) return false;
+  if (!wallDisplay) {
+    wallDisplay = true;
+    FastLED.clear(true);
+  }
+  return true;
+}
+
+bool panelWallPeerConfirmed() {
+  return wallSeen && millis() - (panelWallRole() == WALL_FOLLOWER ? wallReceivedAt : wallAckAt) < 2000;
+}
+
+uint8_t panelWallReportedKind() {
+  return panelWallRole() == WALL_FOLLOWER ? wallAppliedKind : wallLastKind;
+}
+
+void configurePanelWall(uint8_t role, uint8_t peerWidth, const IPAddress &peer) {
+  EEPROMwrite(WALL_SETTINGS_ADDR, role);
+  EEPROMwrite(WALL_SETTINGS_ADDR + 1, peerWidth);
+  for (uint8_t i = 0; i < 4; ++i) EEPROMwrite(WALL_SETTINGS_ADDR + 2 + i, peer[i]);
+}
+
+static void wallSendDatagram(const uint8_t *data, size_t length) {
+  if (!wallSocket || !wallUdp.beginPacket(panelWallPeer(), wallwire::port)) return;
+  wallUdp.write(data, length);
+  wallUdp.endPacket();
+}
+
+void pollPanelWall() {
+  const uint8_t role = panelWallRole();
+  if (role == WALL_OFF) return;
+  if (!wifi_connected || WiFi.status() != WL_CONNECTED) {
+    if (wallSocket) wallUdp.stop();
+    wallSocket = false;
+  } else if (!wallSocket) {
+    wallSocket = wallUdp.begin(wallwire::port);
+    if (!wallSession) wallSession = (uint32_t(random(1, 0x7fffffff)) << 1) | 1;
+  }
+  if (role == WALL_FOLLOWER && wallSeen && millis() - wallReceivedAt >= 2000) {
+    wallSeen = false;
+    FastLED.clear(true);
+#if USE_POWER == 1
+    digitalWrite(POWER_PIN, POWER_OFF);
+#endif
+  }
+  if (!wallSocket) return;
+  for (uint8_t attempt = 0; attempt < 4; ++attempt) {
+    const int size = wallUdp.parsePacket();
+    if (size <= 0) break;
+    const bool paired = wallUdp.remoteIP() == panelWallPeer() && wallUdp.remotePort() == wallwire::port;
+    if (!paired || size < int(wallwire::headerSize) || size > int(sizeof(wallRx))) {
+      while (wallUdp.available()) wallUdp.read();
+      continue;
+    }
+    if (wallUdp.read(wallRx, size) != size) continue;
+    wallwire::Header header;
+    if (!wallwire::decode(wallRx, size, header)) continue;
+    const uint32_t now = millis();
+    if (role == WALL_LEADER) {
+      if (header.type == wallwire::ack && header.session == wallSession &&
+          header.kind == wallLastKind && header.effect == wallLastEffect &&
+          !wallwire::newer(header.sequence, wallSequence) &&
+          !wallwire::newer(wallFirstStateSequence, header.sequence) &&
+          (!wallSeen || wallwire::newer(header.sequence, wallAckSequence))) {
+        wallAckSequence = header.sequence;
+        wallAckAt = now;
+        wallSeen = true;
+      }
+      continue;
+    }
+    if (header.type != wallwire::state) continue;
+    if (header.kind == wallwire::frame &&
+        (header.width != pWIDTH || header.height != pHEIGHT || !wallDimensions(pWIDTH, pHEIGHT) ||
+         (header.effect != 1 && header.effect != 2))) continue;
+    if (header.session == wallReceivedSession && !wallwire::newer(header.sequence, wallReceivedSequence)) continue;
+    const bool changed = !wallSeen || header.kind != wallAppliedKind ||
+                         header.effect != wallAppliedEffect || header.session != wallReceivedSession;
+    wallReceivedSession = header.session;
+    wallReceivedSequence = header.sequence;
+    wallReceivedAt = now;
+    wallSeen = true;
+    wallDisplay = true;
+#if USE_POWER == 1
+    digitalWrite(POWER_PIN, header.kind == wallwire::frame ? POWER_ON : POWER_OFF);
+#endif
+    if (header.kind == wallwire::frame) {
+      const uint8_t *rgb = wallRx + wallwire::headerSize;
+      for (uint8_t y = 0; y < header.height; ++y) {
+        for (uint8_t x = 0; x < header.width; ++x, rgb += 3) {
+          drawPixelXY(x, y, CRGB(rgb[0], rgb[1], rgb[2]));
+        }
+      }
+      FastLED.show(header.brightness);
+    } else if (changed) {
+      FastLED.clear(true);
+    }
+    wallAppliedKind = header.kind;
+    wallAppliedEffect = header.effect;
+    if (changed || now - wallAckAt >= 250) {
+      wallAckAt = now;
+      header.type = wallwire::ack;
+      wallwire::encode(wallTx, header);
+      wallSendDatagram(wallTx, wallwire::headerSize);
+    }
+  }
+}
+
+void sendPanelWall() {
+  if (panelWallRole() != WALL_LEADER || !wallSocket) return;
+  const uint32_t now = millis();
+  const uint8_t effect = thisMode;
+  const uint8_t kind = isTurnedOff ? wallwire::dark :
+      (panelWallRendering(effect) ? wallwire::frame : wallwire::solo);
+  // The SD-card build shifts local effect IDs. Frame IDs stay common on the wire.
+  const uint8_t wireEffect = kind == wallwire::frame ? (effect == MC_TRAIN ? 1 : 2) : effect;
+  const bool changed = kind != wallLastKind || wireEffect != wallLastEffect;
+  if (kind == wallwire::frame && (!wallFrameReady || wallFrameEffect != effect)) return;
+  if (!changed && (now - wallSentAt < (kind == wallwire::frame ? 32 : 250))) return;
+  if (changed) {
+    wallSeen = false;
+    wallFirstStateSequence = wallSequence + 1;
+  }
+  wallLastKind = kind;
+  wallLastEffect = wireEffect;
+  wallSentAt = now;
+  const uint8_t width = kind == wallwire::frame ? panelWallPeerWidth() : 0;
+  const uint8_t height = kind == wallwire::frame ? pHEIGHT : 0;
+  const wallwire::Header header = {wallwire::state, kind, wireEffect, width, height,
+                                   FastLED.getBrightness(), wallSession, ++wallSequence};
+  wallwire::encode(wallTx, header);
+  wallSendDatagram(wallTx, wallwire::headerSize + uint16_t(width) * height * 3);
+  wallFrameReady = false;
+}
+
+static CRGB travelColor(char pixel, uint8_t hue, uint8_t light) {
+  switch (pixel) {
+    case 'H': return CRGB(light, light, light / 3);
+    case 'W': return CRGB(light / 2, light, light);
+    case 'D': return CRGB(light / 6, light / 7, light / 5);
+    case 'R': return CRGB(light, light / 9, 0);
+    case 'S': return CRGB(light / 6, light / 5, light / 4);
+    default: return CHSV(hue, 220, light);
+  }
+}
+
+void renderPanelTravel(uint8_t mode) {
+  static uint32_t start;
+  static uint8_t previousMode;
+  static uint8_t previousWidth;
+  const uint32_t now = millis();
+  const bool panoramic = mode == thisMode && panelWallRendering(mode);
+  const uint8_t width = pWIDTH + (panoramic ? panelWallPeerWidth() : 0);
+  if (loadingFlag || mode != previousMode || width != previousWidth) {
+    loadingFlag = false;
+    previousMode = mode;
+    previousWidth = width;
+    start = now;
+  }
+
+  static const char locomotive[][9] = {"..S..SS.", "..R..BR.", "HHBBWBBD", "BBBBBBBD", ".D.D..D."};
+  static const char carriage[][8] = {".BBBBB.", "BWWWWWB", "BBBBBBB", ".D...D."};
+  static const char aircraft[][12] = {".....W.....", "....WW...B.", "...WWBBBBB.", "HBBBBWWWWBR", "...WWBBBBB.", "....WW...B.", ".....W....."};
+  const uint8_t density = getEffectScaleParamValue(mode);
+  const uint8_t hue = getEffectScaleParamValue2(mode);
+  const uint8_t light = getEffectContrastValue(mode);
+  const uint8_t cars = 1 + density / 86;
+  const int length = mode == MC_TRAIN ? 8 + cars * 8 : 11;
+  const uint16_t stepTime = 45 + uint16_t(getEffectSpeedValue(mode)) * 2;
+  const uint32_t duration = uint32_t(width + length + 4) * stepTime;
+  const uint32_t elapsed = (now - start) % duration;
+  start = now - elapsed;
+  const int nose = width + 1 - int(elapsed / stepTime);
+  const int baseline = mode == MC_TRAIN ? max(0, int(pHEIGHT) / 5) : max(0, (int(pHEIGHT) - 7) / 2);
+  FastLED.clear();
+  uint8_t *rgb = wallTx + wallwire::headerSize;
+  for (uint8_t y = 0; y < pHEIGHT; ++y) {
+    const int row = y - baseline;
+    for (uint8_t x = 0; x < width; ++x) {
+      const int offset = x - nose;
+      char pixel = '.';
+      if (mode == MC_TRAIN) {
+        if (offset >= 0 && offset < 8 && row >= 0 && row < 5) pixel = locomotive[4 - row][offset];
+        if (offset >= 8 && offset < length && row >= 0 && row < 4) {
+          const int carX = (offset - 8) % 8;
+          pixel = carX == 0 ? (row == 1 ? 'D' : '.') : carriage[3 - row][carX - 1];
+        }
+      } else if (offset >= 0 && offset < 11 && row >= 0 && row < 7) {
+        pixel = aircraft[6 - row][offset];
+      }
+      CRGB color = pixel == '.' ? CRGB::Black : travelColor(pixel, hue, light);
+      if (pixel == '.' && mode == MC_TRAIN && row == -1) color = CRGB(12, 12, 15);
+      if (pixel == '.' && mode == MC_AIRPLANE && row == -1 && x % 8 == 3) color = CRGB(4, 10, 25);
+      if (x < pWIDTH) drawPixelXY(x, y, color);
+      else {
+        *rgb++ = color.r;
+        *rgb++ = color.g;
+        *rgb++ = color.b;
+      }
+    }
+  }
+  if (panoramic) {
+    wallFrameReady = true;
+    wallFrameEffect = mode;
+  }
+}

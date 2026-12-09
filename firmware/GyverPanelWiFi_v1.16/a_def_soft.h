@@ -112,7 +112,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
   "Цветная волна,Волна Aurora,Кардиограмма," \
   "Гравитационная линза,Город под дождём,Призма затмения,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
-  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D"
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,The Matrix,Шарики,Звездопад,Конфетти," \
@@ -205,7 +205,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 #define MC_BRIAN_RAINBOW        63
 #else
 #define MC_BRIAN_RAINBOW        62
-#define MC_SDCARD               119 // Зарезервированный номер вне списка при отключённой SD
+#define MC_SDCARD               122 // Зарезервированный номер вне списка при отключённой SD
 #endif
 
 #define MC_CIRCUS_MARQUEE               (MC_BRIAN_RAINBOW + 1)
@@ -259,8 +259,22 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 #define MC_CARDIOGRAM_SWEEP (MC_BLUE_GALAXY + 1)
 #define MC_CUBE_3D (MC_CARDIOGRAM_SWEEP + 1)
 #define MC_PLANET_3D (MC_CUBE_3D + 1)
-#define MAX_EFFECT (MC_PLANET_3D + 1)
-static_assert(EFFECT_EEPROM + MAX_EFFECT * 5 <= TEXT_EEPROM, "Effects overlap text settings");
+#define MC_TRAIN (MC_PLANET_3D + 1)
+#define MC_AIRPLANE (MC_TRAIN + 1)
+#define MAX_EFFECT (MC_AIRPLANE + 1)
+constexpr uint8_t WALL_OFF = 0, WALL_LEADER = 1, WALL_FOLLOWER = 2;
+constexpr uint8_t WALL_MAX_WIDTH = 32;
+constexpr uint16_t WALL_MAX_PIXELS = 384;
+constexpr uint16_t WALL_SETTINGS_ADDR = 316;
+constexpr uint16_t WALL_EFFECTS_ADDR = 322;
+constexpr uint8_t EFFECT_BASE_SLOTS = (TEXT_EEPROM - EFFECT_EEPROM) / 5;
+constexpr uint16_t EXTRA_EFFECT_EEPROM = 323;
+static_assert(EXTRA_EFFECT_EEPROM + (MAX_EFFECT - EFFECT_BASE_SLOTS) * 5 <= EFFECT_EEPROM,
+              "Extended effect settings overlap the main table");
+constexpr uint16_t effectSettingsAddress(uint8_t effect) {
+  return effect < EFFECT_BASE_SLOTS ? EFFECT_EEPROM + effect * 5 :
+    EXTRA_EFFECT_EEPROM + (effect - EFFECT_BASE_SLOTS) * 5;
+}
 
 void mapTwinkleRoutineRelease();
 
@@ -273,7 +287,7 @@ inline bool defaultEffectUsage(uint8_t effect) {
 }
 
 #define MAX_SPEC_EFFECT         11         // количество эффектов быстрого доступа определенных в прошивке -> 0..10
-#define SPECIAL_EFFECTS_START  120         // Некоторые специальные "служебные" эффекты имеют код >= SPECIAL_EFFECTS_START
+#define SPECIAL_EFFECTS_START  123         // Некоторые специальные "служебные" эффекты имеют код >= SPECIAL_EFFECTS_START
 
                                            // Внимание !!! - для идентификатора режима используется тип int8_t (-128..127, нужно значение -1), поэтому код режима не может быть больше 127 !!!
 #define MC_DRAW                123         // Режим рисования картинки на телефоне

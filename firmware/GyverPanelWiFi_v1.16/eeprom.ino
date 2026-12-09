@@ -118,6 +118,9 @@ void loadSettings() {
   //  283 - пауза Кардиограммы 2 в секундах плюс 1
   //  284 - отметка сохранённой настройки IP
   //  285-315 - имя устройства в сети
+  //  316-321 - роль общего полотна, ширина правой панели и IP напарника
+  //  322 - биты режима полотна для поддерживаемых эффектов
+  //  323-327 - дополнительные параметры эффекта, если список занял основной блок
   //  ...
   //**399 - не используется
   //  400 - 400+(Nэфф*5)   - скорость эффекта
@@ -228,7 +231,7 @@ void loadSettings() {
  
     // Initialize newly added slots without resetting existing settings.
     for (uint8_t effect = MC_BRIAN_RAINBOW; effect < MAX_EFFECT; ++effect) {
-      if (EEPROMread(EFFECT_EEPROM + effect * 5 + 4) == 0) {
+      if (EEPROMread(effectSettingsAddress(effect) + 4) == 0) {
         putEffectParams(effect, D_EFFECT_SPEED, defaultEffectUsage(effect), true, true, 50, 0, 128);
       }
     }
@@ -718,11 +721,11 @@ void putEffectParams(uint8_t effect, uint8_t spd, bool use, bool use_text_overla
   if (use_text_overlay)  value |= 0x02;
   if (use_clock_overlay) value |= 0x04;
   
-  EEPROMwrite(EFFECT_EEPROM + effect*5, constrain(map(spd, D_EFFECT_SPEED_MIN, D_EFFECT_SPEED_MAX, 0, 255), 0, 255));        // Скорость эффекта  
-  EEPROMwrite(EFFECT_EEPROM + effect*5 + 1, value);                                                                            // b0 - Вкл/Выкл эффект в демо-режиме; b1 - Вкл/выкл оверлей текста; ; b1 - Вкл/выкл оверлей часов   
-  EEPROMwrite(EFFECT_EEPROM + effect*5 + 2, value1);                                                                           // Параметр эффекта #1 
-  EEPROMwrite(EFFECT_EEPROM + effect*5 + 3, value2);                                                                           // Параметр эффекта #2 
-  EEPROMwrite(EFFECT_EEPROM + effect*5 + 4, contrast);                                                                         // Контраст эффекта 
+  EEPROMwrite(effectSettingsAddress(effect), constrain(map(spd, D_EFFECT_SPEED_MIN, D_EFFECT_SPEED_MAX, 0, 255), 0, 255));        // Скорость эффекта
+  EEPROMwrite(effectSettingsAddress(effect) + 1, value);                                                                            // b0 - Вкл/Выкл эффект в демо-режиме; b1 - Вкл/выкл оверлей текста; ; b1 - Вкл/выкл оверлей часов
+  EEPROMwrite(effectSettingsAddress(effect) + 2, value1);                                                                           // Параметр эффекта #1
+  EEPROMwrite(effectSettingsAddress(effect) + 3, value2);                                                                           // Параметр эффекта #2
+  EEPROMwrite(effectSettingsAddress(effect) + 4, contrast);                                                                         // Контраст эффекта
   effectScaleParam[effect] = value1;
   effectScaleParam2[effect] = value2;
   effectContrast[effect] = contrast;
@@ -731,72 +734,72 @@ void putEffectParams(uint8_t effect, uint8_t spd, bool use, bool use_text_overla
 
 bool getEffectUsage(uint8_t effect) {
   if (effect >= MAX_EFFECT) return false;
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 1);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   return (value & 0x01) != 0;                                  // b0 - использовать эффект в демо-режиме
 }
 
 void putEffectUsage(uint8_t effect, bool use) {
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 1);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   uint8_t new_value = use ? (value | 0x01) : (value & ~0x01);
   if (value != new_value) {
-    EEPROMwrite(EFFECT_EEPROM + effect*5 + 1, new_value);      // b0 - использовать эффект в демо-режиме
+    EEPROMwrite(effectSettingsAddress(effect) + 1, new_value);      // b0 - использовать эффект в демо-режиме
   }
 }
 
 bool getEffectTextOverlayUsage(uint8_t effect) {
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 1);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   return (value & 0x02) != 0;                                  // b1 - использовать в эффекте бегущую строку поверх эффекта
 }
 
 void putEffectTextOverlayUsage(uint8_t effect, bool use) {
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 1);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   uint8_t new_value = use ? (value | 0x02) : (value & ~0x02);
   if (value != new_value) {
-    EEPROMwrite(EFFECT_EEPROM + effect*5 + 1, new_value);               // b1 - использовать в эффекте бегущую строку поверх эффекта
+    EEPROMwrite(effectSettingsAddress(effect) + 1, new_value);               // b1 - использовать в эффекте бегущую строку поверх эффекта
   }
 }
 
 bool getEffectClockOverlayUsage(uint8_t effect) {
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 1);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   return (value & 0x04) != 0;                                  // b2 - использовать в эффекте часы поверх эффекта
 }
 
 void putEffectClockOverlayUsage(uint8_t effect, bool use) {
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 1);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   uint8_t new_value = use ? (value | 0x04) : (value & ~0x04);
   if (value != new_value) {
-    EEPROMwrite(EFFECT_EEPROM + effect*5 + 1, new_value);               // b2 - использовать в эффекте часы поверх эффекта
+    EEPROMwrite(effectSettingsAddress(effect) + 1, new_value);               // b2 - использовать в эффекте часы поверх эффекта
   }
 }
 
 void putScaleForEffect(uint8_t effect, uint8_t value) {
   if (value != getScaleForEffect(effect)) {
-    EEPROMwrite(EFFECT_EEPROM + effect*5 + 2, value);
+    EEPROMwrite(effectSettingsAddress(effect) + 2, value);
     effectScaleParam[effect] = value;
   }  
 }
 
 uint8_t getScaleForEffect(uint8_t effect) {
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 2);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 2);
   effectScaleParam[effect] = value;
   return value;
 }
 
 void putScaleForEffect2(uint8_t effect, uint8_t value) {
   if (value != getScaleForEffect2(effect)) {
-    EEPROMwrite(EFFECT_EEPROM + effect*5 + 3, value);
+    EEPROMwrite(effectSettingsAddress(effect) + 3, value);
     effectScaleParam2[effect] = value;
   }  
 }
 
 uint8_t getScaleForEffect2(uint8_t effect) {
-  uint8_t value = EEPROMread(EFFECT_EEPROM + effect*5 + 3);
+  uint8_t value = EEPROMread(effectSettingsAddress(effect) + 3);
   effectScaleParam2[effect] = value;
   return value;
 }
 
 uint8_t getEffectContrast(uint8_t effect) {
-  uint8_t contrast = constrain(EEPROMread(EFFECT_EEPROM + effect*5 + 4),10,255);
+  uint8_t contrast = constrain(EEPROMread(effectSettingsAddress(effect) + 4),10,255);
   effectContrast[effect] = contrast;
   return contrast;
 }
@@ -804,19 +807,19 @@ uint8_t getEffectContrast(uint8_t effect) {
 void putEffectContrast(uint8_t effect, uint8_t contrast) {
   if (contrast != getEffectContrast(effect)) {
     effectContrast[effect] = constrain(contrast,10,255);
-    EEPROMwrite(EFFECT_EEPROM + effect*5 + 4, effectContrast[effect]);
+    EEPROMwrite(effectSettingsAddress(effect) + 4, effectContrast[effect]);
   }  
 }
 
 void putEffectSpeed(uint8_t effect, uint8_t speed) {
   if (speed != getEffectSpeed(effect)) {
     effectSpeed[effect] = constrain(map(speed, D_EFFECT_SPEED_MIN, D_EFFECT_SPEED_MAX, 0, 255), 0, 255);
-    EEPROMwrite(EFFECT_EEPROM + effect*5, effectSpeed[effect]);        // Скорость эффекта    
+    EEPROMwrite(effectSettingsAddress(effect), effectSpeed[effect]);        // Скорость эффекта
   }
 }
 
 uint8_t getEffectSpeed(uint8_t effect) {
-  uint8_t speed = map8(EEPROMread(EFFECT_EEPROM + effect*5),D_EFFECT_SPEED_MIN,D_EFFECT_SPEED_MAX);
+  uint8_t speed = map8(EEPROMread(effectSettingsAddress(effect)),D_EFFECT_SPEED_MIN,D_EFFECT_SPEED_MAX);
   effectSpeed[effect] = speed;
   return speed; 
 }

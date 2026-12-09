@@ -4438,6 +4438,10 @@ void draw() {
 #include "projection_effects.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (mode == MC_TRAIN || mode == MC_AIRPLANE) {
+    renderPanelTravel(mode);
+    return;
+  }
   if (mode == MC_CUBE_3D || mode == MC_PLANET_3D) {
     renderProjection(mode);
     return;

@@ -35,6 +35,8 @@ static int panelNumber(const char *key, int maximum) {
 
 String panelEffectControl(uint8_t effect, bool second) {
   switch (effect) {
+    case MC_TRAIN: return second ? F("Цвет состава") : F("Количество вагонов");
+    case MC_AIRPLANE: return second ? F("Цвет самолёта") : F("X");
     case MC_CUBE_3D: return second ? F("Палитра") : F("Размер куба");
     case MC_PLANET_3D: return second ? F("Палитра") : F("Доля суши");
     case MC_GREEN_RADAR: return second ? F("Длина послесвечения") : F("Количество отметок");
@@ -51,6 +53,7 @@ String panelEffectControl(uint8_t effect, bool second) {
 static void panelSettings(uint8_t effect) {
   StaticJsonDocument<512> doc;
   doc["id"] = effect;
+  if (panelWallEffectSupported(effect)) doc["wall"] = panelWallEffectEnabled(effect);
   if (effect == MC_CARDIOGRAM_SWEEP) doc["pause"] = cardiogramPauseSeconds();
   doc["autoplay"] = getEffectUsage(effect);
   doc["textOverlay"] = getEffectTextOverlayUsage(effect);
@@ -93,6 +96,7 @@ static void panelStatus() {
 }
 
 void resetPanelEffect(uint8_t effect) {
+  setPanelWallEffect(effect, false);
   if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   const uint8_t density = effect == MC_FIRE ? 0 : (effect == MC_BALL ? min(5, minDim / 4) : 50);
   const uint8_t style = effect == MC_PAINTBALL || effect == MC_SWIRL ? 1 : 0;
@@ -107,6 +111,33 @@ static void panelRestart() {
   panelHttp.send(202, "application/json", "{\"restarting\":true}");
   panelRestartAt = millis();
   panelRestartPending = true;
+}
+
+static void panelWallStatus() {
+  StaticJsonDocument<256> doc;
+  doc["role"] = panelWallRole();
+  doc["peer"] = panelWallPeer().toString();
+  doc["peerWidth"] = panelWallPeerWidth();
+  doc["confirmed"] = panelWallPeerConfirmed();
+  doc["mode"] = panelWallReportedKind();
+  panelJson(doc);
+}
+
+static void panelSaveWall() {
+  const int role = panelNumber("role", WALL_FOLLOWER);
+  const int width = panelNumber("peerWidth", WALL_MAX_WIDTH);
+  IPAddress peer(0, 0, 0, 0);
+  const String peerText = panelHttp.arg("peer");
+  if (role < 0 || (role > WALL_OFF &&
+      (!peer.fromString(peerText.c_str()) || peer[0] == 0 || peer[0] == 127 || peer[0] >= 224 ||
+       peer == WiFi.localIP() || pWIDTH < 4 || pWIDTH > WALL_MAX_WIDTH ||
+       pHEIGHT < 4 || pHEIGHT > WALL_MAX_WIDTH || NUM_LEDS > WALL_MAX_PIXELS ||
+       (role == WALL_LEADER && (width < 4 || width * pHEIGHT > WALL_MAX_PIXELS))))) {
+    panelError(400, "Проверьте IP и размер панелей");
+    return;
+  }
+  configurePanelWall(role, role == WALL_LEADER ? width : 0, peer);
+  panelRestart();
 }
 
 static void panelNetwork() {
@@ -277,7 +308,10 @@ static void panelWrite() {
     return;
   }
   stopPanelWiringTest();
-  if (action == "network") {
+  if (action == "wall") {
+    panelSaveWall();
+    return;
+  } else if (action == "network") {
     panelSaveNetwork();
     return;
   } else if (action == "preference") {
@@ -377,6 +411,11 @@ static void panelWrite() {
         panelError(400, "Недопустимая пауза");
         return;
       }
+      const int wall = panelNumber("wall", 1);
+      if (panelHttp.hasArg("wall") && (!panelWallEffectSupported(effect) || wall < 0)) {
+        panelError(400, "Эффект не поддерживает выбранный режим полотна");
+        return;
+      }
       const int use = panelNumber("autoplay", 1);
       const int textOverlay = panelNumber("textOverlay", 1);
       const int clockOverlay = panelNumber("clockOverlay", 1);
@@ -386,6 +425,7 @@ static void panelWrite() {
         panelError(400, "Invalid effect flags");
         return;
       }
+      if (wall >= 0) setPanelWallEffect(effect, wall == 1);
       if (pause >= 0) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, pause + 1);
       if (use >= 0) set_EffectUsage(effect, use);
       if (textOverlay >= 0) set_EffectTextOverlayUsage(effect, textOverlay);
@@ -501,6 +541,7 @@ void startPanelHttp() {
     doc["sd"] = USE_SD == 1;
     panelJson(doc);
   });
+  panelHttp.on("/api/v1/wall", HTTP_GET, panelWallStatus);
   panelHttp.on("/api/v1/network", HTTP_GET, panelNetwork);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {

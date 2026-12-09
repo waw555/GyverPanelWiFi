@@ -5,6 +5,13 @@ uint8_t  lastOverlayX, lastOverlayY, lastOverlayW, lastOverlayH;
 uint32_t xxx;
 
 void customRoutine(uint8_t aMode) {
+  if (aMode == thisMode && panelWallRendering(aMode)) {
+    if (effectTimer.isReady()) {
+      renderPanelTravel(aMode);
+      FastLEDshow();
+    }
+    return;
+  }
   doEffectWithOverlay(aMode); 
 }
 
