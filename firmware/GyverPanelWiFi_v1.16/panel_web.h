@@ -21,6 +21,9 @@ body{padding-bottom:calc(95px + env(safe-area-inset-bottom))}input{max-width:100
 <div id="effectsView">
 <section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><button id="activate" class="primary">Включить</button></div>
 <div id="knobs"></div><div class="row"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div></section>
+<section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
+<button id="syncEffects">Синхронизировать настройки эффектов</button>
+<p id="effectSyncStatus" role="status"></p></section>
 <section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option></select><button id="startGame">Выбрать игру</button></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
 <section><h2>Бегущие строки</h2><label>Номер строки <select id="textIndex"></select></label>
@@ -47,6 +50,11 @@ body{padding-bottom:calc(95px + env(safe-area-inset-bottom))}input{max-width:100
 <label id="wallWidth">Ширина правой панели <input name="peerWidth" type="number" min="4" max="32" value="12"></label>
 <button>Сохранить полотно и перезапустить</button></form>
 <p id="wallStatus" role="status"></p></section>
+<section><h2>Синхронизация настроек эффектов</h2><form id="effectSyncForm">
+<label>IP ведущей панели <input name="source" placeholder="Заполняется на ведомой"></label>
+<div id="effectSyncPeers"></div>
+<label><input name="automatic" type="checkbox"> Автоматически отправлять изменения</label>
+<button>Сохранить синхронизацию и перезапустить</button></form></section>
 <section><h2>Вывод матрицы</h2><label>DATA <select id="gpio"></select></label><button id="saveGpio">Сохранить GPIO и перезапустить</button></section>
 <section><h2>Wi‑Fi</h2><form id="networkForm">
 <label>Имя сети роутера <input name="ssid" required maxlength="32" autocomplete="off"></label>
@@ -121,6 +129,42 @@ function wallEffectOption(enabled){
 function show(s){settings=s;$('knobs').replaceChildren();numeric('speed','Скорость',0,255);numeric('contrast','Яркость эффекта',10,255);param('density',s.densityControl,'Заполнение / параметр 1');param('style',s.styleControl,'Вариант / параметр 2');effectFlag('autoplay','В автосмене');effectFlag('textOverlay','Бегущая строка');effectFlag('clockOverlay','Часы');if('pause' in s)numeric('pause','Пауза между проходами, с',0,30);if('wall' in s)wallEffectOption(s.wall);}
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
 const write=data=>request('control',data);
+const effectSyncForm=$('effectSyncForm');
+function effectSyncState(state){
+  const peers=state.peers.filter(peer=>peer.ip);
+  $('effectSyncAction').hidden=Boolean(state.source)||!peers.length;
+  $('effectSyncStatus').textContent=peers.map(peer=>peer.ip+' · '+(peer.confirmed?'сохранено':state.pending?'ожидание подтверждения':'готово к отправке')).join(' · ');
+}
+async function loadEffectSync(){
+  const state=await request('effect-sync'), fields=effectSyncForm.elements;
+  fields.source.value=state.source;
+  fields.automatic.checked=state.automatic;
+  $('effectSyncPeers').replaceChildren();
+  state.peers.forEach((peer,index)=>{
+    const label=document.createElement('label'), input=document.createElement('input');
+    input.name='peer'+index;input.value=peer.ip;input.placeholder='IP ведомой панели';
+    label.append('Ведомая панель '+(index+1)+' ',input);$('effectSyncPeers').append(label);
+  });
+  const update=()=>{
+    $('effectSyncPeers').hidden=Boolean(fields.source.value);
+    $('effectSyncPeers').querySelectorAll('input').forEach(input=>input.disabled=Boolean(fields.source.value));
+    fields.automatic.disabled=Boolean(fields.source.value);
+  };
+  fields.source.oninput=update;update();
+  effectSyncState(state);
+}
+effectSyncForm.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const fields=effectSyncForm.elements;
+    await write({...Object.fromEntries(new FormData(effectSyncForm)),action:'effectSyncConfig',automatic:+(!fields.source.value&&fields.automatic.checked)});
+    $('message').textContent='Настройки сохранены. Панель перезапускается.';
+  })();
+};
+$('syncEffects').onclick=run(async()=>effectSyncState(await write({action:'effectSyncNow'})));
+setInterval(()=>{
+  if(activeView==='effects'&&!document.hidden)request('effect-sync').then(effectSyncState).catch(()=>{});
+},2000);
 const wallForm=$('wallForm'), wallFields=wallForm.elements;
 wallFields.role.onchange=()=>{
   const leader=wallFields.role.value==='1';
@@ -290,6 +334,6 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
+run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadEffectSync(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
 </script></html>
 )PANEL";

@@ -1,0 +1,2 @@
+a8d8e008cc419a325c98c8401604a9ee036f4002ff632a689b6de89387c4209c  GyverPanelWiFi-v1.16.5-ESP8266-D2.zip
+68244c2d198ddd60530b234244e2a7cda394eb9fad1033fdefcc312891ebba81  GyverPanelWiFi-v1.16.5-sketch.zip

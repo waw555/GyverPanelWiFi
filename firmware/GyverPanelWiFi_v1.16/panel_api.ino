@@ -113,6 +113,48 @@ static void panelRestart() {
   panelRestartPending = true;
 }
 
+static void effectSyncStatus() {
+  DynamicJsonDocument doc(640);
+  const IPAddress source = effectSyncSource();
+  doc["automatic"] = effectSyncAutomatic();
+  doc["pending"] = effectSyncWaiting();
+  doc["source"] = source == IPAddress(0, 0, 0, 0) ? String() : source.toString();
+  JsonArray peers = doc["peers"].to<JsonArray>();
+  for (uint8_t index = 0; index < EFFECT_SYNC_PEERS; ++index) {
+    JsonObject peer = peers.createNestedObject();
+    const IPAddress address = effectSyncTarget(index);
+    peer["ip"] = address == IPAddress(0, 0, 0, 0) ? String() : address.toString();
+    peer["confirmed"] = effectSyncTargetConfirmed(index);
+  }
+  panelJson(doc);
+}
+
+static bool effectSyncParseAddress(const String &value, IPAddress &address) {
+  address = IPAddress(0, 0, 0, 0);
+  return !value.length() || (address.fromString(value.c_str()) &&
+    address[0] != 0 && address[0] != 127 && address[0] < 224 && address != WiFi.localIP());
+}
+
+static void saveEffectSyncConfiguration() {
+  const int automatic = panelNumber("automatic", 1);
+  IPAddress source, targets[EFFECT_SYNC_PEERS];
+  const IPAddress empty(0, 0, 0, 0);
+  bool valid = automatic >= 0 && effectSyncParseAddress(panelHttp.arg("source"), source);
+  for (uint8_t index = 0; valid && index < EFFECT_SYNC_PEERS; ++index) {
+    const String name = "peer" + String(index);
+    valid = effectSyncParseAddress(panelHttp.arg(name), targets[index]);
+    if (targets[index] == empty) continue;
+    if (source != empty || panelWallRole() == WALL_FOLLOWER) valid = false;
+    for (uint8_t prev = 0; prev < index; ++prev) if (targets[index] == targets[prev]) valid = false;
+  }
+  if (!valid || (source != empty && panelWallRole() == WALL_LEADER)) {
+    panelError(400, "Проверьте IP, дубликаты и роль панели");
+    return;
+  }
+  configureEffectSync(automatic, source, targets);
+  panelRestart();
+}
+
 static void panelWallStatus() {
   StaticJsonDocument<256> doc;
   doc["role"] = panelWallRole();
@@ -308,7 +350,22 @@ static void panelWrite() {
     return;
   }
   stopPanelWiringTest();
-  if (action == "wall") {
+  if (action == "effectSyncConfig") {
+    saveEffectSyncConfiguration();
+    return;
+  } else if (action == "effectSyncNow") {
+    bool hasPeer = false;
+    for (uint8_t index = 0; index < EFFECT_SYNC_PEERS; ++index) {
+      hasPeer |= effectSyncTarget(index) != IPAddress(0, 0, 0, 0);
+    }
+    if (!hasPeer || effectSyncSource() != IPAddress(0, 0, 0, 0)) {
+      panelError(409, "Укажите ведомые панели на ведущей");
+      return;
+    }
+    requestEffectSync();
+    effectSyncStatus();
+    return;
+  } else if (action == "wall") {
     panelSaveWall();
     return;
   } else if (action == "network") {
@@ -541,6 +598,7 @@ void startPanelHttp() {
     doc["sd"] = USE_SD == 1;
     panelJson(doc);
   });
+  panelHttp.on("/api/v1/effect-sync", HTTP_GET, effectSyncStatus);
   panelHttp.on("/api/v1/wall", HTTP_GET, panelWallStatus);
   panelHttp.on("/api/v1/network", HTTP_GET, panelNetwork);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);

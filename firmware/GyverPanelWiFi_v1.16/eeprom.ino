@@ -121,6 +121,7 @@ void loadSettings() {
   //  316-321 - роль общего полотна, ширина правой панели и IP напарника
   //  322 - биты режима полотна для поддерживаемых эффектов
   //  323-327 - дополнительные параметры эффекта, если список занял основной блок
+  //  328-348 - режим и адреса синхронизации настроек эффектов
   //  ...
   //**399 - не используется
   //  400 - 400+(Nэфф*5)   - скорость эффекта
@@ -553,17 +554,18 @@ void saveDefaults() {
   putCurrentManualMode(-1);             // Текущий вручную включенный режим
 }
 
-void saveSettings() {
-
+bool commitPanelSettings() {
   saveSettingsTimer.reset();
-  if (!eepromModified) return;
-  
-  // Поставить отметку, что EEPROM инициализировано параметрами эффектов
+  if (!eepromModified) return true;
   EEPROMwrite(0, EEPROM_OK);
-  
-  EEPROM.commit();
+  if (!EEPROM.commit()) return false;
   DEBUGLN(F("Настройки сохранены в EEPROM"));
   eepromModified = false;
+  return true;
+}
+
+void saveSettings() {
+  commitPanelSettings();
 }
 
 void putMatrixMapWidth(uint8_t width) {

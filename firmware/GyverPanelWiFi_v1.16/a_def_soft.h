@@ -268,6 +268,7 @@ constexpr uint16_t WALL_MAX_PIXELS = 384;
 constexpr uint16_t WALL_SETTINGS_ADDR = 316;
 constexpr uint16_t WALL_EFFECTS_ADDR = 322;
 constexpr uint8_t EFFECT_BASE_SLOTS = (TEXT_EEPROM - EFFECT_EEPROM) / 5;
+constexpr uint8_t EFFECT_SYNC_PEERS = 4;
 constexpr uint16_t EXTRA_EFFECT_EEPROM = 323;
 static_assert(EXTRA_EFFECT_EEPROM + (MAX_EFFECT - EFFECT_BASE_SLOTS) * 5 <= EFFECT_EEPROM,
               "Extended effect settings overlap the main table");
