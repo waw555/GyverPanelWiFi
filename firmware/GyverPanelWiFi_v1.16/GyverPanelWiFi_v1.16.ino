@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.2")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.3")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -175,7 +175,12 @@ void setup() {
   #ifdef DEVICE_ID
     host_name = String(HOST_NAME) + "-" + String(DEVICE_ID);
   #else
-    host_name = String(HOST_NAME);
+    #if defined(ESP8266)
+      const uint32_t chipId = ESP.getChipId();
+    #else
+      const uint32_t chipId = uint32_t(ESP.getEfuseMac() >> 24);
+    #endif
+    host_name = "gyverpanel-" + String(chipId, HEX);
   #endif
 
   uint8_t eeprom_id = EEPROMread(0);
@@ -531,7 +536,7 @@ void loop() {
     #endif
   }
   
-  process();
+  if (!runPanelWiringTest()) process();
 }
 
 // -----------------------------------------
@@ -543,6 +548,11 @@ void startWiFi(uint32_t waitTime) {
   
   delay(10);               // Иначе получаем Core 1 panic'ed (Cache disabled but cached memory region accessed)
   WiFi.mode(WIFI_STA);
+#if defined(ESP8266)
+  WiFi.hostname(host_name);
+#else
+  WiFi.setHostname(host_name.c_str());
+#endif
  
   // Пытаемся соединиться с роутером в сети
   if (ssid.length() > 0) {
@@ -563,7 +573,10 @@ void startWiFi(uint32_t waitTime) {
       DEBUG(IP_STA[2]);
       DEBUG(".");
       DEBUG(IP_STA[3]);                  
-    }              
+    } else {
+      const IPAddress automatic(0, 0, 0, 0);
+      WiFi.config(automatic, automatic, automatic);
+    }
     WiFi.begin(ssid.c_str(), pass.c_str());
   
     // Проверка соединения (таймаут 180 секунд, прерывается при необходимости нажатием кнопки)

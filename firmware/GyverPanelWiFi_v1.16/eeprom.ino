@@ -115,6 +115,9 @@ void loadSettings() {
   // 250-279 - префикс топика сообщения (30 симв)                                                            // getMqttPrefix()                // putMqttPrefix(mqtt_prefix)
   //  280-281 - интервал отправки uptime
   //  282 - GPIO матрицы плюс 1 (0 — профиль скетча)
+  //  283 - пауза Кардиограммы 2 в секундах плюс 1
+  //  284 - отметка сохранённой настройки IP
+  //  285-315 - имя устройства в сети
   //  ...
   //**399 - не используется
   //  400 - 400+(Nэфф*5)   - скорость эффекта
@@ -301,6 +304,12 @@ void loadSettings() {
 
     loadTexts();
     getStaticIP();
+    // Старое значение по умолчанию переводим на DHCP один раз.
+    if (!EEPROMread(EXPLICIT_IP_ADDR) && IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]) == IPAddress(192, 168, 1, 152)) {
+      set_StaticIP(0, 0, 0, 0);
+    }
+    const String savedHost = EEPROM_string_read(PANEL_HOST_ADDR, PANEL_HOST_MAX);
+    if (validPanelHostname(savedHost)) host_name = savedHost;
     
   } else {
 
@@ -1407,6 +1416,7 @@ void getStaticIP() {
 }
 
 void putStaticIP(uint8_t p1, uint8_t p2, uint8_t p3, uint8_t p4) {
+  EEPROMwrite(EXPLICIT_IP_ADDR, 1);
   EEPROMwrite(10, p1);
   EEPROMwrite(11, p2);
   EEPROMwrite(12, p3);

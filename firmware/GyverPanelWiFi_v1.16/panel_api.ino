@@ -35,6 +35,8 @@ static int panelNumber(const char *key, int maximum) {
 
 String panelEffectControl(uint8_t effect, bool second) {
   switch (effect) {
+    case MC_CUBE_3D: return second ? F("Палитра") : F("Размер куба");
+    case MC_PLANET_3D: return second ? F("Палитра") : F("Доля суши");
     case MC_GREEN_RADAR: return second ? F("Длина послесвечения") : F("Количество отметок");
     case MC_VERTICAL_DNA: return second ? F("Шаг перемычек") : F("Частота витков");
     case MC_RAINBOW_RIBBON: return second ? F("Ширина ленты") : F("Длина ленты");
@@ -49,6 +51,7 @@ String panelEffectControl(uint8_t effect, bool second) {
 static void panelSettings(uint8_t effect) {
   StaticJsonDocument<512> doc;
   doc["id"] = effect;
+  if (effect == MC_CARDIOGRAM_SWEEP) doc["pause"] = cardiogramPauseSeconds();
   doc["autoplay"] = getEffectUsage(effect);
   doc["textOverlay"] = getEffectTextOverlayUsage(effect);
   doc["clockOverlay"] = getEffectClockOverlayUsage(effect);
@@ -90,6 +93,7 @@ static void panelStatus() {
 }
 
 void resetPanelEffect(uint8_t effect) {
+  if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   const uint8_t density = effect == MC_FIRE ? 0 : (effect == MC_BALL ? min(5, minDim / 4) : 50);
   const uint8_t style = effect == MC_PAINTBALL || effect == MC_SWIRL ? 1 : 0;
   set_EffectSpeed(effect, D_EFFECT_SPEED);
@@ -109,7 +113,9 @@ static void panelNetwork() {
   StaticJsonDocument<512> doc;
   doc["ssid"] = ssid;
   doc["hasPassword"] = pass.length() != 0;
-  doc["ip"] = IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]).toString();
+  const IPAddress ip(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]);
+  doc["ip"] = ip == IPAddress(0, 0, 0, 0) ? String() : ip.toString();
+  doc["hostname"] = host_name;
   doc["apName"] = apName;
   doc["keepAp"] = useSoftAP;
   doc["routerIp"] = wifi_connected ? WiFi.localIP().toString() : String();
@@ -121,13 +127,14 @@ static void panelSaveNetwork() {
   const String accessPoint = panelHttp.arg("apName"), apPassword = panelHttp.arg("apPassword");
   const bool open = panelNumber("openNetwork", 1) == 1;
   const int keepAp = panelNumber("keepAp", 1);
-  IPAddress address;
+  IPAddress address(0, 0, 0, 0);
   const String ip = panelHttp.arg("ip");
-  const bool validAddress = address.fromString(ip.c_str()) &&
+  const String hostname = panelHttp.hasArg("hostname") ? panelHttp.arg("hostname") : host_name;
+  const bool validAddress = (!ip.length() || address.fromString(ip.c_str())) &&
     (address == IPAddress(0, 0, 0, 0) || address[0] == 10 ||
      (address[0] == 172 && address[1] >= 16 && address[1] <= 31) ||
      (address[0] == 192 && address[1] == 168));
-  if (!name.length() || name.length() > 32 || keepAp < 0 || !validAddress ||
+  if (!name.length() || name.length() > 32 || keepAp < 0 || !validAddress || !validPanelHostname(hostname) ||
       (password.length() && (password.length() < 8 || password.length() > 63)) ||
       !accessPoint.length() || accessPoint.length() > 10 ||
       (apPassword.length() && (apPassword.length() < 8 || apPassword.length() > 16))) {
@@ -153,6 +160,7 @@ static void panelSaveNetwork() {
   }
   ssid = name;
   pass = nextPassword;
+  EEPROM_string_write(PANEL_HOST_ADDR, hostname, PANEL_HOST_MAX);
   set_StaticIP(address[0], address[1], address[2], address[3]);
   set_SoftAPName(accessPoint);
   if (apPassword.length()) set_SoftAPPass(apPassword);
@@ -262,6 +270,13 @@ static void panelWrite() {
 
   const String action = panelHttp.arg("action");
   const int effect = panelNumber("id", MAX_EFFECT - 1);
+  if (action == "wiringTest" || action == "stopWiringTest") {
+    if (action == "wiringTest") startPanelWiringTest();
+    else stopPanelWiringTest();
+    panelHttp.send(200, "application/json", "{}");
+    return;
+  }
+  stopPanelWiringTest();
   if (action == "network") {
     panelSaveNetwork();
     return;
@@ -357,6 +372,11 @@ static void panelWrite() {
         panelError(400, "Invalid effect settings");
         return;
       }
+      const int pause = panelNumber("pause", 30);
+      if (panelHttp.hasArg("pause") && (effect != MC_CARDIOGRAM_SWEEP || pause < 0)) {
+        panelError(400, "Недопустимая пауза");
+        return;
+      }
       const int use = panelNumber("autoplay", 1);
       const int textOverlay = panelNumber("textOverlay", 1);
       const int clockOverlay = panelNumber("clockOverlay", 1);
@@ -366,6 +386,7 @@ static void panelWrite() {
         panelError(400, "Invalid effect flags");
         return;
       }
+      if (pause >= 0) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, pause + 1);
       if (use >= 0) set_EffectUsage(effect, use);
       if (textOverlay >= 0) set_EffectTextOverlayUsage(effect, textOverlay);
       if (clockOverlay >= 0) set_EffectClockOverlayUsage(effect, clockOverlay);

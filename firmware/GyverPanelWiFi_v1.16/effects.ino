@@ -4435,8 +4435,13 @@ void draw() {
 #include "wave_effects.h"
 #include "generative_effects.h"
 #include "radar_dna_effects.h"
+#include "projection_effects.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (mode == MC_CUBE_3D || mode == MC_PLANET_3D) {
+    renderProjection(mode);
+    return;
+  }
   if (mode == MC_CARDIOGRAM_SWEEP) {
     matrixCardiogramSweep();
     return;

@@ -22,9 +22,7 @@
 #define NETWORK_PASS "13021985"                   // Пароль для подключения к WiFi сети
 #endif
 
-#ifndef DEFAULT_IP
-#define DEFAULT_IP {192, 168, 1, 152}     // Сетевой адрес устройства по умолчанию
-#endif
+
 
 #ifndef DEFAULT_PORT
 #define DEFAULT_PORT 2390                 // Сетевой порт устройства по умолчанию
@@ -68,6 +66,12 @@
 
 // ---------------------------------------------------------------
 
+constexpr uint16_t CARDIOGRAM_PAUSE_ADDR = 283;
+constexpr uint16_t EXPLICIT_IP_ADDR = 284;
+constexpr uint16_t PANEL_HOST_ADDR = 285;
+constexpr uint8_t PANEL_HOST_MAX = 31;
+constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
+
 #define EEPROM_MAX    4096       // Максимальный размер EEPROM доступный для использования
 #define EFFECT_EEPROM  400       // Начальная ячейка eeprom с параметрами эффектов, 5 байт на эффект
 #define TEXT_EEPROM   1000       // Начальная ячейка eeprom с текстом бегущих строк
@@ -108,7 +112,7 @@
   "Цветная волна,Волна Aurora,Кардиограмма," \
   "Гравитационная линза,Город под дождём,Призма затмения,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
-  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2"
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,The Matrix,Шарики,Звездопад,Конфетти," \
@@ -253,7 +257,9 @@
 #define MC_COLOR_PINWHEEL (MC_RAINBOW_RIBBON + 1)
 #define MC_BLUE_GALAXY (MC_COLOR_PINWHEEL + 1)
 #define MC_CARDIOGRAM_SWEEP (MC_BLUE_GALAXY + 1)
-#define MAX_EFFECT (MC_CARDIOGRAM_SWEEP + 1)
+#define MC_CUBE_3D (MC_CARDIOGRAM_SWEEP + 1)
+#define MC_PLANET_3D (MC_CUBE_3D + 1)
+#define MAX_EFFECT (MC_PLANET_3D + 1)
 static_assert(EFFECT_EEPROM + MAX_EFFECT * 5 <= TEXT_EEPROM, "Effects overlap text settings");
 
 void mapTwinkleRoutineRelease();
@@ -442,7 +448,7 @@ WiFiUDP  udp;                               // Объект транспорта
                                             // к длине +1 байт на \0 - терминальный символ. Это буферы для загрузки имен/пароля из EEPROM. Значения задаются в define выше
 char     apName[11] = DEFAULT_AP_NAME;      // Имя сети в режиме точки доступа
 char     apPass[17] = DEFAULT_AP_PASS;      // Пароль подключения к точке доступа
-uint8_t  IP_STA[]   = DEFAULT_IP;           // Статический адрес в локальной сети WiFi по умолчанию при первом запуске. Потом - загружается из настроек, сохраненных в EEPROM
+uint8_t  IP_STA[4]  = {0, 0, 0, 0};           // Статический адрес в локальной сети WiFi по умолчанию при первом запуске. Потом - загружается из настроек, сохраненных в EEPROM
 String   ssid       = NETWORK_SSID;         // SSID (имя) вашего роутера (конфигурируется подключением через точку доступа и сохранением в файловой системе микроконтроллера)
 String   pass       = NETWORK_PASS;         // пароль роутера
 

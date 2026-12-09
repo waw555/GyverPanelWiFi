@@ -178,18 +178,17 @@ static void matrixCardiogram() {
 }
 
 static void matrixCardiogramSweep() {
-  static uint32_t previousFrame;
-  static uint16_t sweepPhase;
+  static uint32_t cycleStarted;
   const uint32_t now = millis();
   if (loadingFlag) {
     loadingFlag = false;
-    previousFrame = now;
-    sweepPhase = 0;
+    cycleStarted = now;
   }
   if (pWIDTH < 1 || pHEIGHT < 1) return;
-  const uint16_t sweepDuration = 850 + uint16_t(getEffectSpeedValue(MC_CARDIOGRAM_SWEEP)) * 14;
-  sweepPhase += ((now - previousFrame) % sweepDuration * 65536UL) / sweepDuration;
-  previousFrame = now;
+  const uint32_t sweepDuration = 850 + uint32_t(getEffectSpeedValue(MC_CARDIOGRAM_SWEEP)) * 14;
+  const uint32_t cycleDuration = sweepDuration + 1000UL * cardiogramPauseSeconds();
+  const uint32_t elapsed = (now - cycleStarted) % cycleDuration;
+  cycleStarted = now - elapsed;
 
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_CARDIOGRAM_SWEEP));
   const uint8_t grid = scale8_video(map8(getEffectScaleParamValue2(MC_CARDIOGRAM_SWEEP), 8, 48), brightness);
@@ -202,7 +201,8 @@ static void matrixCardiogramSweep() {
 
   const float lastX = pWIDTH - 1;
   const float lastY = pHEIGHT - 1;
-  const float head = lastX * sweepPhase / 65535.0f;
+  if (elapsed >= sweepDuration) return;
+  const float head = lastX * elapsed / sweepDuration;
   const float trail = max(1.0f, lastX * (0.25f + getEffectScaleParamValue(MC_CARDIOGRAM_SWEEP) / 340.0f));
   const float tail = max(0.0f, head - trail);
   const float baseline = lastY * 0.46f, heightScale = lastY * 0.0043f;
