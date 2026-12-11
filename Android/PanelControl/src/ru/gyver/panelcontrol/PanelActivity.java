@@ -1,7 +1,19 @@
 package ru.gyver.panelcontrol;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
 import android.net.Uri;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import java.net.InetAddress;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
@@ -21,9 +33,14 @@ public final class PanelActivity extends Activity {
     private EditText address;
     private TextView message;
     private String currentHost;
+    private ConnectivityManager connectivity;
+    private Network panelNetwork;
+    private ValueCallback<Uri[]> fileSelection;
+    private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        connectivity = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
@@ -59,15 +76,37 @@ public final class PanelActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                        FileChooserParams params) {
+                if (fileSelection != null) fileSelection.onReceiveValue(null);
+                fileSelection = callback;
+                try {
+                    // Android document providers often label firmware and GPF files as generic binary data.
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    startActivityForResult(intent, 87);
+                } catch (ActivityNotFoundException e) {
+                    fileSelection.onReceiveValue(null);
+                    fileSelection = null;
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 return !"http".equals(uri.getScheme()) || !java.util.Objects.equals(uri.getHost(), currentHost) ||
                     (uri.getPort() != -1 && uri.getPort() != 80);
             }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (message.getText().toString().equals("Подключение…")) message.setText("");
+            }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    message.setText("Панель недоступна. Проверьте IP и подключение к Wi-Fi.");
+                    message.setText("Панель недоступна (" + error.getDescription() +
+                        "). Проверьте IP и подключение к тому же Wi‑Fi или PanelAP.");
                 }
             }
         });
@@ -78,14 +117,65 @@ public final class PanelActivity extends Activity {
 
     private void connect() {
         String host = address.getText().toString().trim();
+        if (host.startsWith("http://")) host = Uri.parse(host).getHost();
+        if (host == null) host = "";
         if (!isLocalAddress(host)) {
             message.setText("Укажите локальный IPv4-адрес, например 192.168.4.1");
             return;
         }
+        if (android.os.Build.VERSION.SDK_INT >= 37 &&
+                checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{LOCAL_NETWORK}, 88);
+            return;
+        }
+        panelNetwork = findPanelNetwork(host);
+        connectivity.bindProcessToNetwork(panelNetwork);
         currentHost = host;
         getPreferences(MODE_PRIVATE).edit().putString("panel_address", host).apply();
-        message.setText("");
+        message.setText("Подключение…");
+        web.stopLoading();
         web.loadUrl("http://" + host + "/");
+    }
+
+    private Network findPanelNetwork(String host) {
+        try {
+            InetAddress destination = InetAddress.getByName(host);
+            Network best = null, fallback = null;
+            int prefix = 0;
+            for (Network network : connectivity.getAllNetworks()) {
+                NetworkCapabilities capabilities = connectivity.getNetworkCapabilities(network);
+                LinkProperties links = connectivity.getLinkProperties(network);
+                if (capabilities == null || links == null ||
+                        !(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                          capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) continue;
+                if (fallback == null) fallback = network;
+                for (RouteInfo route : links.getRoutes()) {
+                    int length = route.getDestination().getPrefixLength();
+                    if (length > prefix && route.matches(destination)) {
+                        prefix = length;
+                        best = network;
+                    }
+                }
+            }
+            return best != null ? best : fallback;
+        } catch (java.net.UnknownHostException e) {
+            return null;
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != 88) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) connect();
+        else message.setText("Разрешите приложению доступ к локальной сети.");
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code == 87 && fileSelection != null) {
+            fileSelection.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            fileSelection = null;
+        }
     }
 
     private static boolean isLocalAddress(String host) {
@@ -102,6 +192,8 @@ public final class PanelActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (fileSelection != null) fileSelection.onReceiveValue(null);
+        if (panelNetwork != null) connectivity.bindProcessToNetwork(null);
         if (web != null) {
             ((ViewGroup) web.getParent()).removeView(web);
             web.destroy();

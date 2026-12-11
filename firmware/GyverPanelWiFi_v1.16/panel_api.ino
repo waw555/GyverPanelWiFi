@@ -1,8 +1,10 @@
 #if defined(ESP8266)
 #include <ESP8266WebServer.h>
+#include <Updater.h>
 static ESP8266WebServer panelHttp(80);
 #else
 #include <WebServer.h>
+#include <Update.h>
 static WebServer panelHttp(80);
 #endif
 #include "panel_web.h"
@@ -350,6 +352,15 @@ static void panelWrite() {
     return;
   }
   stopPanelWiringTest();
+  if (action == "frameEffect" || action == "deleteFrameEffect") {
+    const int slot = panelNumber("id", FRAME_EFFECT_SLOTS);
+    if (slot < 0 || (action == "frameEffect" ? !startFrameEffect(slot) : !removeFrameEffect(slot))) {
+      panelError(404, "Файл эффекта недоступен");
+      return;
+    }
+    panelHttp.send(200, "application/json", "{}");
+    return;
+  }
   if (action == "effectSyncConfig") {
     saveEffectSyncConfiguration();
     return;
@@ -582,6 +593,96 @@ static void panelWrite() {
   panelStatus();
 }
 
+static bool panelUploadAllowed() {
+  return !panelRestartPending && panelHttp.header("X-Panel-Control") == "1";
+}
+
+static bool firmwareUploadOpen, firmwareUploadOk;
+static uint32_t firmwareUploadExpected, firmwareUploadWritten;
+
+static void receivePanelFirmware() {
+  HTTPUpload &upload = panelHttp.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    firmwareUploadOk = false;
+    firmwareUploadWritten = 0;
+    firmwareUploadExpected = uint32_t(panelHttp.arg("size").toInt());
+    firmwareUploadOpen = panelUploadAllowed() && firmwareUploadExpected >= 4096 &&
+#if defined(ESP8266)
+                         firmwareUploadExpected <= ESP.getFreeSketchSpace() &&
+#endif
+                         Update.begin(firmwareUploadExpected);
+  } else if (upload.status == UPLOAD_FILE_WRITE && firmwareUploadOpen) {
+    if (upload.currentSize > firmwareUploadExpected - firmwareUploadWritten ||
+        Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      Update.end(false);
+      firmwareUploadOpen = false;
+    } else {
+      firmwareUploadWritten += upload.currentSize;
+    }
+  } else if (upload.status == UPLOAD_FILE_END && firmwareUploadOpen) {
+    const bool complete = firmwareUploadWritten == firmwareUploadExpected;
+    firmwareUploadOk = Update.end(false) && complete;
+    firmwareUploadOpen = false;
+  } else if (upload.status == UPLOAD_FILE_ABORTED && firmwareUploadOpen) {
+    Update.end(false);
+    firmwareUploadOpen = false;
+    firmwareUploadOk = false;
+  }
+}
+
+static void finishPanelFirmware() {
+  if (!panelUploadAllowed()) { panelError(403, "Обновление запрещено"); return; }
+  if (!firmwareUploadOk) { panelError(400, "Не удалось записать .bin. Проверьте файл и место для OTA."); return; }
+  firmwareUploadOk = false;
+  panelRestart();
+}
+
+static File frameUploadFile;
+static bool frameUploadOk;
+static const char frameUploadPath[] = "/gpf-upload.tmp";
+static void receivePanelFrameEffect() {
+  HTTPUpload &upload = panelHttp.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    frameUploadOk = false;
+    if (panelUploadAllowed() && spiffs_ok && upload.filename.endsWith(".gpf")) {
+      frameUploadFile = LittleFS.open(frameUploadPath, "w");
+      frameUploadOk = bool(frameUploadFile);
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE && frameUploadOk) {
+    frameUploadOk = upload.currentSize <= FRAME_EFFECT_LIMIT - frameUploadFile.size() &&
+                    frameUploadFile.write(upload.buf, upload.currentSize) == upload.currentSize;
+  } else if (upload.status == UPLOAD_FILE_END || upload.status == UPLOAD_FILE_ABORTED) {
+    if (frameUploadFile) frameUploadFile.close();
+    if (upload.status == UPLOAD_FILE_ABORTED) {
+      frameUploadOk = false;
+      LittleFS.remove(frameUploadPath);
+    }
+  }
+}
+
+static void finishPanelFrameEffect() {
+  if (!panelUploadAllowed()) { panelError(403, "Загрузка запрещена"); return; }
+  const int slot = frameUploadOk ? installFrameEffect(frameUploadPath) : -1;
+  frameUploadOk = false;
+  LittleFS.remove(frameUploadPath);
+  if (slot < 0) { panelError(400, "Неверный формат GPF1, файл слишком большой или все ячейки заняты"); return; }
+  panelHttp.send(201, "application/json", "{}");
+}
+
+static void listPanelFrameEffects() {
+  DynamicJsonDocument doc(2048);
+  JsonArray files = doc.to<JsonArray>();
+  for (uint8_t slot = 0; slot <= FRAME_EFFECT_SLOTS; ++slot) {
+    const String name = frameEffectName(slot);
+    if (!name.length()) continue;
+    JsonObject item = files.createNestedObject();
+    item["id"] = slot;
+    item["name"] = name;
+    item["builtin"] = slot == FRAME_EFFECT_SLOTS;
+  }
+  panelJson(doc);
+}
+
 void startPanelHttp() {
   const char *keys[] = {"X-Panel-Control"};
   // Match the array overload on both ESP8266 2.x and 3.x.
@@ -601,6 +702,9 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/effect-sync", HTTP_GET, effectSyncStatus);
   panelHttp.on("/api/v1/wall", HTTP_GET, panelWallStatus);
   panelHttp.on("/api/v1/network", HTTP_GET, panelNetwork);
+  panelHttp.on("/api/v1/firmware", HTTP_POST, finishPanelFirmware, receivePanelFirmware);
+  panelHttp.on("/api/v1/frame-effects", HTTP_GET, listPanelFrameEffects);
+  panelHttp.on("/api/v1/frame-effects", HTTP_POST, finishPanelFrameEffect, receivePanelFrameEffect);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {
     panelHttp.send(200, "text/plain; charset=utf-8", String(EFFECT_LIST));

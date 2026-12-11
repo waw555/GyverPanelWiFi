@@ -14,13 +14,7 @@
 
 // ------------------------ Локальная сеть ---------------------
 
-#ifndef NETWORK_SSID
-#define NETWORK_SSID "WAW555"                   // Имя WiFi сети
-#endif
 
-#ifndef NETWORK_PASS
-#define NETWORK_PASS "13021985"                   // Пароль для подключения к WiFi сети
-#endif
 
 
 
@@ -268,6 +262,9 @@ constexpr uint16_t WALL_MAX_PIXELS = 384;
 constexpr uint16_t WALL_SETTINGS_ADDR = 316;
 constexpr uint16_t WALL_EFFECTS_ADDR = 322;
 constexpr uint8_t EFFECT_BASE_SLOTS = (TEXT_EEPROM - EFFECT_EEPROM) / 5;
+constexpr uint8_t FRAME_EFFECT_SLOTS = 12;
+constexpr uint8_t FRAME_EFFECT_HEADER = 40;
+constexpr uint32_t FRAME_EFFECT_LIMIT = 256 * 1024;
 constexpr uint8_t EFFECT_SYNC_PEERS = 4;
 constexpr uint16_t EXTRA_EFFECT_EEPROM = 323;
 static_assert(EXTRA_EFFECT_EEPROM + (MAX_EFFECT - EFFECT_BASE_SLOTS) * 5 <= EFFECT_EEPROM,
@@ -464,8 +461,8 @@ WiFiUDP  udp;                               // Объект транспорта
 char     apName[11] = DEFAULT_AP_NAME;      // Имя сети в режиме точки доступа
 char     apPass[17] = DEFAULT_AP_PASS;      // Пароль подключения к точке доступа
 uint8_t  IP_STA[4]  = {0, 0, 0, 0};           // Статический адрес в локальной сети WiFi по умолчанию при первом запуске. Потом - загружается из настроек, сохраненных в EEPROM
-String   ssid       = NETWORK_SSID;         // SSID (имя) вашего роутера (конфигурируется подключением через точку доступа и сохранением в файловой системе микроконтроллера)
-String   pass       = NETWORK_PASS;         // пароль роутера
+String ssid;  // SSID from LittleFS
+String pass;  // Password from LittleFS
 
 uint16_t localPort = DEFAULT_PORT; // локальный порт на котором слушаются входящие команды управления от приложения на смартфоне, передаваемые через локальную сеть
 

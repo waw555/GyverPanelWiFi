@@ -138,8 +138,8 @@ void loadSettings() {
   strcpy(apName, DEFAULT_AP_NAME);
   strcpy(apPass, DEFAULT_AP_PASS);
   strcpy(ntpServerName, DEFAULT_NTP_SERVER);    
-  ssid = NETWORK_SSID;
-  pass = NETWORK_PASS;
+  ssid = "";
+  pass = "";
 
   #if (USE_MQTT == 1)
   strcpy(mqtt_server, DEFAULT_MQTT_SERVER);
@@ -448,8 +448,8 @@ void saveDefaults() {
 
   strcpy(apName, DEFAULT_AP_NAME);
   strcpy(apPass, DEFAULT_AP_PASS);
-  ssid = NETWORK_SSID;
-  pass = NETWORK_PASS;
+  ssid = "";
+  pass = "";
 
   #if (USE_MQTT == 1)
   strcpy(mqtt_server, DEFAULT_MQTT_SERVER);

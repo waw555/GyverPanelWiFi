@@ -1,0 +1,3 @@
+9c000e0058479e2a011e2f8317a1b7cc386bcb3b0e35fa549af4e6edccd45ace  GyverPanelWiFi-v1.16.7-ESP8266-D2.zip
+4ffae1f674ad8f118f46a20f7efb60d399b69a0323ad3270630f6bbff9ecbf11  GyverPanelWiFi-v1.16.7-sketch.zip
+509eb9f9ee040cf29fe85093bb7a9db8b3ad4ed39e8aa87baaa926de0b21432a  GyverPanelControl-v1.16.7.apk

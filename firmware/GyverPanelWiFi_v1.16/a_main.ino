@@ -3998,6 +3998,7 @@ void sendAcknowledge(eSources src) {
 }
 
 void setSpecialMode(int8_t spc_mode) {
+  stopFrameEffect();
         
   loadingFlag = true;
   set_isTurnedOff(false);   // setter
@@ -4110,6 +4111,7 @@ void resetModesExt() {
 }
 
 void setEffect(uint8_t eff) {
+  stopFrameEffect();
 
   resetModes();
   if (eff >= MAX_EFFECT && eff < SPECIAL_EFFECTS_START) {

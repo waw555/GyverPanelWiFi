@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.6")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.7")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -160,6 +160,13 @@ void setup() {
 
   #if (DEBUG_SERIAL == 1)
     Serial.begin(115200);
+    #if defined(ESP8266)
+      Serial.println();
+      Serial.println(ESP.getResetReason());
+      static WiFiEventHandler logDisconnect = WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected &event) {
+        Serial.printf("[WiFi] disconnect reason=%u\n", unsigned(event.reason));
+      });
+    #endif
     delay(300);
   #endif
 
@@ -548,6 +555,8 @@ void loop() {
 
 void startWiFi(uint32_t waitTime) { 
   
+  DEBUGLN(F("[WiFi] starting station"));
+  WiFi.persistent(false);
   WiFi.disconnect(true);
   set_wifi_connected(false);
   
@@ -562,8 +571,7 @@ void startWiFi(uint32_t waitTime) {
  
   // Пытаемся соединиться с роутером в сети
   if (ssid.length() > 0) {
-    DEBUG(F("\nПодключение к "));
-    DEBUG(ssid);
+    DEBUGLN(F("[WiFi] credentials present; starting connection"));
 
     if (IP_STA[0] + IP_STA[1] + IP_STA[2] + IP_STA[3] > 0) {
       WiFi.config(IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]),  // 192.168.0.106
@@ -592,12 +600,18 @@ void startWiFi(uint32_t waitTime) {
     bool     stop_waiting = false;
     uint32_t start_wifi_check = millis();
     uint32_t last_wifi_check = 0;
-    int16_t  cnt = 0;
+    int previousStatus = -1;
     while (!(stop_waiting || wifi_connected)) {
       delay(0);
       if (millis() - last_wifi_check > 250) {
         last_wifi_check = millis();
-        set_wifi_connected(WiFi.status() == WL_CONNECTED); 
+        const int status = WiFi.status();
+        if (status != previousStatus) {
+          DEBUG(F("[WiFi] status="));
+          DEBUGLN(status);
+          previousStatus = status;
+        }
+        set_wifi_connected(status == WL_CONNECTED);
         if (wifi_connected) {
           // Подключение установлено
           DEBUGLN();
@@ -605,11 +619,7 @@ void startWiFi(uint32_t waitTime) {
           DEBUGLN(WiFi.localIP());
           break;
         }
-        if (cnt % 50 == 0) {
-          DEBUGLN();
-        }
-        DEBUG(".");
-        cnt++;
+
       }
       if (millis() - start_wifi_check > waitTime) {
         // Время ожидания подключения к сети вышло
@@ -633,6 +643,7 @@ void startWiFi(uint32_t waitTime) {
       DEBUGLN(F("Не удалось подключиться к сети WiFi."));
   }
 
+  if (!ssid.length()) DEBUGLN(F("[WiFi] no saved SSID; starting access point"));
   if (!wifi_connected) WiFi.mode(WIFI_AP);
   if (!wifi_connected || useSoftAP) startSoftAP();
 }
@@ -652,12 +663,6 @@ void startSoftAP() {
       DEBUGLN();
       DEBUG(F("Точка доступа создана. Сеть: '"));
       DEBUG(apName);
-      // Если пароль совпадает с паролем по умолчанию - печатать для информации,
-      // если был изменен пользователем - не печатать
-      if (strcmp(apPass, "12341234") == 0) {
-        DEBUG(F("'. Пароль: '"));
-        DEBUG(apPass);
-      }
       DEBUGLN(F("'."));
       DEBUG(F("IP адрес: "));
       DEBUGLN(WiFi.softAPIP());
@@ -678,8 +683,8 @@ void startSoftAP() {
 }
 
 void connectToNetwork() {
-  // Подключиться к WiFi сети, ожидать подключения 180 сек пока, например, после отключения электричества роутер загрузится и поднимет сеть
-  startWiFi(180000);
+  // Limit boot-time station retries so the setup page becomes available promptly.
+  startWiFi(20000);
 
   // Сообщить UDP порт, на который ожидаются подключения
   if (wifi_connected || ap_connected) {

@@ -3,18 +3,22 @@ static const char PANEL_WEB[] PROGMEM = R"PANEL(
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GyverPanelWiFi</title>
 <style>
-:root{color-scheme:dark;font:16px system-ui;background:#111719;color:#ecf4f3}
-body{max-width:760px;margin:auto;padding:20px}h1{font-size:clamp(1.7rem,6vw,2.4rem);margin:.3em 0}h2{font-size:1.15rem;margin:0 0 12px}
-section{border:1px solid #3b5050;border-radius:12px;padding:16px;margin:12px 0;background:#192222}label{display:block;margin:10px 0}
-input,select,button{font:inherit;border:1px solid #536a69;border-radius:7px;padding:9px;color:inherit;background:#253131}input[type=range]{width:100%;padding:0;accent-color:#69e8b3}
-input[type=number]{width:5em}button{cursor:pointer;min-height:44px}button.primary{background:#69e8b3;color:#0b241a;font-weight:650}select{max-width:100%}output{color:#69e8b3}
-#message{min-height:1.5em;color:#d9aa87}.arrows{display:grid;grid-template-columns:repeat(3,56px);gap:6px;margin-top:8px}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-
-body{padding-bottom:calc(95px + env(safe-area-inset-bottom))}input{max-width:100%;box-sizing:border-box}
-.bottom-nav{position:fixed;inset:auto 0 0;background:#192222;border-top:1px solid #536a69;display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
-.bottom-nav a{width:min(33.33%,250px);display:grid;justify-items:center;gap:3px;padding:8px 0;color:#d0dfdd;text-decoration:none;font-size:.84rem}
-.bottom-nav a[aria-current=page]{color:#79e8b3;background:#253131}
-.bottom-nav .icon{font-size:1.32rem;line-height:1}
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101419;color:#eef2f8;--surface:#191f28;--line:#364151;--accent:#92e5c7;--muted:#aebdcd}
+*{box-sizing:border-box}body{max-width:980px;margin:auto;padding:24px clamp(14px,4vw,36px) calc(106px + env(safe-area-inset-bottom))}h1{font-size:clamp(1.8rem,5vw,2.7rem);margin:0;letter-spacing:-.04em}h2{font-size:1.15rem;margin:0 0 14px}p{margin:.5rem 0;color:var(--muted)}
+section{border:1px solid var(--line);border-radius:16px;padding:clamp(14px,3vw,24px);margin:14px 0;background:var(--surface)}label{display:block;margin:10px 0}
+input,select,button{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:inherit;background:#111720;max-width:100%;min-height:44px}
+input[type=range]{width:100%;padding:0;accent-color:var(--accent);min-height:30px}
+input[type=checkbox]{min-height:0;accent-color:var(--accent);width:1.1em;height:1.1em;vertical-align:middle}
+input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var(--accent);color:#132820;font-weight:650}button:disabled{opacity:.55}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}output{color:var(--accent)}summary{cursor:pointer;font-weight:650;padding:10px 0}details+details{border-top:1px solid var(--line)}
+#message{min-height:1.5em;color:#e8c799}.arrows{display:grid;grid-template-columns:repeat(3,56px);gap:6px;margin-top:8px}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#settingsView section>form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:4px 16px}
+#settingsView section>form>button{justify-self:start;align-self:end;margin-top:8px}
+#settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
+#effectSyncPeers{grid-column:1/-1} .bottom-nav{position:fixed;inset:auto 0 0;background:#191f28;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
+.bottom-nav a{width:min(33.33%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:.84rem}
+.bottom-nav a[aria-current=page]{color:var(--accent);background:#24323b}
+.bottom-nav .icon{font-size:1.32rem;line-height:1}[hidden]{display:none!important}
 </style>
 <h1>GyverPanelWiFi</h1><p id="identity">Подключение…</p><p id="message" role="status"></p>
 <main>
@@ -24,6 +28,8 @@ body{padding-bottom:calc(95px + env(safe-area-inset-bottom))}input{max-width:100
 <section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
 <button id="syncEffects">Синхронизировать настройки эффектов</button>
 <p id="effectSyncStatus" role="status"></p></section>
+<section><h2>Файлы эффектов</h2><div class="row"><select id="frameEffects" aria-label="Загруженный эффект"></select><button id="playFrame">Включить</button><button id="deleteFrame">Удалить</button></div>
+<form id="frameUpload"><label>Эффект GPF1 <input type="file" accept=".gpf" required></label><button>Загрузить эффект</button></form></section>
 <section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option></select><button id="startGame">Выбрать игру</button></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
 <section><h2>Бегущие строки</h2><label>Номер строки <select id="textIndex"></select></label>
@@ -68,6 +74,9 @@ body{padding-bottom:calc(95px + env(safe-area-inset-bottom))}input{max-width:100
 <button class="primary">Сохранить Wi‑Fi и перезапустить</button></form></section>
 <section><h2>Настройки панели</h2><div id="preferences"></div>
 <form id="manualTime"><label>Дата и время панели <input type="datetime-local" required></label><button>Установить время</button></form></section>
+<section><h2>Обновление прошивки</h2><form id="firmwareUpload">
+<label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
+</form><progress id="firmwareProgress" max="100" value="0" hidden></progress><p id="firmwareStatus" role="status"></p></section>
 <section><h2>Резервная копия настроек</h2><label>Хранилище <select id="backupStorage"><option value="FS">Память панели</option></select></label>
 <div class="row"><button id="backup">Сохранить копию</button><button id="restore">Восстановить копию</button></div></section>
 </div>
@@ -95,7 +104,7 @@ window.addEventListener('hashchange',openView);
 openView();
 let settings=null, selection=0, gameActive=false;
 async function request(path, data) {
-  const response=await fetch('/api/v1/'+path,data?{method:'POST',headers:{'X-Panel-Control':'1'},body:new URLSearchParams(data),signal:AbortSignal.timeout(6000)}:{cache:'no-store',signal:AbortSignal.timeout(6000)});
+  const response=await fetch('/api/v1/'+path,data?{method:'POST',headers:{'X-Panel-Control':'1'},body:new URLSearchParams(data),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(6000):undefined}:{cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(6000):undefined});
   if(!response.ok) throw Error(await response.text()||response.status);
   return path==='effects'?response.text():response.json();
 }
@@ -129,6 +138,52 @@ function wallEffectOption(enabled){
 function show(s){settings=s;$('knobs').replaceChildren();numeric('speed','Скорость',0,255);numeric('contrast','Яркость эффекта',10,255);param('density',s.densityControl,'Заполнение / параметр 1');param('style',s.styleControl,'Вариант / параметр 2');effectFlag('autoplay','В автосмене');effectFlag('textOverlay','Бегущая строка');effectFlag('clockOverlay','Часы');if('pause' in s)numeric('pause','Пауза между проходами, с',0,30);if('wall' in s)wallEffectOption(s.wall);}
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
 const write=data=>request('control',data);
+function uploadFile(path,file,progress){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest(), form=new FormData();
+    form.append('file',file);
+    xhr.open('POST','/api/v1/'+path);
+    xhr.setRequestHeader('X-Panel-Control','1');
+    xhr.timeout=120000;
+    xhr.upload.onprogress=event=>{if(progress&&event.lengthComputable)progress.value=100*event.loaded/event.total};
+    xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error(xhr.responseText||xhr.status));
+    xhr.onerror=xhr.ontimeout=()=>reject(Error('Связь с панелью прервалась'));
+    xhr.send(form);
+  });
+}
+async function loadFrameEffects(){
+  const files=await request('frame-effects');
+  $('frameEffects').replaceChildren(...files.map(file=>new Option(file.name,file.id)));
+  $('playFrame').disabled=!files.length;
+  const selection=()=>files.find(file=>String(file.id)===$('frameEffects').value);
+  const update=()=>{$('deleteFrame').disabled=!selection()||selection().builtin};
+  $('frameEffects').onchange=update;
+  update();
+}
+$('frameUpload').onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const file=event.target.querySelector('input').files[0];
+    if(!file||file.size>262144)throw Error('Выберите файл .gpf не больше 256 КБ');
+    await uploadFile('frame-effects',file);
+    await loadFrameEffects();
+    event.target.reset();
+    $('message').textContent='Эффект добавлен';
+  })();
+};
+$('playFrame').onclick=run(async()=>{await write({action:'frameEffect',id:$('frameEffects').value});$('message').textContent='Файл эффекта запущен';});
+$('deleteFrame').onclick=run(async()=>{if(confirm('Удалить выбранный файл эффекта?')){await write({action:'deleteFrameEffect',id:$('frameEffects').value});await loadFrameEffects();}});
+$('firmwareUpload').onsubmit=event=>{
+  event.preventDefault();
+  const file=event.target.querySelector('input').files[0];
+  if(!file||!confirm('Установить выбранную прошивку и перезапустить панель?'))return;
+  const button=event.target.querySelector('button'), progress=$('firmwareProgress'), status=$('firmwareStatus');
+  button.disabled=true;progress.hidden=false;progress.value=0;status.textContent='Загрузка прошивки…';
+  uploadFile('firmware?size='+file.size,file,progress).then(()=>{
+    status.textContent='Прошивка записана. Панель перезапускается.';
+  }).catch(error=>{status.textContent=error.message;button.disabled=false;});
+};
+
 const effectSyncForm=$('effectSyncForm');
 function effectSyncState(state){
   const peers=state.peers.filter(peer=>peer.ip);
@@ -334,6 +389,6 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadEffectSync(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
+run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
 </script></html>
 )PANEL";
