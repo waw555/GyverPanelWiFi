@@ -154,6 +154,26 @@ function wallEffectOption(enabled){
   select.value=+enabled;select.onchange=()=>settings.wall=+select.value===1;
   label.append('Воспроизведение ',select);$('knobs').append(label);
 }
+function cubeSizeControl(){
+  const label=document.createElement('label'), title=document.createElement('span');
+  const input=document.createElement('input'), output=document.createElement('output');
+  const max=settings.cubeMaxSize;
+  label.className='percent-slider';title.textContent='Размер кубика';
+  input.type='range';input.min=2;input.max=max;input.value=settings.cubeSize;
+  input.disabled=max===2;
+  input.setAttribute('aria-label',title.textContent);
+  const showSize=()=>{
+    const size=+input.value, percent=max===2?0:Math.round((size-2)*100/(max-2));
+    output.value=size+'×'+size+' · '+percent+'%';
+    input.setAttribute('aria-valuetext',size+' на '+size+' пикселей');
+  };
+  showSize();
+  input.oninput=()=>{
+    settings.density=Math.round((+input.value-2)*255/(max-2));
+    showSize();
+  };
+  label.append(title,output,input);$('knobs').append(label);
+}
 function effectColor(field,title,color){
   const label=document.createElement('label'),input=document.createElement('input');
   input.type='color';input.value='#'+color.toString(16).padStart(6,'0');
@@ -167,6 +187,7 @@ function show(s){
   numeric('contrast','Яркость эффекта',10,255);
   if(clock)effectColor('clockColor','Цвет часов',s.clockColor);
   else if('lampColor' in s)effectColor('lampColor','Цвет лампы',s.lampColor);
+  else if('cubeSize' in s)cubeSizeControl();
   else {
     param('density',s.densityControl,'Заполнение / параметр 1');
     param('style',s.styleControl,'Вариант / параметр 2');

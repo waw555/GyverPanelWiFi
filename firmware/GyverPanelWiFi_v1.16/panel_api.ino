@@ -37,6 +37,7 @@ static int panelNumber(const char *key, int maximum) {
 
 String panelEffectControl(uint8_t effect, bool second) {
   switch (effect) {
+    case MC_BALL: return second ? F("X") : F("Размер кубика");
     case MC_CLOCK:
     case MC_FILL_COLOR:
     case MC_RAINBOW3: return F("X");
@@ -93,7 +94,12 @@ static void panelSettings(uint8_t effect) {
   doc["clockOverlay"] = getEffectClockOverlayUsage(effect);
   doc["speed"] = 255 - getEffectSpeed(effect);
   doc["contrast"] = getEffectContrast(effect);
-  doc["density"] = getScaleForEffect(effect);
+  const uint8_t density = getScaleForEffect(effect);
+  doc["density"] = density;
+  if (effect == MC_BALL) {
+    doc["cubeMaxSize"] = cubeMaxSize();
+    doc["cubeSize"] = cubeSizeFromScale(density);
+  }
   doc["style"] = getScaleForEffect2(effect);
   doc["densityControl"] = panelEffectControl(effect, false);
   doc["styleControl"] = panelEffectControl(effect, true);

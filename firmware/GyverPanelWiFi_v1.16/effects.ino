@@ -351,9 +351,19 @@ int8_t  vectorB[2];
 int8_t  ballSize;
 CRGB    ballColor;
 
+uint8_t cubeMaxSize() {
+  // Keep a two-pixel margin in the size budget so the square has room to travel.
+  return max(2, (minDim - 2) * 2 / 5);
+}
+
+uint8_t cubeSizeFromScale(uint8_t scale) {
+  return 2 + (uint16_t(scale) * (cubeMaxSize() - 2) + 127) / 255;
+}
+
 // 3/3 «Кубик» (MC_BALL).
 // Цветной квадрат отскакивает от границ экрана.
-// P1 — сторона квадрата от 2 пикселей примерно до трети меньшей стороны.
+// P1 — сторона от 2 пикселей до 40% меньшей стороны за вычетом двух пикселей.
+// 12×14: 2–4 пикселя. 16×16: 2–5 пикселей.
 void ballRoutine() {
 
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
@@ -368,7 +378,7 @@ void ballRoutine() {
     loadingFlag = false;
   }
 
-  ballSize = map8(getEffectScaleParamValue(MC_BALL),2, max(minDim / 3, 2));
+  ballSize = cubeSizeFromScale(getEffectScaleParamValue(MC_BALL));
 
   for (uint8_t i = 0; i < 2; i++) {
     coordB[i] += vectorB[i];
