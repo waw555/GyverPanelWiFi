@@ -126,7 +126,7 @@ int16_t idx;
 
 // 5/5 «Пейнтбол» (MC_PAINTBALL).
 // Светящиеся пятна движутся по разным траекториям и оставляют мягкий след.
-// P1 меняет число пятен (1–4, шкала обратная). P2 — разбить прямоугольник на квадратные
+// P1 меняет число пятен (1–4). P2 — разбить прямоугольник на квадратные
 // сегменты.
 void lightBallsRoutine() {
   if (loadingFlag) {
@@ -158,7 +158,7 @@ void lightBallsRoutine() {
   uint32_t ms = millis();
 
   uint8_t  cnt = map8(255-getEffectScaleParamValue(MC_PAINTBALL),1,4);  // 1..4 шариков
-  float spd = (map8(255-getEffectSpeedValue(MC_PAINTBALL), 50, 100) / 100.0) / (USE_SEGMENTS_PAINTBALL != 0 ? 1 : (float)seg_num);
+  float spd = (map8(255-getEffectSpeedValue(MC_PAINTBALL), 12, 65) / 100.0) / (USE_SEGMENTS_PAINTBALL != 0 ? 1 : (float)seg_num);
 
   // Отрисовка режима происходит на максимальной скорости. Значение effectSpeed влияет на параметр BPM функции beatsin8
   // The easiest way to construct this is to multiply a floating point BPM value (e.g. 120.3) by 256, (e.g. resulting in 30796 in this case), and pass that as the 16-bit BPM argument.
@@ -203,7 +203,7 @@ void lightBallsRoutine() {
   else 
   {
     uint8_t  i = beatsin8(m1, BorderWidth, pWIDTH - BorderWidth - 1);
-    uint8_t  j = beatsin8(m1, BorderWidth, pHEIGHT - BorderWidth - 1);
+    uint8_t  j = beatsin8(m2, BorderWidth, pHEIGHT - BorderWidth - 1);
     uint8_t  k = beatsin8(m3, BorderWidth, pWIDTH - BorderWidth - 1);
     uint8_t  m = beatsin8(m4, BorderWidth, pHEIGHT - BorderWidth - 1);
     
@@ -345,12 +345,12 @@ void swirlRoutine() {
 
 // ***************************** БЛУДНЫЙ КУБИК *****************************
 
-#define RANDOM_COLOR 1    // случайный цвет при отскоке
+
 
 int16_t coordB[2];
 int8_t  vectorB[2];
 int8_t  ballSize;
-CRGB    ballColor;
+uint8_t ballHue;
 
 uint8_t cubeMaxSize() {
   // Keep a two-pixel margin in the size budget so the square has room to travel.
@@ -364,6 +364,7 @@ uint8_t cubeSizeFromScale(uint8_t scale) {
 // 3/3 «Кубик» (MC_BALL).
 // Цветной квадрат отскакивает от границ экрана.
 // P1 — сторона от 2 пикселей до 40% меньшей стороны за вычетом двух пикселей.
+// Цвет задан вручную либо меняется при отскоке от края.
 // 12×14: 2–4 пикселя. 16×16: 2–5 пикселей.
 void ballRoutine() {
 
@@ -371,22 +372,23 @@ void ballRoutine() {
   
   if (loadingFlag) {
     for (uint8_t i = 0; i < 2; i++) {
-      coordB[i] = pWIDTH / 2 * 10;
+      coordB[i] = (i == 0 ? pWIDTH : pHEIGHT) / 2 * 10;
       vectorB[i] = random8(8, 20);
-      ballColor = CHSV(random8(0, 9) * 28, 255, effectBrightness);
+
     }
-    // modeCode = MC_BALL;
+    ballHue = random8();
     loadingFlag = false;
   }
 
   ballSize = cubeSizeFromScale(getEffectScaleParamValue(MC_BALL));
 
+  bool bounced = false;
   for (uint8_t i = 0; i < 2; i++) {
     coordB[i] += vectorB[i];
     if (coordB[i] < 0) {
       coordB[i] = 0;
       vectorB[i] = -vectorB[i];
-      if (RANDOM_COLOR) ballColor = CHSV(random8(0, 9) * 28, 255, effectBrightness);
+      bounced = true;
       //vectorB[i] += random8(0, 6) - 3;
     }
   }
@@ -394,17 +396,21 @@ void ballRoutine() {
   if (coordB[0] > (pWIDTH - ballSize) * 10) {
     coordB[0] = (pWIDTH - ballSize) * 10;
     vectorB[0] = -vectorB[0];
-    if (RANDOM_COLOR) ballColor = CHSV(random8(0, 9) * 28, 255, effectBrightness);
+    bounced = true;
     //vectorB[0] += random8(0, 6) - 3;
   }
 
   if (coordB[1] > (pHEIGHT - ballSize) * 10) {
     coordB[1] = (pHEIGHT - ballSize) * 10;
     vectorB[1] = -vectorB[1];
-    if (RANDOM_COLOR) ballColor = CHSV(random8(0, 9) * 28, 255, effectBrightness);
+    bounced = true;
     //vectorB[1] += random8(0, 6) - 3;
   }
 
+  if (bounced) ballHue += random8(32, 224);
+  CRGB ballColor = CHSV(ballHue, 255, 255);
+  if (EEPROMread(CUBE_COLOR_MODE_ADDR) == 1) ballColor = readEffectRgb(CUBE_COLOR_ADDR, 0xFFFFFF);
+  ballColor.nscale8_video(effectBrightness);
   FastLED.clear();
 
   for (uint8_t i = 0; i < ballSize; i++) {
@@ -417,13 +423,82 @@ void ballRoutine() {
   }
 }
 
+static uint8_t effectPercent(uint8_t percent) {
+  return (uint16_t(percent) * 255 + 50) / 100;
+}
+
+uint8_t defaultEffectSpeed(uint8_t mode) {
+  switch (mode) {
+    case MC_SNOW: return DEFAULT_SNOW_SPEED;
+    case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE:
+    case MC_MATRIX: case MC_STARS: return 255 - effectPercent(50);
+    case MC_ARROWS: case MC_WEATHER: return 255 - effectPercent(60);
+    case MC_BALLS: return 255 - effectPercent(65);
+    case MC_STARFALL: case MC_SPARKLES: case MC_NOISE_MADNESS: case MC_NOISE_CLOUD:
+    case MC_NOISE_LAVA: case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW_STRIP:
+    case MC_NOISE_ZEBRA: case MC_NOISE_FOREST: case MC_NOISE_OCEAN: case MC_COLORS:
+    case MC_LIGHTERS: case MC_SWIRL: case MC_CYCLON: case MC_FLICKER: case MC_MAZE:
+    case MC_SNAKE: case MC_PALETTE: case MC_ANALYZER: case MC_PRIZMATA: case MC_MUNCH:
+    case MC_RAIN: case MC_LIFE: case MC_PATTERNS: case MC_RUBIK:
+      return 255 - effectPercent(70);
+    case MC_NOISE_RAINBOW: return 255 - effectPercent(80);
+    case MC_TETRIS: case MC_ARKANOID: return 255 - effectPercent(90);
+    default: return D_EFFECT_SPEED;
+  }
+}
+
+uint8_t defaultEffectContrast(uint8_t mode) {
+  if (mode == MC_CLOCK) return DEFAULT_CLOCK_CONTRAST;
+  if (mode == MC_FILL_COLOR) return DEFAULT_LAMP_CONTRAST;
+  if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
+  return mode >= MC_BALL && mode <= MC_STARS ? 133 : 128;
+}
+
+uint8_t defaultEffectDensity(uint8_t mode) {
+  switch (mode) {
+    case MC_SNOW: return DEFAULT_SNOW_DENSITY;
+    case MC_BALL: {
+      const uint8_t range = cubeMaxSize() - 2;
+      return range ? (255 + range / 2) / range : 0;
+    }
+    case MC_RAINBOW: return effectPercent(70);
+    case MC_MATRIX: case MC_ANALYZER: case MC_RUBIK: return effectPercent(50);
+    case MC_STARFALL: return 255 - effectPercent(50);
+    case MC_SPARKLES: return effectPercent(40);
+    case MC_NOISE_MADNESS: return effectPercent(30);
+    case MC_NOISE_CLOUD: return effectPercent(25);
+    case MC_NOISE_LAVA: case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW:
+    case MC_NOISE_RAINBOW_STRIP: case MC_NOISE_ZEBRA: case MC_NOISE_FOREST:
+    case MC_NOISE_OCEAN: case MC_LIGHTERS: return effectPercent(20);
+    case MC_FIRE: return 0;
+    default: return 50;
+  }
+}
+
+uint8_t defaultEffectStyle(uint8_t mode) {
+  return mode == MC_PAINTBALL || mode == MC_SWIRL ? 1 : 0;
+}
+
+uint32_t readEffectRgb(uint16_t address, uint32_t fallback) {
+  if (EEPROMread(address) != 1) return fallback;
+  return (uint32_t(EEPROMread(address + 1)) << 16) |
+         (uint32_t(EEPROMread(address + 2)) << 8) | EEPROMread(address + 3);
+}
+
+void writeEffectRgb(uint16_t address, uint32_t color) {
+  EEPROMwrite(address + 1, color >> 16);
+  EEPROMwrite(address + 2, color >> 8);
+  EEPROMwrite(address + 3, color);
+  EEPROMwrite(address, 1);
+}
+
 // ***************************** РАДУГА *****************************
 
-uint8_t rainbow_type = 0;
+
 
 // 4/4 «Радуга» (MC_RAINBOW).
 // По экрану движется спектр.
-// P1 — шаг оттенка в прямых градиентах. P2 — случайный, вертикальный, горизонтальный,
+// P1 — плотность цветов. P2 — случайный, вертикальный, горизонтальный,
 // диагональный или вращающийся режим.
 void rainbowRoutine() {
   if (loadingFlag) {
@@ -432,9 +507,10 @@ void rainbowRoutine() {
     rainbow_type = (specialTextEffectParam >= 0) ? specialTextEffectParam : getEffectScaleParamValue2(MC_RAINBOW);
     // Если авто - генерировать один из типов - 1-Вертикальная радуга, 2-Горизонтальная радуга, 3-Диагональная радуга, 4-Вращающаяся радуга
     if (rainbow_type == 0 || rainbow_type > 4) {
-      rainbow_type = random8(1,4);
+      rainbow_type = random8(1,5);
     }     
     FastLED.clear();  // очистить
+    setTimersForMode(MC_RAINBOW);
   }
 
   switch (rainbow_type) {
@@ -452,10 +528,8 @@ void rainbowDiagonal() {
   hue += 2;
   for (uint8_t x = 0; x < pWIDTH; x++) {
     for (uint8_t y = 0; y < pHEIGHT; y++) {
-      float dx = (pWIDTH >= pHEIGHT)
-         ? (float)(pWIDTH / pHEIGHT * x + y)
-         : (float)(pHEIGHT / pWIDTH * y + x);
-      CRGB thisColor = CHSV((uint8_t)(hue + dx * (float)(255 / maxDim)), 255, effectBrightness);
+      const uint16_t dx = uint16_t(x) * maxDim / pWIDTH + uint16_t(y) * maxDim / pHEIGHT;
+      CRGB thisColor = CHSV((uint8_t)(hue + dx * map8(getEffectScaleParamValue(MC_RAINBOW), 1, 255 / maxDim)), 255, effectBrightness);
       drawPixelXY(x, y, thisColor); 
     }
   }
@@ -488,23 +562,20 @@ void rainbowVertical() {
 // *********** радуга вращающаяся ***********
 
 void rainbowRotate() {
-  uint32_t ms = millis();
-  int32_t  yHueDelta32 = ((int32_t)cos16( ms * (27/1) ) * (350 / pWIDTH));
-  int32_t  xHueDelta32 = ((int32_t)cos16( ms * (39/1) ) * (310 / pHEIGHT));
-
-  uint8_t  lineStartHue = ms / 65536;
-  int8_t   yHueDelta8   = yHueDelta32 / 32768;
-  int8_t   xHueDelta8   = xHueDelta32 / 32768;
-  
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
-
-  for(uint8_t y = 0; y < pHEIGHT; y++) {
-    lineStartHue += yHueDelta8;
-    uint8_t pixelHue = lineStartHue;      
-    for(uint8_t x = 0; x < pWIDTH; x++) {
-      pixelHue += xHueDelta8;
-      idx = getPixelNumber(x, y);
-      if (idx >= 0) leds[idx]  = CHSV( pixelHue, 255, effectBrightness);
+  static uint16_t angle = 0;
+  static uint32_t lastFrame = 0;
+  const uint32_t now = millis();
+  angle += min(uint32_t(100), now - lastFrame) *
+           (3 + (255 - getEffectSpeedValue(MC_RAINBOW)) / 9);
+  lastFrame = now;
+  const int32_t spread = map8(getEffectScaleParamValue(MC_RAINBOW), 16, 255);
+  const int32_t dx = int32_t(cos16(angle)) * spread / maxDim;
+  const int32_t dy = int32_t(sin16(angle)) * spread / maxDim;
+  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  for (uint8_t y = 0; y < pHEIGHT; ++y) {
+    for (uint8_t x = 0; x < pWIDTH; ++x) {
+      const int32_t offset = dx * (2 * x - pWIDTH + 1) + dy * (2 * y - pHEIGHT + 1);
+      drawPixelXY(x, y, CHSV(uint8_t((angle >> 8) + offset / 65536), 255, brightness));
     }
   }
 }
@@ -673,7 +744,7 @@ const uint8_t hueMask[8][16] PROGMEM = {
 
 // 6/6 «Огонь» (MC_FIRE).
 // Языки огня поднимаются от нижней строки; форма задаётся маской пламени.
-// P1 сдвигает оттенок огня. P2 отсутствует.
+// Цвет выбирается в веб-интерфейсе. P1 задаёт оттенок в старом приложении.
 void fireRoutine() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -728,7 +799,21 @@ void shiftFireUp() {
 // draw a frame, interpolating between 2 "key frames"
 // @param pcnt percentage of interpolation
 
+CRGB fireBaseColor() {
+  return readEffectRgb(FIRE_COLOR_ADDR,
+      getColorInt(CHSV(map8(getEffectScaleParamValue(MC_FIRE), 0, 230), 255, 255)));
+}
+
+static CRGB flamePixel(uint8_t mask, uint8_t heat, const CRGB &base, bool customColor) {
+  if (!customColor) return CHSV(map8(getEffectScaleParamValue(MC_FIRE), 0, 230) + mask, 255, heat);
+  CRGB color = blend(base, CRGB::White, scale8(heat, mask));
+  color.nscale8_video(heat);
+  return color;
+}
+
 void drawFrame(uint8_t pcnt) {
+  const bool customColor = EEPROMread(FIRE_COLOR_ADDR) == 1;
+  const CRGB base = customColor ? fireBaseColor() : CRGB::Black;
   int nextv;
 
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
@@ -744,12 +829,8 @@ void drawFrame(uint8_t pcnt) {
             + pcnt * matrixValue[y - 1][newX]) / 100.0)
             - pgm_read_byte(&(valueMask[y][newX]));
 
-        CRGB color = CHSV(
-                       map8(getEffectScaleParamValue(MC_FIRE),0,230) + pgm_read_byte(&(hueMask[y][newX])), // H
-                       255, // S
-                       (uint8_t)max(0, nextv) // V
-                     );
-                     
+        CRGB color = flamePixel(pgm_read_byte(&hueMask[y][newX]), max(0, nextv), base, customColor);
+
         CRGB color2 = color.nscale8_video(effectBrightness);
 
         idx = getPixelNumber(x, y);
@@ -775,11 +856,8 @@ void drawFrame(uint8_t pcnt) {
   for (uint8_t x = 0; x < pWIDTH; x++) {
     uint8_t newX = x;
     if (x > 15) newX = x%16;
-    CRGB color = CHSV(
-                   map8(getEffectScaleParamValue(MC_FIRE),0,230) + pgm_read_byte(&(hueMask[0][newX])), // H
-                   255,           // S
-                   (uint8_t)(((100.0 - pcnt) * matrixValue[0][newX] + pcnt * line[newX]) / 100.0) // V
-                 );
+    const uint8_t heat = ((100 - pcnt) * matrixValue[0][newX] + pcnt * line[newX]) / 100;
+    CRGB color = flamePixel(pgm_read_byte(&hueMask[0][newX]), heat, base, customColor);
     CRGB color2 = color.nscale8_video(effectBrightness);
 
     // idx = getPixelNumber(newX, 0); // На форуме пишут что это ошибка - вместо newX должно быть x, иначе
@@ -791,42 +869,41 @@ void drawFrame(uint8_t pcnt) {
 // **************** МАТРИЦА *****************
 
 // 7/7 «The Matrix» (MC_MATRIX).
-// Зелёные вертикальные цепочки спускаются сверху.
-// P1 — плотность появления новых зелёных точек. Скорость — частота сдвига цепочек.
+// Независимые нисходящие потоки с бледной головой и зелёным затухающим хвостом.
+// Заполнение регулирует частоту запуска потоков, скорость — частоту кадров.
 void matrixRoutine() {
+  struct MatrixStream { uint16_t head; uint8_t length; uint8_t period; };
+  static MatrixStream streams[256];
+  static uint8_t frame = 0;
   if (loadingFlag) {
     loadingFlag = false;
-    // modeCode = MC_MATRIX;
-    FastLED.clear();
+    memset(streams, 0, sizeof(streams));
+    frame = 0;
   }
-  
-  uint8_t  effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
-  uint32_t cut_out = 0x20; // на 0x004000 хвосты матрицы короткие (4 точки), на 0x002000 - длиннее (8 точек)
-
-  if(pHEIGHT < 10)  {  
-    cut_out = 0x40;
-  } else if (pHEIGHT >= 10 && pHEIGHT < 14) {
-    cut_out = 0x20;
-  } else if (pHEIGHT >= 14) {
-    cut_out = 0x10;    
+  ++frame;
+  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  const uint8_t density = getEffectScaleParamValue(MC_MATRIX);
+  FastLED.clear();
+  for (uint8_t x = 0; x < pWIDTH; ++x) {
+    MatrixStream &stream = streams[x];
+    if (!stream.length) {
+      if (!density || random8() >= map8(density, 3, 92)) continue;
+      stream.head = 0;
+      stream.length = random8(max(2, pHEIGHT / 4), max(3, pHEIGHT * 3 / 4));
+      stream.period = random8(1, 4);
+    }
+    for (uint8_t tail = 0; tail < stream.length; ++tail) {
+      const int row = pHEIGHT - 1 - int(stream.head) + tail;
+      if (row < 0 || row >= pHEIGHT) continue;
+      const uint8_t fade = 255 - uint16_t(tail) * 255 / stream.length;
+      const uint8_t green = scale8_video(brightness, scale8_video(fade, fade));
+      CRGB color = tail == 0 ? CRGB(brightness / 2, brightness, brightness / 2) : CRGB(0, green, 0);
+      if (tail > 1 && (frame + tail * 3 + x) % 13 == 0) color.nscale8_video(120);
+      drawPixelXY(x, row, color);
+    }
+    if ((frame + x) % stream.period == 0 && ++stream.head >= pHEIGHT + stream.length) stream.length = 0;
   }
-
-  for (uint8_t x = 0; x < pWIDTH; x++) {
-    // заполняем случайно верхнюю строку
-    CRGB thisColor = getPixColorXY(x, pHEIGHT - 1);
-    if (thisColor.g == 0) {
-      idx = getPixelNumber(x, pHEIGHT - 1); 
-      if (idx >= 0) leds[idx] = random8(0, map8(255 - getEffectScaleParamValue(MC_MATRIX),5,15)) == 0 ? CRGB(0, effectBrightness, 0) : CRGB(0,0,0);
-    } else if (thisColor.g < cut_out)
-      drawPixelXY(x, pHEIGHT - 1, 0);
-    else
-      drawPixelXY(x, pHEIGHT - 1, thisColor - CRGB(cut_out, cut_out, cut_out));
-  }
-
-  // сдвигаем всё вниз
-  shiftDown();
 }
-
 
 // **************** ТРАФИК *****************
 
@@ -1118,7 +1195,7 @@ void starfallRoutine() {
   }
 
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
-  STAR_DENSE = map8(getEffectScaleParamValue(MC_SPARKLES),30,90);
+  STAR_DENSE = map8(getEffectScaleParamValue(MC_STARFALL),15,120);
   
   // заполняем головами комет левую и верхнюю линию
   for (uint8_t i = 4; i < pHEIGHT; i++) {
@@ -1133,7 +1210,7 @@ void starfallRoutine() {
   
   for (uint8_t i = 0; i < pWIDTH-4; i++) {
     if (getPixColorXY(i, pHEIGHT - 1) == 0
-        && (random8(0, map8(getEffectScaleParamValue(MC_STARFALL),10,120)) == 0)
+        && (random8(0, STAR_DENSE) == 0)
         && getPixColorXY(i + 1, pHEIGHT - 1) == 0
         && getPixColorXY(i - 1, pHEIGHT - 1) == 0) {
           idx = getPixelNumber(i, pHEIGHT - 1);           
@@ -1414,7 +1491,7 @@ uint8_t drawRays = 0;
 
 // 43/43 «Звёзды» (MC_STARS).
 // Светящиеся звёзды вспыхивают с лучами или без них.
-// P1 — оттенок. P2 — случайно, без лучей, «+», «X» или оба рисунка лучей.
+// P1 — число цветов (1–12, обратное значение в протоколе). P2 — рисунок лучей.
 void starsRoutine() {
   if (loadingFlag) {
     // modeCode = MC_STARS;
@@ -1424,7 +1501,7 @@ void starsRoutine() {
     //   0               1         2        3        4
     // ">Случайный выбор,Без лучей,Лучи '+',Лучи 'X',Лучи '+' и 'X'"
     drawRays = getEffectScaleParamValue2(thisMode);  
-    if (drawRays == 0) drawRays = random8(1, 4);
+    if (drawRays == 0 || drawRays > 4) drawRays = random8(1, 5);
     FastLED.clear();  // очистить
   }
 
@@ -1437,17 +1514,8 @@ void starsRoutine() {
     
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
   uint8_t fadeBrightness =  effectBrightness / 4 * 3;  
-  uint8_t the_color = getEffectScaleParamValue(thisMode);
-  uint8_t color = the_color;
-  int8_t  delta = random8(0, 12) - 6;
-
-  if (the_color < 2) {
-    color = random8(0, 255);
-  } else if (the_color > 252) {
-    color = hue += (spd == 0 ? 1 : 2);
-  } else {
-    color += delta;
-  }
+  const uint8_t count = map8(255 - getEffectScaleParamValue(thisMode), 1, 12);
+  const uint8_t color = uint16_t(random8(count)) * 256 / count;
 
   uint8_t cnt = 0;
   while (cnt<25) {
@@ -1466,7 +1534,7 @@ void starsRoutine() {
                   getPixColorXY(x-1, y-1) == 0;
                   
     if (enable) {
-      uint8_t sat = (random8(0, 100) % 10 == 0) ? 32 : 255;   // Одна из 10 звезд - белая
+      const uint8_t sat = 255;
       CHSV star_color = CHSV(color, sat, effectBrightness);  
       // Центр
       idx = getPixelNumber(x, y); 
@@ -2319,159 +2387,52 @@ void paletteRoutineRelease() {
 
 // ****************************** ANALYZER *****************************
 
-// цвета высоты полос спектра.
-#define COLOR1    HUE_GREEN
-#define COLOR2    HUE_YELLOW
-#define COLOR3    HUE_ORANGE
-#define COLOR4    HUE_RED
-#define MAX_COLOR HUE_RED // цвет точек максимума
-
-// анимация
-#define SMOOTH 0.2        // плавность движения столбиков (0 - 1)
-
-// точки максимума
-#define MAX_DOTS 1        // включить/выключить отрисовку точек максимума (1 вкл, 0 выкл)
-#define FALL_DELAY 50     // скорость падения точек максимума (задержка, миллисекунды)
-#define FALL_PAUSE 1000    // пауза перед падением точек максимума, миллисекунды
-
-uint32_t gainTimer, fallTimer;
-uint8_t  maxValue;
-bool     fallFlag;
-
-uint32_t *timeLevel;
-uint8_t  *posOffset;       // Массив данных для отображения на матрице
-int16_t  *maxLevel;
-uint8_t  *posLevel_old;
-
-uint8_t  st = 0;
-    
-// -------------------------------------------------------------------------------------
-
 // 32/32 «Спектрум» (MC_ANALYZER).
-// Рисует разноцветные столбцы, стилизованные под анализатор спектра.
-// Микрофон для этого режима не требуется. Отдельных P1/P2 нет.
+// 2–5 столбцов от нижней кромки, без микрофона.
+// P2 — имитация музыки, бегущая волна, пульс или радуга.
 void analyzerRoutine() {
-
-  static int16_t MAX_LEVEL = (pHEIGHT + pHEIGHT / 4);
-  static uint8_t SIN_WIDTH = (pWIDTH / 8);
-
+  static uint16_t levels[5];
+  static uint8_t peaks[5], musicTargets[5];
+  static uint16_t tick = 0;
   if (loadingFlag) {
-    // modeCode = MC_ANALYZER;
     loadingFlag = false;
-
-    if (timeLevel    == NULL) { timeLevel    = new uint32_t[pWIDTH]; }
-    if (posOffset    == NULL) { posOffset    = new uint8_t[pWIDTH]; }
-    if (maxLevel     == NULL) { maxLevel     = new int16_t[pWIDTH]; }
-    if (posLevel_old == NULL) { posLevel_old = new uint8_t[pWIDTH]; }
-    
-    for (uint8_t i = 0; i < pWIDTH; i++) {
-      maxLevel[i] = 0;
-      posLevel_old[i] = 0;
-    }
-
-    st = 0;
-    phase = 4;
-    FastLED.clear();
+    memset(levels, 0, sizeof(levels));
+    memset(peaks, 0, sizeof(peaks));
+    tick = 0;
   }
-  
-  if (phase == 0) {
-    // Движение волны слева направо
-    for (uint8_t i = 0; i < pWIDTH; i++) {
-      posOffset[i] = (i < st || i >= st + SIN_WIDTH - (SIN_WIDTH / 4))
-        ? 0
-        : map8(sin8(map(i, st,st + SIN_WIDTH, 0,255)), 1, pHEIGHT + pHEIGHT / 2);
+  ++tick;
+  const uint8_t bars = min(pWIDTH, map8(getEffectScaleParamValue(MC_ANALYZER), 2, 5));
+  const uint8_t style = getEffectScaleParamValue2(MC_ANALYZER);
+  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  FastLED.clear();
+  for (uint8_t bar = 0; bar < bars; ++bar) {
+    uint8_t amplitude;
+    switch (style) {
+      case 1: amplitude = sin8(tick * 9 - bar * 40); break;
+      case 2: amplitude = sin8(tick * 12) / (1 + (bar & 1)); break;
+      case 3: amplitude = inoise8(bar * 920, tick * 155); break;
+      default:
+        if (tick == 1 || (tick + bar) % 5 == 0) musicTargets[bar] = random8();
+        amplitude = musicTargets[bar];
+        break;
     }
-  } else 
-
-  if (phase == 2) {
-    // Движение волны справа налево
-    for (uint8_t i = 0; i < pWIDTH; i++) {
-        posOffset[i] = (i < pWIDTH - st || i > pWIDTH - st + SIN_WIDTH)
-          ? 0
-          : map8(sin8(map(i, pWIDTH - st, pWIDTH - st + SIN_WIDTH, 0, 255)), 1, pHEIGHT + pHEIGHT / 2);
-    }
-  } else
-
-  if (phase == 1 || phase == 3) {
-    // Пауза, даем "отстояться" пикам
-    for (uint8_t i = 0; i < pWIDTH; i++) {
-      posOffset[i] = 0;
-    }    
-  } else
-  
-  if (phase >= 4) {
-    // Случайные движения - "музыка"
-    for (uint8_t i = 0; i < pWIDTH; i++) {
-      posOffset[i] = random8(1,MAX_LEVEL);    
-    }
-  }
-
-  st++;
-  if (st >= pWIDTH && phase < 4) {    
-    phase++;
-    st = phase % 2 == 1 ? pWIDTH / 2 : 0;
-  }
-  
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
-  
-  maxValue = 0;
-  FastLED.clear();  // очистить матрицу
-  
-  for (uint8_t pos = 0; pos < pWIDTH; pos++) {    // для каждого столбца матрицы
-    uint8_t posLevel = posOffset[pos];
-
-    // найти максимум из пачки тонов
-    if (posLevel > maxValue) maxValue = posLevel;
-
-    // фильтрация длины столбиков, для их плавного движения
-    posLevel = posLevel * SMOOTH + posLevel_old[pos] * (1 - SMOOTH);
-    posLevel_old[pos] = posLevel;
-
-    // преобразовать значение величины спектра в диапазон 0..HEIGHT с учётом настроек
-    posLevel = constrain(posLevel, 1, pHEIGHT - 1);
-
-    if (posLevel > 0) {
-      for (uint8_t j = 0; j < posLevel; j++) {
-        CHSV color;
-        if      (j < map( 4, 0,16, 0,pHEIGHT)) color = CHSV(COLOR1, 255, effectBrightness);
-        else if (j < map(9, 0,16, 0,pHEIGHT)) color = CHSV(COLOR2, 255, effectBrightness);
-        else if (j < map(13, 0,16, 0,pHEIGHT)) color = CHSV(COLOR3, 255, effectBrightness);
-        else if (j < map(15, 0,16, 0,pHEIGHT)) color = CHSV(COLOR4, 255, effectBrightness);
-
-        drawPixelXY(pos, j, color);
+    const uint16_t target = uint16_t(amplitude) * pHEIGHT;
+    levels[bar] = (uint32_t(levels[bar]) * 2 + target) / 3;
+    const uint8_t height = min(int(pHEIGHT), (levels[bar] + 128) >> 8);
+    if (height >= peaks[bar]) peaks[bar] = height;
+    else if (tick % 4 == 0) --peaks[bar];
+    const uint8_t left = uint16_t(bar) * pWIDTH / bars;
+    const uint8_t right = uint16_t(bar + 1) * pWIDTH / bars;
+    for (uint8_t x = left; x < right - (right - left > 1); ++x) {
+      for (uint8_t y = 0; y < height; ++y) {
+        const uint8_t shade = style == 3 ? tick * 3 + bar * 35 + y * 5 : 96 - 96 * y / pHEIGHT;
+        drawPixelXY(x, y, CHSV(shade, 255, brightness));
       }
-    }
-
-    if (posLevel > 0 && posLevel > maxLevel[pos]) {    // если для этой полосы есть максимум, который больше предыдущего
-      maxLevel[pos] = posLevel;                        // запомнить его
-      timeLevel[pos] = millis();                       // запомнить время
-    }
-
-    // если точка максимума выше нуля (или равна ему) - включить пиксель
-    if (maxLevel[pos] >= 0 && MAX_DOTS) {
-      drawPixelXY(pos, maxLevel[pos], CHSV(MAX_COLOR, 255, effectBrightness));
-    }
-
-    if (fallFlag) {                                           // если падаем на шаг
-      if ((uint32_t)millis() - timeLevel[pos] > FALL_PAUSE) {     // если максимум держался на своей высоте дольше FALL_PAUSE
-        if (maxLevel[pos] >= 0) maxLevel[pos]--;              // уменьшить высоту точки на 1
-        // внимание! Принимает минимальное значение -1 !
+      if (peaks[bar] > height && peaks[bar] <= pHEIGHT) {
+        drawPixelXY(x, peaks[bar] - 1, CRGB(brightness, brightness, brightness));
       }
     }
   }
-
-  fallFlag = 0;                                 // сбросить флаг падения
-  if (millis() - fallTimer > FALL_DELAY) {      // если настало время следующего падения
-    fallFlag = 1;                               // поднять флаг
-    fallTimer = millis();
-  }
-}
-
-void analyzerRoutineRelease() {
-  if (posLevel_old != NULL) { delete[] posLevel_old; posLevel_old = NULL; }
-  if (maxLevel != NULL)     { delete[] maxLevel;     maxLevel = NULL; }
-  if (posOffset != NULL)    { delete[] posOffset;    posOffset = NULL; }
-  if (timeLevel != NULL)    { delete[] timeLevel;    timeLevel = NULL; }
 }
 
 // ****************************** СИНУСЫ *****************************
@@ -2767,9 +2728,9 @@ void rainRoutine() {
     //modeCode = MC_RAIN;
     cloudHeight = pHEIGHT * 0.2 + 1; // это уже 20% с лишним, но на высоких матрицах будет чуть меньше
     
-    if (noise3d == NULL) { noise3d = new uint8_t*[pWIDTH]; for (uint8_t i = 0; i < pWIDTH; i++) { noise3d[i] = new uint8_t [pHEIGHT]; }}
-    if (line == NULL)    { line = new uint8_t[pWIDTH]; }
-    if (cloud == NULL)   { cloud = new uint8_t[pWIDTH * cloudHeight]; }
+    if (noise3d == NULL) { noise3d = new uint8_t*[pWIDTH]; for (uint8_t i = 0; i < pWIDTH; i++) { noise3d[i] = new uint8_t[pHEIGHT](); }}
+    if (line == NULL)    { line = new uint8_t[pWIDTH](); }
+    if (cloud == NULL)   { cloud = new uint8_t[pWIDTH * cloudHeight](); }
   }
 
   uint8_t intensity = beatsin8(map8(getEffectScaleParamValue(MC_RAIN),2,6), 4, 60);
@@ -2793,23 +2754,19 @@ void rainRoutineRelease() {
 
 // 36/36 «Камин» (MC_FIRE2).
 // Искры и охлаждение по столбцам имитируют горящий камин.
-// Внутреннее значение скорости меняет охлаждение (70–100). P1 меняет вероятность искр, ползунок
-// скрыт.
+// Скорость меняет интервал кадров, охлаждение сохраняется. P1 меняет вероятность искр.
 void fire2Routine() {
   if (loadingFlag) {
     loadingFlag = false;
     //modeCode = MC_FIRE2;
-    if (noise3d == NULL) { noise3d = new uint8_t*[pWIDTH]; for (uint8_t i = 0; i < pWIDTH; i++) { noise3d[i] = new uint8_t [pHEIGHT]; } }
+    if (noise3d == NULL) { noise3d = new uint8_t*[pWIDTH]; for (uint8_t i = 0; i < pWIDTH; i++) { noise3d[i] = new uint8_t[pHEIGHT](); } }
   }
 
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
-
-  static uint8_t FIRE_BASE = pHEIGHT/6 > 6 ? 6 : pHEIGHT/6+1;
+  const uint8_t FIRE_BASE = min(6, pHEIGHT / 6 + 1);
   
   // COOLING: How much does the air cool as it rises?
   // Less cooling = taller flames.  More cooling = shorter flames.  
-  uint8_t cooling = map8(getEffectSpeedValue(MC_FIRE2), 70, 100);     
+  const uint8_t cooling = 85;
   
   // SPARKING: What chance (out of 255) is there that a new spark will be lit?
   // Higher chance = more roaring fire.  Lower chance = more flickery fire.
@@ -2833,8 +2790,8 @@ void fire2Routine() {
     }
 
     // Step 2.  Heat from  cell drifts 'up' and diffuses a little
-    for (uint8_t k = pHEIGHT; k > 1; k--) {
-      noise3d[x][wrapY(k)] = (noise3d[x][k - 1] + noise3d[x][wrapY(k - 2)] + noise3d[x][wrapY(k - 2)]) / 3;
+    for (int k = pHEIGHT - 1; k > 1; --k) {
+      noise3d[x][k] = (noise3d[x][k - 1] + 2 * noise3d[x][k - 2]) / 3;
     }
 
     // Step 3.  Randomly ignite new 'sparks' of heat near the bottom
@@ -3249,29 +3206,41 @@ CHSV     cubeColorTo;
 // 42/42 «Рубик» (MC_RUBIK).
 // Цветные плитки перестраиваются полосами и поворотами.
 // P1 задаёт сторону блока по шкале 3–8. P2 — случайно, на шаг, полоса, спираль или пятнашки.
+uint8_t rubikSizeFromScale(uint8_t scale) {
+  return 3 + (uint16_t(scale) * 2 + 127) / 255;
+}
+
+uint8_t rubikAreaPercent() {
+  const uint8_t stored = EEPROMread(RUBIK_AREA_ADDR);
+  return stored >= 1 && stored <= 101 ? stored - 1 : 100;
+}
+
 void rubikRoutine() {
 
   if (loadingFlag) {
     // modeCode = MC_RUBIK;
     loadingFlag = false;
 
-    uint8_t old_RBS = RUBIK_BLOCK_SIZE;
-    RUBIK_BLOCK_SIZE = map8(getEffectScaleParamValue(MC_RUBIK),3,8);
-    if (RUBIK_BLOCK_SIZE < 3) RUBIK_BLOCK_SIZE = 3;
-    if (RUBIK_BLOCK_SIZE > min(pWIDTH, pHEIGHT) / 2) RUBIK_BLOCK_SIZE = min(pWIDTH, pHEIGHT) / 2;
-    
-    num_x = pWIDTH / RUBIK_BLOCK_SIZE;
-    num_y = pHEIGHT / RUBIK_BLOCK_SIZE;
+    const uint8_t grid = min(minDim, rubikSizeFromScale(getEffectScaleParamValue(MC_RUBIK)));
+    if (grid < 2) { loadingFlag = true; FastLED.clear(); return; }
+    const uint8_t available = minDim / grid;
+    const uint16_t desiredArea = 1 + (uint32_t(available * available - 1) * rubikAreaPercent() + 50) / 100;
+    RUBIK_BLOCK_SIZE = 1;
+    while (RUBIK_BLOCK_SIZE < available &&
+           RUBIK_BLOCK_SIZE * (RUBIK_BLOCK_SIZE + 1) < desiredArea) ++RUBIK_BLOCK_SIZE;
+    num_x = grid;
+    num_y = grid;
     off_x = (pWIDTH - RUBIK_BLOCK_SIZE * num_x) / 2;
     off_y = (pHEIGHT - RUBIK_BLOCK_SIZE * num_y) / 2;
 
     cube_last_mv = -1;
     hue = 0;
+    const uint8_t oldSize = cube_size;
     cube_size = num_x * num_y;
     uint8_t step = 256 / (cube_size + 1);
     if (step < 10) step = 10;
 
-    if (old_RBS != RUBIK_BLOCK_SIZE || cube_h == NULL) {
+    if (oldSize != cube_size || cube_h == NULL) {
       if (cube_h != NULL) { 
         delete [] cube_h;
         delete [] order_h;  
@@ -3284,14 +3253,14 @@ void rubikRoutine() {
     
     // Перемешать плашки и их порядок появления на матрице
     FOR_i (0, cube_size) {
-      uint16_t idx1 = random16(0, cube_size - 1);
-      uint16_t idx2 = random16(0, cube_size - 1);
+      uint16_t idx1 = random16(cube_size);
+      uint16_t idx2 = random16(cube_size);
       hue = cube_h[idx1];
       cube_h[idx1] = cube_h[idx2];
       cube_h[idx2] = hue;
       
-      idx1 = random16(0, cube_size - 1);
-      idx2 = random16(0, cube_size - 1);
+      idx1 = random16(cube_size);
+      idx2 = random16(cube_size);
       hue = order_h[idx1];
       order_h[idx1] = order_h[idx2];
       order_h[idx2] = hue;
@@ -3299,7 +3268,7 @@ void rubikRoutine() {
 
     // Если в настройках выбран вариант "Случайный" - выбрать любой другой из доступных
     cube_variant = getEffectScaleParamValue2(MC_RUBIK);
-    if (cube_variant == 0 || cube_variant > 4) cube_variant = random8(1,4);
+    if (cube_variant == 0 || cube_variant > 4) cube_variant = random8(1,5);
     
     cube_idx = 0;
     cube_black_idx = random16(0, cube_size);
@@ -3604,7 +3573,7 @@ void rubikMoveLane(uint8_t px, uint8_t py, bool isEdge, uint8_t effectBrightness
       // Вертикально. Сдвиг колонки вверх
       idx = px; // цвет первой строки
       hue = cube_h[idx];
-      for (uint8_t i = 0; i < num_y; i++){
+      for (uint8_t i = 0; i + 1 < num_y; i++){
         idx1 = (i + 1) * num_x + px;
         idx2 = i * num_x + px;
         cube_h[idx2] = cube_h[idx1];
@@ -3617,7 +3586,7 @@ void rubikMoveLane(uint8_t px, uint8_t py, bool isEdge, uint8_t effectBrightness
       // Горизонтально. Сдвиг строки влево
       idx = py * num_x; // цвет первой колонки в строке
       hue = cube_h[idx];
-      for (uint8_t i = 0; i < num_x; i++){
+      for (uint8_t i = 0; i + 1 < num_x; i++){
         idx1 = py * num_x + i + 1;
         idx2 = py * num_x + i;
         cube_h[idx2] = cube_h[idx1];

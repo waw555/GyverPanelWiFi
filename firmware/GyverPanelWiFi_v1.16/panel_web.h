@@ -126,23 +126,24 @@ function bindPercent(input,output,min,max,onChange){
   };
 }
 bindPercent($('brightness'),$('brightnessPercent'),0,255,value=>panelBrightness=value);
-function numeric(name,title,min,max){
+function numeric(name,title,min,max,reverse=false){
   const label=document.createElement('label'), caption=document.createElement('span');
   const output=document.createElement('output'), input=document.createElement('input');
   label.className='percent-slider';caption.textContent=title;
   input.type='range';input.min=0;input.max=100;input.setAttribute('aria-label',title);
-  showPercent(input,output,settings[name],min,max);
-  bindPercent(input,output,min,max,value=>settings[name]=value);
+  const convert=value=>reverse?max+min-value:value;
+  showPercent(input,output,convert(settings[name]),min,max);
+  bindPercent(input,output,min,max,value=>settings[name]=convert(value));
   label.append(caption,output,input);$('knobs').append(label);
   return label;
 }
-function param(name, value, title) {
+function param(name, value, title, reverse=false) {
   if(!value||value==='X')return;
   const [type,,options]=value.split('>');
-  if(type==='L'&&options){const label=document.createElement('label'), select=document.createElement('select');label.textContent=title+' ';
+  if(type==='L'&&options){const label=document.createElement('label'), select=document.createElement('select');label.textContent=title+' ';select.setAttribute('aria-label',title);
     options.split(',').forEach((v,i)=>select.append(new Option(v,i)));select.value=settings[name];select.onchange=()=>settings[name]=+select.value;label.append(select);$('knobs').append(label);}
   else if(type==='C'){const label=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=Boolean(settings[name]);check.onchange=()=>settings[name]=+check.checked;label.append(check,' '+options);$('knobs').append(label);}
-  else numeric(name,/^\d+$/.test(value)?title:value,0,255);
+  else numeric(name,/^\d+$/.test(value)?title:value,0,255,reverse);
 }
 function effectFlag(name,title){
   const label=document.createElement('label'),check=document.createElement('input');
@@ -183,6 +184,27 @@ function effectColor(field,title,color){
   label.append(title+' ',input);$('knobs').append(label);
   return label;
 }
+function effectChoice(title,choices,selected,change){
+  const label=document.createElement('label'),select=document.createElement('select');
+  select.setAttribute('aria-label',title);
+  choices.forEach(([value,text])=>select.append(new Option(text,value)));
+  select.value=selected;
+  select.onchange=()=>change(+select.value);
+  label.append(title+' ',select);$('knobs').append(label);
+  return select;
+}
+function effectCount(title,min,max,selected,encode,suffix=''){
+  const choices=Array.from({length:max-min+1},(_,i)=>[i+min,suffix?(i+min)+suffix+(i+min):i+min]);
+  effectChoice(title,choices,selected,value=>settings.density=encode(value));
+}
+function cubeColorControls(s){
+  const select=effectChoice('Режим цвета',[[0,'Автосмена цвета'],[1,'Один цвет']],+s.cubeColorMode,value=>{
+    (settings.colorChange ||= {}).cubeColorMode=value;
+    color.hidden=value!==1;
+  });
+  const color=effectColor('cubeColor','Цвет кубика',s.cubeColor);
+  color.hidden=select.value!=='1';
+}
 function lampColorControls(s){
   const auto=effectFlag('lampAutoColor','Автоматическая смена цвета');
   const fixed=effectColor('lampColor','Цвет лампы',s.lampColor);
@@ -197,7 +219,7 @@ function lampColorControls(s){
 }
 function clockColorControls(s){
   const label=document.createElement('label'),select=document.createElement('select');
-  const modes=['Текущий цвет','Случайный при включении','Отдельный для каждого символа',
+  const modes=['Выбранный цвет','Случайный при включении','Отдельный для каждого символа',
     'Плавный перелив','Радуга по цифрам','Горизонтальная радуга','Вертикальная радуга','Диагональная радуга'];
   modes.forEach((name,index)=>select.append(new Option(name,index)));
   select.value=s.clockEffectMode??0;
@@ -222,10 +244,28 @@ function show(s){
   numeric('contrast','Яркость эффекта',10,255);
   if(clock)clockColorControls(s);
   else if('lampColor' in s)lampColorControls(s);
-  else if('cubeSize' in s)cubeSizeControl();
+  else if('cubeSize' in s){cubeSizeControl();cubeColorControls(s);}
+  else if('fireColor' in s)effectColor('fireColor','Цвет',s.fireColor);
   else {
-    param('density',s.densityControl,'Заполнение / параметр 1');
-    param('style',s.styleControl,'Вариант / параметр 2');
+    if('paintballs' in s)effectCount('Количество шариков',1,4,s.paintballs,n=>32+64*(n-1));
+    else if('spectrumBars' in s)effectCount('Количество полос снизу',2,5,s.spectrumBars,n=>32+64*(n-2));
+    else if('starsColors' in s)effectCount('Количество цветов',1,12,s.starsColors,n=>255-Math.floor((n-.5)*256/12));
+    else if('rubikSize' in s){
+      effectCount('Размер кубика',3,5,s.rubikSize,n=>Math.round((n-3)*255/2),'×');
+      numeric('rubikArea','Занимаемая площадь',0,100);
+    }
+    else if('patternDirection' in s){
+      const directions=['Переменное движение','Снизу вверх','Сверху вниз','Справа налево','Слева направо'];
+      effectChoice('Направление движения',directions.map((label,i)=>[i,label]),s.patternDirection,
+        value=>settings.density=Math.floor((value+.5)*256/5));
+    }
+    else param('density',s.densityControl,'Заполнение / параметр 1',s.reverseDensity);
+    param('style',s.styleControl,s.styleTitle||'Вариант / параметр 2');
+    if(s.styleControl?.endsWith('>Сегменты')){
+      const hint=document.createElement('small');
+      hint.textContent='Делит вытянутую матрицу на квадраты и повторяет эффект в каждом.';
+      $('knobs').append(hint);
+    }
   }
   effectFlag('autoplay','Автоматический режим');
   if(!clock){
@@ -480,7 +520,7 @@ $('saveText').onclick=run(async()=>{await write({action:'text',index:$('textInde
 
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+$('on').checked})));
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});

@@ -719,6 +719,10 @@ constexpr uint16_t CLOCK_EFFECT_MODE_ADDR = 349;
 constexpr uint16_t CLOCK_SYMBOL_FLAGS_ADDR = 350;
 constexpr uint16_t CLOCK_SYMBOL_COLORS_ADDR = 351;
 constexpr uint8_t CLOCK_EFFECT_MODE_MAX = 7;
+constexpr uint16_t CUBE_COLOR_MODE_ADDR = 368;
+constexpr uint16_t CUBE_COLOR_ADDR = 369; // Marker + RGB
+constexpr uint16_t FIRE_COLOR_ADDR = 373; // Marker + RGB
+constexpr uint16_t RUBIK_AREA_ADDR = 377; // Percent + 1
 constexpr uint16_t LAMP_AUTO_COLOR_ADDR = 366;
 constexpr uint16_t LAMP_COLOR_SPEED_ADDR = 367;
 constexpr uint8_t DEFAULT_LAMP_COLOR_SPEED = 50;
@@ -808,6 +812,7 @@ uint8_t  buttons;                           // Эмуляция кнопок у�
 // ---------------------------------------------------------------
 
 timerMinim gameTimer(D_GAME_SPEED);         // Таймер скорости игр
+uint8_t rainbow_type = 0;
 timerMinim effectTimer(D_EFFECT_SPEED);     // Таймер скорости эффекта (шага выполнения эффекта)
 timerMinim clockTimer(D_CLOCK_SPEED);       // Таймер смещения оверлея часов
 timerMinim textTimer(D_TEXT_SPEED);         // Таймер смещения оверлея часов

@@ -38,7 +38,18 @@ static int panelNumber(const char *key, int maximum) {
 String panelEffectControl(uint8_t effect, bool second) {
   switch (effect) {
     case MC_BALL: return second ? F("X") : F("Размер кубика");
-    case MC_SNOW: return second ? F("X") : F("Заполнение");
+    case MC_RAINBOW: return second ? getParam2ForMode(effect) : String(F("Плотность цветов"));
+    case MC_SNOW: case MC_MATRIX: case MC_STARFALL: case MC_SPARKLES:
+    case MC_NOISE_MADNESS: case MC_NOISE_CLOUD: case MC_NOISE_LAVA:
+    case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW: case MC_NOISE_RAINBOW_STRIP:
+    case MC_NOISE_ZEBRA: case MC_NOISE_FOREST: case MC_NOISE_OCEAN: case MC_LIGHTERS:
+      return second ? F("X") : F("Заполнение");
+    case MC_FIRE: return F("X");
+    case MC_CYCLON: return second ? getParam2ForMode(effect) : String(F("Скорость затухания"));
+    case MC_RAIN: return second ? F("X") : F("Темп смены интенсивности");
+    case MC_PATTERNS: return second ? getParam2ForMode(effect) : String(F("L>0>Переменное движение,Снизу вверх,Сверху вниз,Справа налево,Слева направо"));
+    case MC_ANALYZER: return second ? F("L>0>Имитация музыки,Бегущая волна,Пульс,Радуга") : F("X");
+    case MC_STARS: return second ? getParam2ForMode(effect) : String(F("X"));
     case MC_CLOCK:
     case MC_FILL_COLOR:
     case MC_RAINBOW3: return F("X");
@@ -55,6 +66,18 @@ String panelEffectControl(uint8_t effect, bool second) {
   }
   if (effect >= MC_GENERATIVE_FIRST) return second ? F("Сдвиг палитры") : F("Порог заполнения");
   return second ? getParam2ForMode(effect) : getParamForMode(effect);
+}
+
+static const __FlashStringHelper* panelStyleTitle(uint8_t effect) {
+  switch (effect) {
+    case MC_RAINBOW: case MC_PRIZMATA: return F("Направление");
+    case MC_ARROWS: case MC_STARS: return F("Режим");
+    case MC_IMAGE: return F("Анимация");
+    case MC_PATTERNS: return F("Узор");
+    case MC_RUBIK: return F("Режим сборки");
+    case MC_ANALYZER: return F("Эффект спектрума");
+    default: return F("Вариант / параметр 2");
+  }
 }
 
 static bool panelEffectUsesSpeed(uint8_t effect) {
@@ -79,7 +102,7 @@ static bool panelEffectUsesSpeed(uint8_t effect) {
 }
 
 static void panelSettings(uint8_t effect) {
-  StaticJsonDocument<640> doc;
+  StaticJsonDocument<768> doc;
   doc["id"] = effect;
   doc["speedEnabled"] = panelEffectUsesSpeed(effect);
   if (effect == MC_FILL_COLOR) {
@@ -105,7 +128,18 @@ static void panelSettings(uint8_t effect) {
   if (effect == MC_BALL) {
     doc["cubeMaxSize"] = cubeMaxSize();
     doc["cubeSize"] = cubeSizeFromScale(density);
+    doc["cubeColorMode"] = EEPROMread(CUBE_COLOR_MODE_ADDR) == 1;
+    doc["cubeColor"] = readEffectRgb(CUBE_COLOR_ADDR, 0xFFFFFF);
   }
+  if (effect == MC_FIRE) doc["fireColor"] = getColorInt(fireBaseColor());
+  if (effect == MC_RUBIK) doc["rubikArea"] = rubikAreaPercent();
+  if (effect == MC_STARFALL) doc["reverseDensity"] = true;
+  if (effect == MC_STARS) doc["starsColors"] = map8(255 - density, 1, 12);
+  if (effect == MC_PAINTBALL) doc["paintballs"] = 5 - map8(255 - density, 1, 4);
+  if (effect == MC_ANALYZER) doc["spectrumBars"] = map8(density, 2, 5);
+  if (effect == MC_PATTERNS) doc["patternDirection"] = map8(density, 0, 4);
+  if (effect == MC_RUBIK) doc["rubikSize"] = rubikSizeFromScale(density);
+  doc["styleTitle"] = String(panelStyleTitle(effect));
   doc["style"] = getScaleForEffect2(effect);
   doc["densityControl"] = panelEffectControl(effect, false);
   doc["styleControl"] = panelEffectControl(effect, true);
@@ -150,17 +184,16 @@ void resetPanelEffect(uint8_t effect) {
     EEPROMwrite(LAMP_COLOR_SPEED_ADDR, DEFAULT_LAMP_COLOR_SPEED + 1);
   }
   if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
-  uint8_t density = 50;
-  if (effect == MC_FIRE) density = 0;
-  if (effect == MC_BALL) density = min(5, minDim / 4);
-  if (effect == MC_SNOW) density = DEFAULT_SNOW_DENSITY;
-  const uint8_t style = effect == MC_PAINTBALL || effect == MC_SWIRL ? 1 : 0;
-  set_EffectSpeed(effect, effect == MC_SNOW ? DEFAULT_SNOW_SPEED : D_EFFECT_SPEED);
-  set_EffectContrast(effect, effect == MC_FILL_COLOR ? DEFAULT_LAMP_CONTRAST :
-                             (effect == MC_CLOCK ? DEFAULT_CLOCK_CONTRAST :
-                              (effect == MC_SNOW ? DEFAULT_SNOW_CONTRAST : 128)));
-  if (effect != MC_CLOCK) set_EffectScaleParam(effect, density);
-  set_EffectScaleParam2(effect, style);
+  if (effect == MC_BALL) {
+    EEPROMwrite(CUBE_COLOR_MODE_ADDR, 0);
+    EEPROMwrite(CUBE_COLOR_ADDR, 0);
+  }
+  if (effect == MC_FIRE) EEPROMwrite(FIRE_COLOR_ADDR, 0);
+  if (effect == MC_RUBIK) EEPROMwrite(RUBIK_AREA_ADDR, 0);
+  set_EffectSpeed(effect, defaultEffectSpeed(effect));
+  set_EffectContrast(effect, defaultEffectContrast(effect));
+  if (effect != MC_CLOCK) set_EffectScaleParam(effect, defaultEffectDensity(effect));
+  set_EffectScaleParam2(effect, defaultEffectStyle(effect));
 }
 
 static void panelRestart() {
@@ -566,6 +599,18 @@ static void panelWrite() {
         panelError(400, "Недопустимый цвет лампы");
         return;
       }
+      const int cubeMode = panelNumber("cubeColorMode", 1);
+      const int rubikArea = panelNumber("rubikArea", 100);
+      long cubeColor = -1, fireColor = -1;
+      if ((panelHttp.hasArg("cubeColorMode") && (effect != MC_BALL || cubeMode < 0)) ||
+          (panelHttp.hasArg("rubikArea") && (effect != MC_RUBIK || rubikArea < 0)) ||
+          (panelHttp.hasArg("cubeColor") && (effect != MC_BALL ||
+            !panelInteger(panelHttp.arg("cubeColor"), cubeColor) || cubeColor < 0 || cubeColor > 0xFFFFFF)) ||
+          (panelHttp.hasArg("fireColor") && (effect != MC_FIRE ||
+            !panelInteger(panelHttp.arg("fireColor"), fireColor) || fireColor < 0 || fireColor > 0xFFFFFF))) {
+        panelError(400, "Недопустимый параметр эффекта");
+        return;
+      }
       const int lampAutoColor = panelNumber("lampAutoColor", 1);
       const int lampSpeed = panelNumber("lampColorSpeed", 100);
       if ((panelHttp.hasArg("lampAutoColor") && (effect != MC_FILL_COLOR || lampAutoColor < 0)) ||
@@ -604,6 +649,10 @@ static void panelWrite() {
         if (clockSymbols[i] >= 0) saveClockSymbolColor(i, clockSymbols[i]);
       }
       if (lampColor >= 0) set_globalColor(lampColor);
+      if (cubeMode >= 0) EEPROMwrite(CUBE_COLOR_MODE_ADDR, cubeMode);
+      if (cubeColor >= 0) writeEffectRgb(CUBE_COLOR_ADDR, cubeColor);
+      if (fireColor >= 0) writeEffectRgb(FIRE_COLOR_ADDR, fireColor);
+      if (rubikArea >= 0) EEPROMwrite(RUBIK_AREA_ADDR, rubikArea + 1);
       if (lampAutoColor >= 0) EEPROMwrite(LAMP_AUTO_COLOR_ADDR, lampAutoColor);
       if (lampSpeed >= 0) EEPROMwrite(LAMP_COLOR_SPEED_ADDR, lampSpeed + 1);
       if (wall >= 0) setPanelWallEffect(effect, wall == 1);
@@ -616,7 +665,13 @@ static void panelWrite() {
       set_EffectScaleParam(effect, density);
       set_EffectScaleParam2(effect, style);
     }
-    if (effect == thisMode) setTimersForMode(effect);
+    if (effect == thisMode) {
+      if (effect == MC_RAINBOW || effect == MC_PAINTBALL || effect == MC_BALLS ||
+          effect == MC_SWIRL || effect == MC_CYCLON || effect == MC_PRIZMATA ||
+          effect == MC_ARROWS || effect == MC_IMAGE || effect == MC_PATTERNS ||
+          effect == MC_RUBIK || effect == MC_STARS) loadingFlag = true;
+      setTimersForMode(effect);
+    }
     saveSettings();
     panelSettings(effect);
     return;
