@@ -92,6 +92,9 @@ void drawPicture_XY(uint8_t iconIdx, uint8_t X, uint8_t Y, uint8_t W, uint8_t H)
   }
 }
 
+// 41/41 «Узоры» (MC_PATTERNS).
+// Плитка орнамента повторяется по матрице, выбранный рисунок может двигаться.
+// P1 — один из пяти вариантов движения. P2 — рисунок из списка или случайный выбор.
 void patternRoutine() {
   if (loadingFlag) {
     loadingFlag = false;

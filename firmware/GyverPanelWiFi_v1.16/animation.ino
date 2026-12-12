@@ -229,6 +229,9 @@ void loadImageFrame(const uint16_t (*frame)) {
   }      
 }
 
+// 38/38 «Анимация» (MC_IMAGE).
+// Проигрывает встроенную пиксельную анимацию.
+// P2 — конкретная анимация или случайный выбор. Задержки кадров задаются данными анимации.
 void animationRoutine() {
   
   const uint16_t *ppFrame;

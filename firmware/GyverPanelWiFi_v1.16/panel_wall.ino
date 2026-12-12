@@ -211,8 +211,16 @@ void renderPanelTravel(uint8_t mode) {
     start = now;
   }
 
+  // 118/119 «Паровозик» (MC_TRAIN).
+  // Паровоз с вагонами движется справа налево над рельсами.
+  // P1 — число вагонов (1–3), P2 — оттенок состава. Скорость регулирует шаг перемещения.
+  // Поддерживает общее полотно.
   static const char locomotive[][9] = {"..S..SS.", "..R..BR.", "HHBBWBBD", "BBBBBBBD", ".D.D..D."};
   static const char carriage[][8] = {".BBBBB.", "BWWWWWB", "BBBBBBB", ".D...D."};
+  // 119/120 «Самолёт» (MC_AIRPLANE).
+  // Самолёт с крыльями и огнями летит справа налево.
+  // P2 — оттенок корпуса, P1 отсутствует. Скорость регулирует шаг перемещения. Поддерживает
+  // общее полотно.
   static const char aircraft[][12] = {".....W.....", "....WW...B.", "...WWBBBBB.", "HBBBBWWWWBR", "...WWBBBBB.", "....WW...B.", ".....W....."};
   const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t hue = getEffectScaleParamValue2(mode);

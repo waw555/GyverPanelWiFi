@@ -73,6 +73,9 @@ void newGameMaze() {
   mazeStarted = false;  
 }
 
+// 27/27 «Лабиринт» (MC_MAZE).
+// Генерирует лабиринт. В демо проходит его автоматически, в игре принимает направления.
+// Скорость регулирует интервал обновления лабиринта. Управление в разделе игр.
 void mazeRoutine() {
   if (loadingFlag || gameOverFlag) {  
     FastLED.clear();

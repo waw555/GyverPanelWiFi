@@ -12,6 +12,9 @@ CRGBPalette16 currentPalette( PartyColors_p );
 uint8_t colorLoop = 1;
 uint8_t ihue = 0;
 
+// 11/11 «Цветной шум» (MC_NOISE_MADNESS).
+// Разноцветные структуры из процедурного шума непрерывно меняют форму.
+// P1 — пространственный масштаб шума. Скорость меняет обновление.
 void madnessNoise() {
   if (loadingFlag) {
     // modeCode = MC_NOISE_MADNESS;
@@ -30,6 +33,9 @@ void madnessNoise() {
   ihue += 1;
 }
 
+// 15/15 «Радужные переливы» (MC_NOISE_RAINBOW).
+// Шумовые области переливаются всеми оттенками спектра.
+// P1 — масштаб цветовых пятен.
 void rainbowNoise() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -42,6 +48,9 @@ void rainbowNoise() {
   fillNoiseLED();
 }
 
+// 16/16 «Павлин» (MC_NOISE_RAINBOW_STRIP).
+// Шумовой рисунок с отдельными полосами радужных цветов.
+// P1 — масштаб полос и пятен.
 void rainbowStripeNoise() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -54,6 +63,9 @@ void rainbowStripeNoise() {
   fillNoiseLED();
 }
 
+// 17/17 «Зебра» (MC_NOISE_ZEBRA).
+// Чёрно-белые полосы меняют форму вместе с шумовым полем.
+// P1 — пространственный масштаб полос.
 void zebraNoise() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -72,6 +84,9 @@ void zebraNoise() {
   fillNoiseLED();
 }
 
+// 18/18 «Шумящий лес» (MC_NOISE_FOREST).
+// Зелёные и тёмные области движутся в лесной палитре.
+// P1 — масштаб областей.
 void forestNoise() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -84,6 +99,9 @@ void forestNoise() {
   fillNoiseLED();
 }
 
+// 19/19 «Морской прибой» (MC_NOISE_OCEAN).
+// Синие волнообразные пятна в океанской палитре.
+// P1 — масштаб пятен.
 void oceanNoise() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -96,6 +114,9 @@ void oceanNoise() {
   fillNoiseLED();
 }
 
+// 14/14 «Плазма» (MC_NOISE_PLASMA).
+// Контрастные цветовые разводы, основанные на шуме.
+// P1 — пространственный масштаб плазмы.
 void plasmaNoise() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -108,6 +129,9 @@ void plasmaNoise() {
   fillNoiseLED();
 }
 
+// 12/12 «Облака» (MC_NOISE_CLOUD).
+// Мягкие облака в сине-белой палитре.
+// P1 — масштаб шумового поля; палитра облаков задана кодом.
 void cloudNoise() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -120,6 +144,9 @@ void cloudNoise() {
   fillNoiseLED();
 }
 
+// 13/13 «Лава» (MC_NOISE_LAVA).
+// Перетекающие красно-оранжевые пятна.
+// P1 — масштаб шумового поля; используется палитра лавы.
 void lavaNoise() {
   if (loadingFlag) {
     loadingFlag = false;

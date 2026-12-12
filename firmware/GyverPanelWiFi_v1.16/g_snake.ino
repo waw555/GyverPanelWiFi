@@ -12,6 +12,9 @@ uint8_t snakeLength;
 bool    butt_flag, pizdetc, missDelete = false;
 volatile bool apple_flag;
 
+// 28/28 «Змейка» (MC_SNAKE).
+// Змейка движется, подбирает еду и растёт.
+// Скорость меняет шаг движения. Направления задаются в разделе игр.
 void snakeRoutine() {
   if (loadingFlag || gameOverFlag) {
     FastLED.clear();

@@ -73,6 +73,9 @@ static bool matrixHasViewport(uint8_t mode) {
 }
 
 static void matrixSelectPalette(uint8_t mode, uint32_t epoch) {
+  // 78/79 «Стая с притяжением» (MC_MATRIX_ATTRACT).
+  // Стая частиц притягивается к движущейся цели.
+  // Скорость меняет частоту расчёта; количество частиц и силы заданы в коде.
   if (mode == MC_MATRIX_ATTRACT) matrixPalette = CloudColors_p;
   else if (mode == MC_MATRIX_BUBBLES) matrixPalette = OceanColors_p;
   else if (mode == MC_MATRIX_MAGMA) matrixPalette = MATRIX_MAGMA_LEAPERS;
@@ -134,6 +137,9 @@ static MatrixPoint matrixFlockForce(uint8_t index, const MatrixParticle *previou
 
 static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) {
   const uint8_t phase = elapsed / 24;
+  // 92/93 «Орбитальные частицы» (MC_MATRIX_ORBITS).
+  // Малые частицы движутся по орбитам вокруг центра.
+  // Скорость меняет частоту отрисовки; орбитальные фазы зависят от прошедшего времени.
   if (mode == MC_MATRIX_ORBITS) {
     FastLED.clear();
     const float radius = min(center.x, center.y);
@@ -147,11 +153,17 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
   const int16_t waveX[3] = {beatsin8(9, 0, pWIDTH), beatsin8(12, 0, pWIDTH), beatsin8(16, 0, pWIDTH)};
   const int16_t waveY[3] = {beatsin8(11, 0, pHEIGHT), beatsin8(14, 0, pHEIGHT), beatsin8(13, 0, pHEIGHT)};
   const uint8_t wavePhase[3] = {uint8_t(elapsed / 32), uint8_t(elapsed / 24), uint8_t(elapsed / 16)};
+  // 95/96 «Хаос волн» (MC_MATRIX_CHAOS).
+  // Волны образуют перемещающиеся области хаотичного цвета.
+  // Скорость меняет частоту кадров; фаза и насыщенность регулируются алгоритмом.
   if (mode == MC_MATRIX_CHAOS) matrixChaosSaturation = qadd8(matrixChaosSaturation, random8(1, 5));
   if (matrixChaosSaturation == 255) matrixChaosSaturation = 1;
   for (int16_t y = 0; y < pHEIGHT; ++y) {
     for (int16_t x = 0; x < pWIDTH; ++x) {
       CRGB color;
+      // 83/84 «Искажение волн» (MC_MATRIX_DISTORTION).
+      // Несколько волновых полей накладываются и искажают рисунок.
+      // Скорость меняет частоту отрисовки; фазы вычисляются по прошедшему времени.
       if (mode == MC_MATRIX_DISTORTION) {
         for (uint8_t channel = 0; channel < 3; ++channel) {
           const int32_t dx = x - waveX[channel], dy = y - waveY[channel];
@@ -160,6 +172,9 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
           const uint8_t value = cos8(warp + a - ((dx * dx + dy * dy) << 1));
           color[channel] = scale8_video(value, value);
         }
+      // 94/95 «Волновая спираль» (MC_MATRIX_SWIRLING).
+      // Цветовые волны складываются в закручивающуюся спираль.
+      // Скорость меняет частоту отрисовки; фазы спирали идут по времени.
       } else if (mode == MC_MATRIX_SWIRLING) {
         const float dx = x - center.x, dy = y - center.y;
         const int angle = int(atan2f(dy, dx) * (128.0f / PI));
@@ -183,8 +198,17 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
 }
 
 static void matrixFlockFrame(uint8_t mode, uint32_t elapsed, MatrixPoint extent, MatrixPoint center) {
+  // 85/86 «Стая в движущемся окне» (MC_MATRIX_BOID_VIEW).
+  // Матрица показывает движущееся окно по более крупному полю стаи.
+  // Скорость меняет шаг расчёта; размер поля и движение окна встроены.
   const bool viewport = matrixHasViewport(mode);
+  // 86/87 «Обратная стая» (MC_MATRIX_INVERSE_FLOCK).
+  // Частицы расходятся и снова собираются из-за изменяющихся коэффициентов стаи.
+  // Скорость меняет частоту расчёта; силы меняются автоматически.
   const bool flock = viewport || mode == MC_MATRIX_INVERSE_FLOCK;
+  // 84/85 «Два центра притяжения» (MC_MATRIX_DUAL_ATTRACT).
+  // Два центра притягивают и разделяют стаю.
+  // Скорость меняет частоту расчёта; положения целей пересчитываются автоматически.
   const bool dual = mode == MC_MATRIX_DUAL_ATTRACT || mode == MC_MATRIX_ROTATING_DUAL;
   const uint8_t count = flock ? 18 : MATRIX_PARTICLES;
   MatrixParticle previous[18];
@@ -195,6 +219,9 @@ static void matrixFlockFrame(uint8_t mode, uint32_t elapsed, MatrixPoint extent,
     camera = {extent.x * sin8(elapsed / 38) / 256, extent.y * cos8(elapsed / 49) / 256};
   }
   MatrixPoint first = matrixTargets[0];
+  // 79/80 «Взрыв стаи» (MC_MATRIX_EXPLOSION).
+  // Стая периодически разлетается из центра матрицы.
+  // Новый разлёт каждые 4,5 с; скорость меняет шаг расчёта частиц.
   if (mode == MC_MATRIX_EXPLOSION) {
     first = center + MatrixPoint{center.x * 0.7f * matrixDirection(elapsed / 30).x,
                                 center.y * 0.7f * matrixDirection(elapsed / 41).y};
@@ -207,11 +234,20 @@ static void matrixFlockFrame(uint8_t mode, uint32_t elapsed, MatrixPoint extent,
     MatrixParticle &particle = matrixParticles[i];
     MatrixPoint acceleration = {};
     if (flock) acceleration = matrixFlockForce(i, previous, count, extent);
+    // 87/88 «Поле потоков» (MC_MATRIX_FLOW_FIELD).
+    // Поток направляет частицы по процедурному векторному полю.
+    // Скорость меняет шаг симуляции, параметры поля встроены.
     if (mode == MC_MATRIX_FLOW_FIELD) {
       const uint8_t angle = inoise8(uint16_t(particle.position.x * 42), uint16_t(particle.position.y * 42), uint16_t(elapsed / 12));
       const MatrixPoint direction = matrixDirection(angle);
       particle.velocity = {direction.x * 0.56f, 0.17f + (direction.y + 1) * 0.29f};
+    // 90/91 «Притяжение и палитры» (MC_MATRIX_PALETTE_GRAVITY).
+    // Стая притягивается к цели, периодически меняя палитру.
+    // Скорость влияет на шаг симуляции; палитры сменяются автоматически.
     } else if (dual || !flock || mode == MC_MATRIX_PALETTE_GRAVITY) {
+      // 88/89 «Огненный шар» (MC_MATRIX_GRAVITY_FIREBALL).
+      // Огненные частицы движутся в поле тяжести и рисуют горячий след.
+      // Скорость меняет шаг расчёта, палитра и силы заданы кодом.
       const float strength = mode == MC_MATRIX_GRAVITY_FIREBALL ? 1.7f : matrixAttractorStrength[0];
       acceleration = acceleration + matrixAttraction(particle.position, first, strength);
       if (dual) acceleration = acceleration + matrixAttraction(particle.position, matrixTargets[1], matrixAttractorStrength[1]);
@@ -327,10 +363,16 @@ static void matrixEffectsRoutine(uint8_t mode) {
     matrixSelectPalette(mode, epoch);
     matrixAttractorStrength[0] = 0.72f;
     matrixAttractorStrength[1] = 0.72f;
+    // 93/94 «Два центра со сменой палитр» (MC_MATRIX_ROTATING_DUAL).
+    // Два меняющих силу центра притяжения ведут стаю со сменой палитр.
+    // Скорость меняет шаг симуляции; силы и цвета пересчитываются автоматически.
     if (mode == MC_MATRIX_ROTATING_DUAL) {
       matrixAttractorStrength[0] = 0.3f + matrixRandom(1.0f);
       matrixAttractorStrength[1] = 0.3f + matrixRandom(1.0f);
     }
+    // 91/92 «Стая со сменой палитр» (MC_MATRIX_PALETTE_FLOCK).
+    // Стая меняет палитру и коэффициенты движения.
+    // Скорость меняет частоту расчёта, параметры стаи обновляются по эпохам.
     const bool shifting = mode == MC_MATRIX_INVERSE_FLOCK || mode == MC_MATRIX_PALETTE_FLOCK ||
                           mode == MC_MATRIX_BOID_VIEW;
     matrixCohesion = shifting ? matrixRandom(0.056f) - 0.025f : 0.018f;
@@ -346,10 +388,25 @@ static void matrixEffectsRoutine(uint8_t mode) {
 
   fadeToBlackBy(leds, NUM_LEDS, mode == MC_MATRIX_GRAVITY_BALLS ? 56 : 33);
   switch (mode) {
+    // 80/81 «Орбита искр» (MC_MATRIX_GRAVITY_SPARKS).
+    // Искры движутся под действием притяжения и оставляют след.
+    // Скорость меняет частоту расчёта, остальные коэффициенты встроены.
     case MC_MATRIX_GRAVITY_SPARKS:
+    // 81/82 «Прыгающие шарики» (MC_MATRIX_GRAVITY_BALLS).
+    // Шарики меняют направление при отскоках от границ.
+    // Скорость меняет частоту расчёта; упругость и затухание заданы кодом.
     case MC_MATRIX_GRAVITY_BALLS:
+    // 82/83 «Фонтан стаи» (MC_MATRIX_BOID_FOUNTAIN).
+    // Частицы вылетают фонтаном и возвращаются под действием тяжести.
+    // Скорость меняет шаг физики, источник и силы встроены.
     case MC_MATRIX_BOID_FOUNTAIN:
+    // 89/90 «Пузырьки» (MC_MATRIX_BUBBLES).
+    // Пузырьки поднимаются снизу вверх и появляются снова.
+    // Скорость меняет шаг анимации. Плавучесть и цвета заданы алгоритмом.
     case MC_MATRIX_BUBBLES:
+    // 96/97 «Брызги магмы» (MC_MATRIX_MAGMA).
+    // Яркие брызги магмы поднимаются и осыпаются под тяжестью.
+    // Скорость меняет шаг расчёта; число частиц и палитра встроены.
     case MC_MATRIX_MAGMA:
       matrixParticleFrame(mode, elapsed, extent, center);
       break;

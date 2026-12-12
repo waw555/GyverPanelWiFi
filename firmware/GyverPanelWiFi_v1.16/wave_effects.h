@@ -52,6 +52,9 @@ static uint8_t matrixWaveBrightness(uint16_t x, uint16_t y) {
   return lerp8by8(first, second, uint8_t(y));
 }
 
+// 97/98 «Цветная волна» (MC_MATRIX_COLOR_WAVE).
+// Полноэкранная волна переливает красный, зелёный и синий.
+// Скорость меняет интервал кадров; остальные параметры встроены.
 static void matrixColorWave() {
   static uint8_t frame;
   static uint16_t colorPhase;
@@ -81,6 +84,9 @@ static void matrixColorWave() {
   }
 }
 
+// 98/99 «Волна Aurora» (MC_MATRIX_AURORA_WAVE).
+// Одна или две зеркальные цветные волны с мягким следом.
+// Скорость меняет интервал кадров; ориентация и число волн выбираются при запуске.
 static void matrixAuroraWave() {
   static uint8_t rotation, waves, phase;
   if (loadingFlag) {
@@ -141,6 +147,9 @@ static void drawCardiogramSegment(float x0, float y0, float x1, float y1, float 
   }
 }
 
+// 99/100 «Кардиограмма» (MC_MATRIX_CARDIOGRAM).
+// По тёмной сетке непрерывно движется кривая ЭКГ.
+// Скорость задаёт период удара через 520 + 5 × внутреннее значение скорости, мс.
 static void matrixCardiogram() {
   static uint32_t previousFrame;
   static uint16_t beatTime;
@@ -177,6 +186,10 @@ static void matrixCardiogram() {
   }
 }
 
+// 115/116 «Кардиограмма 2» (MC_CARDIOGRAM_SWEEP).
+// Луч рисует кривую ЭКГ на сетке; след гаснет, затем выдерживается пауза.
+// P1 — длина следа, P2 — яркость сетки. Пауза 0–30 с, по умолчанию 1 с. Скорость меняет
+// длительность прохода.
 static void matrixCardiogramSweep() {
   static uint32_t cycleStarted;
   const uint32_t now = millis();

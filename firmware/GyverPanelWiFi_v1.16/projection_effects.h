@@ -1,6 +1,9 @@
 #pragma once
 
 // Perspective projection of eight cube vertices. Depth dims the far edges.
+// 116/117 «Куб 3D» (MC_CUBE_3D).
+// Каркас вращающегося куба проецируется в перспективе, дальние рёбра темнее.
+// P1 — размер куба, P2 — цветовой сдвиг. Скорость меняет угловой шаг.
 static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t size, uint8_t palette) {
   struct Point { float x, y, depth; };
   Point points[8];
@@ -37,6 +40,9 @@ static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t size, uint8
 }
 
 // A sphere facing the viewer with rotating procedural terrain and fixed lighting.
+// 117/118 «Планета 3D» (MC_PLANET_3D).
+// Проекция освещённой сферы с вращающимися процедурными континентами.
+// P1 — доля суши, P2 — цветовой сдвиг. Скорость меняет вращение.
 static void renderPlanet3D(uint16_t phase, uint8_t brightness, uint8_t coverage, uint8_t palette) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const float radius = minDim * 0.46f;

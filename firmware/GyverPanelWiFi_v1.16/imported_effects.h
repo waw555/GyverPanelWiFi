@@ -3,6 +3,9 @@
 // Adapted from the supplied FastLED examples by Mark Kriegsman.
 // All drawing uses the firmware's LED buffer and frame scheduler.
 
+// 63/64 «Цирковая вывеска» (MC_CIRCUS_MARQUEE).
+// Движущиеся разноцветные полосы как огни вывески.
+// Скорость меняет интервал кадров; цветовой цикл задан кодом. P1/P2 отсутствуют.
 void circusMarqueeRoutine() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -22,6 +25,9 @@ void mapTwinkleRoutineRelease() {
   mapTwinkleStates = nullptr;
 }
 
+// 69/70 «Карта мерцания» (MC_MAP_TWINKLE).
+// Случайные пиксели мерцают в координатах матрицы.
+// Скорость меняет шаг обновления; отдельного регулятора плотности нет.
 void mapTwinkleRoutine() {
   if (loadingFlag) {
     mapTwinkleRoutineRelease();
@@ -45,6 +51,9 @@ void mapTwinkleRoutine() {
   }
 }
 
+// 71/72 «Пульс палитр» (MC_PALETTE_BEAT).
+// Цвета палитры пульсируют в разных местах полосы.
+// Скорость меняет интервал кадров; частоты пульсации встроены.
 void paletteBeatRoutine() {
   loadingFlag = false;
   const CRGBPalette16 rainbow(RainbowColors_p);
@@ -55,6 +64,9 @@ void paletteBeatRoutine() {
   fill_palette(leds, NUM_LEDS, millis() / 2, 7, mixed, 255, LINEARBLEND);
 }
 
+// 72/73 «Переход палитр» (MC_PALETTE_CROSSFADE).
+// Текущая палитра плавно переходит в следующую.
+// Скорость меняет обновление; последовательность палитр задана кодом.
 void paletteCrossfadeRoutine() {
   static CRGBPalette16 current;
   static CRGBPalette16 target;
@@ -90,6 +102,9 @@ void paletteCrossfadeRoutine() {
   }
 }
 
+// 67/68 «Диско-стробоскоп» (MC_DISCO_STROBE).
+// Резкие вспышки цветных полос из палитры.
+// Скорость меняет интервал кадров. P1/P2 отсутствуют; автосмена по умолчанию выключена.
 void discoPaletteRoutine() {
   const CRGB purple(0x6611FF), orange(0xFF6600), green(0x00FF11), white(0xCCCCCC);
   const CRGBPalette16 palette(purple, purple, purple, purple, orange, orange, orange, orange,
@@ -125,6 +140,9 @@ static void importedAddPixel(int x, int y, const CRGB& color) {
   if (index >= 0 && uint32_t(index) < NUM_LEDS) leds[index] += color;
 }
 
+// 76/77 «Салют 2025» (MC_FIREWORKS_2025).
+// Разноцветные залпы со следами и расходящимися частицами.
+// Скорость меняет шаг симуляции; отдельного ползунка залпов нет.
 void matrix2025FireworksRoutine() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -159,6 +177,9 @@ struct ImportedParticle {
   }
 };
 
+// 68/69 «Салют XY» (MC_FIREWORKS_XY).
+// Салют с запуском и разлётом искр по логическим координатам.
+// Скорость меняет шаг кадров; траектория, сила и цвет задаются алгоритмом.
 void fireworksXYRoutine() {
   static ImportedParticle shell;
   static ImportedParticle sparks[12];
@@ -206,6 +227,9 @@ void fireworksXYRoutine() {
   }
 }
 
+// 75/76 «Радуга и конфетти» (MC_SIMULTANEOUS_PATTERNS).
+// Радужный фон и конфетти работают одновременно.
+// Скорость меняет шаг кадров; параметры слоёв встроены.
 void simultaneousPatternsRoutine() {
   static uint8_t hue;
   if (loadingFlag) {
@@ -222,6 +246,9 @@ void simultaneousPatternsRoutine() {
   fill_rainbow(leds + right, NUM_LEDS - right, hue--, 17);
 }
 
+// 70/71 «Сегментная вывеска» (MC_MARQUEE_OVERLAY).
+// Движущаяся многосегментная цветная вывеска.
+// Скорость меняет интервал кадров; P1/P2 отсутствуют. Автосмена по умолчанию выключена.
 void marqueeOverlayRoutine() {
   static const char* const sequences[] = {" 123", "123456", "112233", "123 456 ", "1 * 2 * 3 ",
                                           "* ", "1 2 3 ", "14253625", "123", "*  "};
@@ -849,6 +876,9 @@ static void importedColorWaves( CRGB* ledarray, uint16_t numleds, CRGBPalette16&
   }
 }
 
+// 64/65 «Цветовые волны» (MC_COLOR_WAVES).
+// Цветовые волны с плавной сменой палитр.
+// Скорость меняет интервал кадров, палитры выбираются автоматически.
 void paletteWavesRoutine() {
   using namespace ImportedWavePalettes;
   static CRGBPalette16 current;
@@ -963,14 +993,30 @@ void importedShowRoutine(uint8_t mode) {
   }
   const uint32_t elapsed = millis() - started;
   const uint8_t hue = elapsed / 20;
+  // 66/67 «Демо Reel 100» (MC_DEMO100).
+  // Карусель анимаций из Demo Reel 100.
+  // Скорость влияет на частоту кадров; длительности сцен заданы кодом.
   if (mode == MC_DEMO100) {
     runImportedPlaylist(demo100Cues, elapsed, hue);
+  // 65/66 «Демо 2Arg» (MC_DEMO2ARG).
+  // Последовательность сцен FastLED с аргументами шаблонов.
+  // Скорость влияет на частоту кадров, сцены и аргументы заданы таблицей.
   } else if (mode == MC_DEMO2ARG) {
     runImportedPlaylist(demo2ArgCues, elapsed, ++frameHue);
+  // 74/75 «Плейлист по времени» (MC_TIMED_PLAYLIST).
+  // Плейлист рисует разные шаблоны через заданные интервалы.
+  // Настройки сцен находятся в таблице; скорость меняет частоту кадров.
   } else if (mode == MC_TIMED_PLAYLIST) {
     runImportedPlaylist(timedCues, elapsed, hue);
+  // 77/78 «Аплодисменты» (MC_APPLAUSE).
+  // Шоу из конфетти, бегущих точек, световых вспышек и цветных сцен.
+  // Скорость меняет отрисовку, порядок сцен и цвета зашиты в сценарий.
   } else if (mode == MC_APPLAUSE) {
     renderImportedPattern(ImportedPattern::Applause, hue, 255, 0);
+  // 73/74 «Шоу по таймкоду» (MC_TIMECODE_SHOW).
+  // Сцены переключаются по фиксированным отметкам времени.
+  // Таблица сигналов хранит сценарий; ползунок скорости меняет частоту отрисовки, время сцен
+  // считается по millis().
   } else if (elapsed < 5000) {
     FastLED.clear();
   } else if (elapsed < 55000) {

@@ -13,6 +13,9 @@ static void referencePlot(float x, float y, CRGB color) {
   if (x >= 0 && x < pWIDTH && y >= 0 && y < pHEIGHT) drawPixelXYF(x, y, color);
 }
 
+// 110/111 «Зелёный радар» (MC_GREEN_RADAR).
+// Зелёный сектор обегает круг с отметками препятствий.
+// P1 — количество отметок. P2 — длина послесвечения сектора; скорость меняет вращение.
 static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
   const int16_t radius = max(1, (min(pWIDTH, pHEIGHT) - 1) * 3 / 4);
   const uint8_t trail = map8(style, 150, 252);
@@ -51,6 +54,9 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
   }
 }
 
+// 111/112 «ДНК — двойная спираль» (MC_VERTICAL_DNA).
+// Две вертикальные цветные спирали вращаются с видимыми перемычками.
+// P1 — частота витков. P2 — шаг перемычек; скорость меняет вращение.
 static void renderVerticalDna(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
   const float center = (pWIDTH - 1) * 0.5f;
   const float radius = center * 0.86f;
@@ -82,6 +88,9 @@ static void renderVerticalDna(uint8_t phase, uint8_t brightness, uint8_t density
 }
 
 // The SmartMatrix stills guide the palette and shape of these procedural effects.
+// 112/113 «Радужная восьмёрка» (MC_RAINBOW_RIBBON).
+// Радужная лента проходит по траектории восьмёрки.
+// P1 — длина ленты. P2 — ширина ленты; скорость меняет движение.
 static void renderRainbowRibbon(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const uint8_t length = map8(density, 200, 255);
@@ -100,6 +109,9 @@ static void renderRainbowRibbon(uint8_t phase, uint8_t brightness, uint8_t densi
   }
 }
 
+// 113/114 «Цветная вертушка» (MC_COLOR_PINWHEEL).
+// Цветные лучи вращаются вокруг центра.
+// P1 — число лучей. P2 — ширина луча; скорость меняет вращение.
 static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const float radius = min(cx, cy);
@@ -119,6 +131,9 @@ static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t densi
   }
 }
 
+// 114/115 «Синяя галактика» (MC_BLUE_GALAXY).
+// Синие кольца колеблются вокруг светящегося ядра.
+// P1 — 2–4 кольца. P2 — неровность колец; скорость меняет фазу.
 static void renderBlueGalaxy(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const uint8_t rings = map8(density, 2, 4);

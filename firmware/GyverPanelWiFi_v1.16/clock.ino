@@ -847,6 +847,10 @@ void drawCalendar(uint8_t aday, uint8_t amnth, int16_t ayear, bool dots, int8_t 
   }
 }
 
+// 0/0 «Часы» (MC_CLOCK).
+// Цифровые часы поверх фона, время из NTP или ручной установки.
+// P1 — оттенок в одноцветном режиме. Цвет, яркость ночных часов и прокрутка задаются в
+// настройках часов.
 void clockRoutine() {
   if (loadingFlag) {
     loadingFlag = false;

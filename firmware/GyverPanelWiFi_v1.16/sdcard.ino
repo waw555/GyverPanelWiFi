@@ -111,6 +111,9 @@ void loadDirectory() {
   }  
 }
 
+// —/62 «SD-Карта» (MC_SDCARD).
+// Проигрывает файлы кадров с SD-карты.
+// P2 — случайно, последовательно или конкретный файл. Режим доступен при USE_SD.
 void sdcardRoutine() {
  
  if (loadingFlag || play_file_finished) {

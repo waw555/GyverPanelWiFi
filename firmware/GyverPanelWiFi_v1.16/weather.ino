@@ -517,6 +517,9 @@ uint8_t fade_step = 0;
 uint8_t weather_frame_num = 0;
 int8_t  weather_text_x, weather_text_y;
 
+// 39/39 «Погода» (MC_WEATHER).
+// Показывает погодные данные и значок.
+// Источник, регион и интервал запроса задаются в настройках погоды. Требуется USE_WEATHER.
 void weatherRoutine() {
 
   #if (USE_WEATHER == 1)     

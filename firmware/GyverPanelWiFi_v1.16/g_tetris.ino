@@ -72,6 +72,9 @@ const int8_t figures[7][12][2] PROGMEM = {
   }
 };
 
+// 29/29 «Тетрис» (MC_TETRIS).
+// Падающие фигуры нужно поворачивать и укладывать в заполненные линии.
+// Скорость задаёт игровой таймер падения; направления и ОК используются для игры.
 void tetrisRoutine() {
   if (loadingFlag || gameOverFlag) {
     // modeCode = MC_TETRIS;
