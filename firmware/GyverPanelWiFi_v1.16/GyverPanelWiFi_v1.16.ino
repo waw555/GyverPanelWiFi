@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.8")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.9")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -146,6 +146,22 @@ void callback(char* topic, uint8_t* payload, uint32_t length) {
 // ---------------------------------------------------------------
 
 void setup() {
+  #if (DEBUG_SERIAL == 1)
+    Serial.begin(115200);
+    Serial.println();
+    Serial.print(F("[BOOT] setup entered at 115200: "));
+    Serial.println(FIRMWARE_VER);
+    Serial.flush();
+    #if defined(ESP8266)
+      Serial.print(F("[BOOT] reset: "));
+      Serial.println(ESP.getResetReason());
+      static WiFiEventHandler logDisconnect = WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected &event) {
+        Serial.printf("[WiFi] disconnect reason=%u\n", unsigned(event.reason));
+      });
+    #endif
+    delay(300);
+  #endif
+
   #if defined(ESP8266)
     ESP.wdtEnable(WDTO_8S);
   #endif
@@ -156,18 +172,6 @@ void setup() {
     EEPROM.begin(EEPROM_TEXT);
   #else  
     EEPROM.begin(EEPROM_MAX);
-  #endif
-
-  #if (DEBUG_SERIAL == 1)
-    Serial.begin(115200);
-    #if defined(ESP8266)
-      Serial.println();
-      Serial.println(ESP.getResetReason());
-      static WiFiEventHandler logDisconnect = WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected &event) {
-        Serial.printf("[WiFi] disconnect reason=%u\n", unsigned(event.reason));
-      });
-    #endif
-    delay(300);
   #endif
 
   // пинаем генератор случайных чисел
@@ -205,6 +209,7 @@ void setup() {
   
   DEBUGLN(F("Инициализация файловой системы... "));
   
+  DEBUGLN(F("[BOOT] mounting LittleFS"));
   spiffs_ok = LittleFS.begin();
   if (!spiffs_ok) {
     DEBUGLN(F("Выполняется разметка файловой системы... "));
@@ -235,6 +240,7 @@ void setup() {
     DEBUGLN();
   }
 
+  DEBUGLN(F("[BOOT] loading panel settings"));
   loadSettings();
 
   // -----------------------------------------  
@@ -354,6 +360,7 @@ void setup() {
     putMatrixSegmentType(sMATRIX_TYPE);
   }
 
+  DEBUGLN(F("[BOOT] initializing LED output"));
   startPanelLeds();
 
   /*
@@ -482,6 +489,7 @@ void setup() {
   // UDP-клиент на указанном порту
   udp.begin(localPort);
   startPanelHttp();
+  DEBUGLN(F("[BOOT] HTTP started"));
 
   // Настройка внешнего дисплея TM1637
   #if (USE_TM1637 == 1)
