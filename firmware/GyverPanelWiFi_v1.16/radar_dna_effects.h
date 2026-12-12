@@ -13,10 +13,41 @@ static void referencePlot(float x, float y, CRGB color) {
   if (x >= 0 && x < pWIDTH && y >= 0 && y < pHEIGHT) drawPixelXYF(x, y, color);
 }
 
+// A single moving contact keeps its bearing and reverses at varying distances.
+static void renderRadarContact(uint8_t phase, uint8_t brightness, uint8_t trail,
+                               float centerX, float centerY, int16_t radius, bool entering) {
+  static uint32_t legStarted;
+  static uint16_t legDuration;
+  static uint8_t bearing, from, to;
+  const uint32_t now = millis();
+  if (entering || !legDuration) {
+    bearing = random8();
+    from = random8(185, 241);
+    to = random8(34, 85);
+    legStarted = now;
+    legDuration = random16(1500, 3600);
+  } else if (now - legStarted >= legDuration) {
+    const bool approaching = to < from;
+    from = to;
+    to = approaching ? random8(185, 241) : random8(34, 85);
+    legStarted = now;
+    legDuration = random16(1500, 3600);
+  }
+
+  const float progress = float(now - legStarted) / legDuration;
+  const float range = (from + (int16_t(to) - from) * progress) * radius / 510.0f;
+  const float x = centerX + (int16_t(cos8(bearing)) - 128) * range / 128.0f;
+  const float y = centerY + (int16_t(sin8(bearing)) - 128) * range / 128.0f;
+  const uint8_t age = phase - bearing;
+  const uint8_t flash = age < trail ? uint16_t(trail - age) * 195 / trail : 0;
+  const uint8_t intensity = scale8_video(60 + flash, brightness);
+  if (intensity) referencePlot(x, y, CRGB(intensity, intensity * 3 / 4, intensity / 12));
+}
+
 // 110/111 «Зелёный радар» (MC_GREEN_RADAR).
-// Зелёный сектор обегает круг с отметками препятствий.
+// Зелёный сектор обегает отметки; янтарная цель меняет дистанцию и вспыхивает под лучом.
 // P1 — количество отметок. P2 — длина послесвечения сектора; скорость меняет вращение.
-static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style, bool entering) {
   const int16_t radius = max(1, (min(pWIDTH, pHEIGHT) - 1) * 3 / 4);
   const uint8_t trail = map8(style, 150, 252);
   const uint8_t spacing = max(3, radius / 3);
@@ -52,6 +83,7 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
       drawPixelXYF(x, y, CRGB(intensity / 3, intensity, intensity / 6));
     }
   }
+  renderRadarContact(phase, brightness, trail, centerX, centerY, radius, entering);
 }
 
 // 111/112 «ДНК — двойная спираль» (MC_VERTICAL_DNA).
@@ -160,7 +192,8 @@ static void renderBlueGalaxy(uint8_t phase, uint8_t brightness, uint8_t density,
 
 static void renderReferenceEffect(uint8_t mode) {
   static uint16_t phase;
-  if (loadingFlag) {
+  const bool entering = loadingFlag;
+  if (entering) {
     loadingFlag = false;
     phase = 0;
   }
@@ -171,7 +204,7 @@ static void renderReferenceEffect(uint8_t mode) {
   const uint8_t style = getEffectScaleParamValue2(mode);
   FastLED.clear();
   switch (mode) {
-    case MC_GREEN_RADAR: renderGreenRadar(phase >> 4, brightness, density, style); break;
+    case MC_GREEN_RADAR: renderGreenRadar(phase >> 4, brightness, density, style, entering); break;
     case MC_VERTICAL_DNA: renderVerticalDna(phase >> 4, brightness, density, style); break;
     case MC_RAINBOW_RIBBON: renderRainbowRibbon(phase >> 4, brightness, density, style); break;
     case MC_COLOR_PINWHEEL: renderColorPinwheel(phase >> 4, brightness, density, style); break;
