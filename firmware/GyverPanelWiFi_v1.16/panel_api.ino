@@ -80,6 +80,7 @@ static void panelSettings(uint8_t effect) {
   StaticJsonDocument<640> doc;
   doc["id"] = effect;
   doc["speedEnabled"] = panelEffectUsesSpeed(effect);
+  if (effect == MC_FILL_COLOR) doc["lampColor"] = globalColor;
   if (effect == MC_CLOCK) {
     const uint8_t hue = getScaleForEffect(MC_CLOCK);
     const CRGB color = hue <= 1 ? CRGB::White : CRGB(CHSV(hue, 255, 255));
@@ -132,11 +133,12 @@ void resetPanelEffect(uint8_t effect) {
   set_EffectClockOverlayUsage(effect, false);
   setPanelWallEffect(effect, false);
   if (effect == MC_CLOCK) set_COLOR_MODE(0);
+  if (effect == MC_FILL_COLOR) set_globalColor(DEFAULT_LAMP_COLOR);
   if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   const uint8_t density = effect == MC_FIRE ? 0 : (effect == MC_BALL ? min(5, minDim / 4) : 50);
   const uint8_t style = effect == MC_PAINTBALL || effect == MC_SWIRL ? 1 : 0;
   set_EffectSpeed(effect, D_EFFECT_SPEED);
-  set_EffectContrast(effect, 128);
+  set_EffectContrast(effect, effect == MC_FILL_COLOR ? DEFAULT_LAMP_CONTRAST : 128);
   set_EffectScaleParam(effect, density);
   set_EffectScaleParam2(effect, style);
 }
@@ -521,6 +523,12 @@ static void panelWrite() {
         panelError(400, "Недопустимый цвет часов");
         return;
       }
+      long lampColor = -1;
+      if (panelHttp.hasArg("lampColor") && (effect != MC_FILL_COLOR ||
+          !panelInteger(panelHttp.arg("lampColor"), lampColor) || lampColor < 0 || lampColor > 0xFFFFFF)) {
+        panelError(400, "Недопустимый цвет лампы");
+        return;
+      }
       const int pause = panelNumber("pause", 30);
       if (panelHttp.hasArg("pause") && (effect != MC_CARDIOGRAM_SWEEP || pause < 0)) {
         panelError(400, "Недопустимая пауза");
@@ -544,6 +552,7 @@ static void panelWrite() {
         set_globalClockColor(clockColor);
         set_COLOR_MODE(3);
       }
+      if (lampColor >= 0) set_globalColor(lampColor);
       if (wall >= 0) setPanelWallEffect(effect, wall == 1);
       if (pause >= 0) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, pause + 1);
       if (use >= 0) set_EffectUsage(effect, use);

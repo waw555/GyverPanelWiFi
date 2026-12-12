@@ -150,18 +150,19 @@ function effectBrightness(){
   };
   label.append(title,input,output);$('knobs').append(label);
 }
-function effectClockColor(color){
+function effectColor(field,title,color){
   const label=document.createElement('label'),input=document.createElement('input');
   input.type='color';input.value='#'+color.toString(16).padStart(6,'0');
-  input.oninput=()=>settings.selectedClockColor=parseInt(input.value.slice(1),16);
-  label.append('Цвет часов ',input);$('knobs').append(label);
+  input.oninput=()=>settings.colorChange={[field]:parseInt(input.value.slice(1),16)};
+  label.append(title+' ',input);$('knobs').append(label);
 }
 function show(s){
   settings=s;$('knobs').replaceChildren();
   const clock='clockColor' in s;
   if(s.speedEnabled!==false&&!clock)numeric('speed','Скорость',0,255);
   effectBrightness();
-  if(clock)effectClockColor(s.clockColor);
+  if(clock)effectColor('clockColor','Цвет часов',s.clockColor);
+  else if('lampColor' in s)effectColor('lampColor','Цвет лампы',s.lampColor);
   else {
     param('density',s.densityControl,'Заполнение / параметр 1');
     param('style',s.styleControl,'Вариант / параметр 2');
@@ -419,7 +420,7 @@ $('saveText').onclick=run(async()=>{await write({action:'text',index:$('textInde
 
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...('selectedClockColor' in settings?{clockColor:settings.selectedClockColor}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:$('brightness').value,on:+$('on').checked})));
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});

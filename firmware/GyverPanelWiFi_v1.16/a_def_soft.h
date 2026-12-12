@@ -714,7 +714,9 @@ bool     eepromModified = false;            // флаг: EEPROM изменен, 
 
 // ---------------------------------------------------------------
 
-uint32_t globalColor      = 0xffffff;       // цвет панели в режиме "Лампа" по умолчанию
+constexpr uint32_t DEFAULT_LAMP_COLOR = 0xFFFFFF;
+constexpr uint8_t DEFAULT_LAMP_CONTRAST = 133; // 50% on the web slider (contrast 10–255).
+uint32_t globalColor      = DEFAULT_LAMP_COLOR;       // цвет панели в режиме "Лампа" по умолчанию
 uint32_t globalClockColor = 0xffffff;       // цвет часов в режиме MC_COLOR - режим цвета "Монохром" по умолчанию
 uint32_t globalTextColor  = 0xffffff;       // цвет бегущей строки MC_TEXT в режиме цвета "Монохром" по умолчанию
 
