@@ -729,7 +729,9 @@ void prevModeHandler() {
 
 void setTimersForMode(uint8_t aMode) {
 
-  if (aMode == MC_BRIAN_RAINBOW) {
+  if (aMode == MC_FILL_COLOR && lampAutoColorEnabled()) {
+    effectTimer.setInterval(20);
+  } else if (aMode == MC_BRIAN_RAINBOW) {
     effectTimer.setInterval(1000 / 60);
   } else if (isImportedEffect(aMode)) {
     const uint16_t interval = importedEffectInterval(aMode);

@@ -90,7 +90,8 @@ uint8_t getEffectScaleParamValue2(int8_t eff) {
 
 // 2/2 «Снегопад» (MC_SNOW).
 // Точки снега появляются сверху и опускаются по столбцам.
-// P1 — частота появления снежинок. Скорость меняет частоту шагов.
+// Заполнение регулирует частоту появления снежинок (по умолчанию 30%).
+// Скорость меняет частоту шагов. Скорость и яркость по умолчанию 50%.
 void snowRoutine() {
   if (loadingFlag) {
     loadingFlag = false;
@@ -1942,25 +1943,43 @@ void SetStartPos() {
 // 1/1 «Лампа» (MC_FILL_COLOR).
 // Однотонная заливка всей матрицы.
 // Цвет из карточки эффекта сохраняется в globalColor. Начальные значения: белый и 50%.
-// В старом приложении регуляторы скорости и P1 задают оттенок и насыщенность HSV.
+// Автосмена перебирает оттенки HSV. Скорость относится только к автосмене.
+bool lampAutoColorEnabled() {
+  return EEPROMread(LAMP_AUTO_COLOR_ADDR) == 1;
+}
+
+uint8_t lampColorSpeed() {
+  const uint8_t stored = EEPROMread(LAMP_COLOR_SPEED_ADDR);
+  return stored >= 1 && stored <= 101 ? stored - 1 : DEFAULT_LAMP_COLOR_SPEED;
+}
+
 void fillColorProcedure() {
-  if (loadingFlag) {
-    // modeCode = MC_FILL_COLOR;
-    loadingFlag = false;
+  static uint32_t phase = 0;
+  static uint32_t lastFrame = 0;
+  static bool wasCycling = false;
+  const uint32_t now = millis();
+  const bool cycling = thisMode == MC_FILL_COLOR && !specialMode && !isAlarming && lampAutoColorEnabled();
+  if (loadingFlag || (cycling && !wasCycling)) {
+    phase = 0;
+    lastFrame = now;
   }
+  loadingFlag = false;
+  wasCycling = cycling;
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
 
   uint8_t bright = isAlarming && !isAlarmStopped 
     ? dawnBrightness
     : (specialMode ? specialBrightness : effectBrightness);
 
-  if (globalColor == 0) {
-    fillAll(CRGB::Black);
-  } else {
-    CRGB color = globalColor;
-    color.nscale8_video(bright);
-    fillAll(color);
+  CRGB color = globalColor;
+  if (cycling) {
+    // A turn is 2^20 phase units, about 5–66 seconds across the slider.
+    phase += (now - lastFrame) * (16 + 2 * lampColorSpeed());
+    lastFrame = now;
+    color = CHSV(uint8_t(phase >> 12), 255, 255);
   }
+  color.nscale8_video(bright);
+  fillAll(color);
 }
 
 // ******************* PACIFICA ********************

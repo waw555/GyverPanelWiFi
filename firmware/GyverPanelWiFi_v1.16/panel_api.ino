@@ -38,6 +38,7 @@ static int panelNumber(const char *key, int maximum) {
 String panelEffectControl(uint8_t effect, bool second) {
   switch (effect) {
     case MC_BALL: return second ? F("X") : F("Размер кубика");
+    case MC_SNOW: return second ? F("X") : F("Заполнение");
     case MC_CLOCK:
     case MC_FILL_COLOR:
     case MC_RAINBOW3: return F("X");
@@ -81,7 +82,11 @@ static void panelSettings(uint8_t effect) {
   StaticJsonDocument<640> doc;
   doc["id"] = effect;
   doc["speedEnabled"] = panelEffectUsesSpeed(effect);
-  if (effect == MC_FILL_COLOR) doc["lampColor"] = globalColor;
+  if (effect == MC_FILL_COLOR) {
+    doc["lampColor"] = globalColor;
+    doc["lampAutoColor"] = lampAutoColorEnabled();
+    doc["lampColorSpeed"] = lampColorSpeed();
+  }
   if (effect == MC_CLOCK) {
     doc["clockColor"] = clockStoredColor();
     doc["clockEffectMode"] = clockEffectColorMode();
@@ -139,13 +144,21 @@ void resetPanelEffect(uint8_t effect) {
   set_EffectTextOverlayUsage(effect, false);
   set_EffectClockOverlayUsage(effect, false);
   setPanelWallEffect(effect, false);
-  if (effect == MC_FILL_COLOR) set_globalColor(DEFAULT_LAMP_COLOR);
+  if (effect == MC_FILL_COLOR) {
+    set_globalColor(DEFAULT_LAMP_COLOR);
+    EEPROMwrite(LAMP_AUTO_COLOR_ADDR, 0);
+    EEPROMwrite(LAMP_COLOR_SPEED_ADDR, DEFAULT_LAMP_COLOR_SPEED + 1);
+  }
   if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
-  const uint8_t density = effect == MC_FIRE ? 0 : (effect == MC_BALL ? min(5, minDim / 4) : 50);
+  uint8_t density = 50;
+  if (effect == MC_FIRE) density = 0;
+  if (effect == MC_BALL) density = min(5, minDim / 4);
+  if (effect == MC_SNOW) density = DEFAULT_SNOW_DENSITY;
   const uint8_t style = effect == MC_PAINTBALL || effect == MC_SWIRL ? 1 : 0;
-  set_EffectSpeed(effect, D_EFFECT_SPEED);
+  set_EffectSpeed(effect, effect == MC_SNOW ? DEFAULT_SNOW_SPEED : D_EFFECT_SPEED);
   set_EffectContrast(effect, effect == MC_FILL_COLOR ? DEFAULT_LAMP_CONTRAST :
-                             (effect == MC_CLOCK ? DEFAULT_CLOCK_CONTRAST : 128));
+                             (effect == MC_CLOCK ? DEFAULT_CLOCK_CONTRAST :
+                              (effect == MC_SNOW ? DEFAULT_SNOW_CONTRAST : 128)));
   if (effect != MC_CLOCK) set_EffectScaleParam(effect, density);
   set_EffectScaleParam2(effect, style);
 }
@@ -553,6 +566,13 @@ static void panelWrite() {
         panelError(400, "Недопустимый цвет лампы");
         return;
       }
+      const int lampAutoColor = panelNumber("lampAutoColor", 1);
+      const int lampSpeed = panelNumber("lampColorSpeed", 100);
+      if ((panelHttp.hasArg("lampAutoColor") && (effect != MC_FILL_COLOR || lampAutoColor < 0)) ||
+          (panelHttp.hasArg("lampColorSpeed") && (effect != MC_FILL_COLOR || lampSpeed < 0))) {
+        panelError(400, "Недопустимая настройка автосмены цвета лампы");
+        return;
+      }
       const int pause = panelNumber("pause", 30);
       if (panelHttp.hasArg("pause") && (effect != MC_CARDIOGRAM_SWEEP || pause < 0)) {
         panelError(400, "Недопустимая пауза");
@@ -584,6 +604,8 @@ static void panelWrite() {
         if (clockSymbols[i] >= 0) saveClockSymbolColor(i, clockSymbols[i]);
       }
       if (lampColor >= 0) set_globalColor(lampColor);
+      if (lampAutoColor >= 0) EEPROMwrite(LAMP_AUTO_COLOR_ADDR, lampAutoColor);
+      if (lampSpeed >= 0) EEPROMwrite(LAMP_COLOR_SPEED_ADDR, lampSpeed + 1);
       if (wall >= 0) setPanelWallEffect(effect, wall == 1);
       if (pause >= 0) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, pause + 1);
       if (use >= 0) set_EffectUsage(effect, use);

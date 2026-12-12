@@ -134,6 +134,7 @@ function numeric(name,title,min,max){
   showPercent(input,output,settings[name],min,max);
   bindPercent(input,output,min,max,value=>settings[name]=value);
   label.append(caption,output,input);$('knobs').append(label);
+  return label;
 }
 function param(name, value, title) {
   if(!value||value==='X')return;
@@ -147,6 +148,7 @@ function effectFlag(name,title){
   const label=document.createElement('label'),check=document.createElement('input');
   check.type='checkbox';check.checked=settings[name];check.onchange=()=>settings[name]=check.checked;
   label.append(check,' '+title);$('knobs').append(label);
+  return check;
 }
 function wallEffectOption(enabled){
   const label=document.createElement('label'), select=document.createElement('select');
@@ -181,6 +183,18 @@ function effectColor(field,title,color){
   label.append(title+' ',input);$('knobs').append(label);
   return label;
 }
+function lampColorControls(s){
+  const auto=effectFlag('lampAutoColor','Автоматическая смена цвета');
+  const fixed=effectColor('lampColor','Цвет лампы',s.lampColor);
+  const speed=numeric('lampColorSpeed','Скорость смены цвета',0,100);
+  function update(){
+    settings.lampAutoColor=auto.checked;
+    fixed.hidden=auto.checked;
+    speed.hidden=!auto.checked;
+  }
+  auto.onchange=update;
+  update();
+}
 function clockColorControls(s){
   const label=document.createElement('label'),select=document.createElement('select');
   const modes=['Текущий цвет','Случайный при включении','Отдельный для каждого символа',
@@ -207,7 +221,7 @@ function show(s){
   if(s.speedEnabled!==false&&!clock)numeric('speed','Скорость',0,255);
   numeric('contrast','Яркость эффекта',10,255);
   if(clock)clockColorControls(s);
-  else if('lampColor' in s)effectColor('lampColor','Цвет лампы',s.lampColor);
+  else if('lampColor' in s)lampColorControls(s);
   else if('cubeSize' in s)cubeSizeControl();
   else {
     param('density',s.densityControl,'Заполнение / параметр 1');
@@ -466,7 +480,7 @@ $('saveText').onclick=run(async()=>{await write({action:'text',index:$('textInde
 
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+$('on').checked})));
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});

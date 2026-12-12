@@ -123,6 +123,7 @@ void loadSettings() {
   //  323-327 - дополнительные параметры эффекта, если список занял основной блок
   //  328-348 - режим и адреса синхронизации настроек эффектов
   //  349-365 - режим цвета часов и пять цветов RGB с маской заданных цветов
+  //  366-367 - автоматическая смена цвета лампы и её скорость (процент + 1)
   //  ...
   //**399 - не используется
   //  400 - 400+(Nэфф*5)   - скорость эффекта
@@ -325,10 +326,10 @@ void loadSettings() {
     clearEEPROM();
 
     for (uint8_t i=0; i<MAX_EFFECT; i++) {
-      effectScaleParam[i]  = 50;             // среднее значение для параметра. Конкретное значение зависит от эффекта
+      effectScaleParam[i]  = i == MC_SNOW ? DEFAULT_SNOW_DENSITY : 50;             // среднее значение для параметра. Конкретное значение зависит от эффекта
       effectScaleParam2[i] = 0;              // второй параметр эффекта по умолчанию равен 0. Конкретное значение зависит от эффекта
-      effectContrast[i]    = i == MC_FILL_COLOR ? DEFAULT_LAMP_CONTRAST : (i == MC_CLOCK ? DEFAULT_CLOCK_CONTRAST : 128);            // контраст эффекта
-      effectSpeed[i]       = D_EFFECT_SPEED; // скорость эффекта
+      effectContrast[i]    = i == MC_FILL_COLOR ? DEFAULT_LAMP_CONTRAST : (i == MC_CLOCK ? DEFAULT_CLOCK_CONTRAST : (i == MC_SNOW ? DEFAULT_SNOW_CONTRAST : 128));            // контраст эффекта
+      effectSpeed[i]       = i == MC_SNOW ? DEFAULT_SNOW_SPEED : D_EFFECT_SPEED; // скорость эффекта
     }
 
     // Значения текстовых строк по умолчанию - 
