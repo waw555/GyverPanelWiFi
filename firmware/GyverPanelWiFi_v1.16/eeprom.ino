@@ -233,7 +233,7 @@ void loadSettings() {
     // Initialize newly added slots without resetting existing settings.
     for (uint8_t effect = MC_BRIAN_RAINBOW; effect < MAX_EFFECT; ++effect) {
       if (EEPROMread(effectSettingsAddress(effect) + 4) == 0) {
-        putEffectParams(effect, D_EFFECT_SPEED, defaultEffectUsage(effect), true, true, 50, 0, 128);
+        putEffectParams(effect, D_EFFECT_SPEED, defaultEffectUsage(effect), false, false, 50, 0, 128);
       }
     }
 
@@ -402,7 +402,7 @@ void saveDefaults() {
 
   // Настройки по умолчанию для эффектов
   for (uint8_t i = 0; i < MAX_EFFECT; i++) {
-    putEffectParams(i, effectSpeed[i], defaultEffectUsage(i), true, true, effectScaleParam[i], effectScaleParam2[i], effectContrast[i]);
+    putEffectParams(i, effectSpeed[i], defaultEffectUsage(i), false, false, effectScaleParam[i], effectScaleParam2[i], effectContrast[i]);
   }
 
   // Специальные настройки отдельных эффектов

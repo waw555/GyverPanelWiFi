@@ -128,6 +128,8 @@ static void panelStatus() {
 }
 
 void resetPanelEffect(uint8_t effect) {
+  set_EffectTextOverlayUsage(effect, false);
+  set_EffectClockOverlayUsage(effect, false);
   setPanelWallEffect(effect, false);
   if (effect == MC_CLOCK) set_COLOR_MODE(0);
   if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
