@@ -19,8 +19,8 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 .bottom-nav a{width:min(33.33%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:.84rem}
 .bottom-nav a[aria-current=page]{color:var(--accent);background:#24323b}
 .bottom-nav .icon{font-size:1.32rem;line-height:1}[hidden]{display:none!important}
-.effect-brightness{display:grid;grid-template-columns:1fr 4ch;align-items:center;gap:4px 10px}
-.effect-brightness span{grid-column:1/-1}.effect-brightness output{text-align:right;font-variant-numeric:tabular-nums}
+.percent-slider{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}
+.percent-slider input{grid-column:1/-1}.percent-slider output{text-align:right;font-variant-numeric:tabular-nums}
 </style>
 <h1>GyverPanelWiFi</h1><p id="identity">Подключение…</p><p id="message" role="status"></p>
 <main>
@@ -41,7 +41,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section><h2>Расписание</h2><div id="schedulePreferences"></div></section>
 </div>
 <div id="settingsView" hidden>
-<section><h2>Панель</h2><label>Яркость <input id="brightness" type="range" min="0" max="255"></label><label><input id="on" type="checkbox"> Питание панели</label><button id="savePanel">Сохранить панель</button></section>
+<section><h2>Панель</h2><label class="percent-slider"><span>Яркость</span><output id="brightnessPercent" for="brightness">0%</output><input id="brightness" type="range" min="0" max="100" aria-label="Яркость панели"></label><label><input id="on" type="checkbox"> Питание панели</label><button id="savePanel">Сохранить панель</button></section>
 <section><h2>Тест подключения</h2><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
 <div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
 <section><h2>Размер и разводка</h2><div class="row"><label>Ширина сегмента <input id="width" type="number" min="4" max="64"></label><label>Высота сегмента <input id="height" type="number" min="4" max="64"></label></div>
@@ -104,20 +104,37 @@ function openView(){
 }
 window.addEventListener('hashchange',openView);
 openView();
-let settings=null, selection=0, gameActive=false;
+let settings=null, selection=0, gameActive=false, panelBrightness=0;
 async function request(path, data) {
   const response=await fetch('/api/v1/'+path,data?{method:'POST',headers:{'X-Panel-Control':'1'},body:new URLSearchParams(data),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(6000):undefined}:{cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(6000):undefined});
   if(!response.ok) throw Error(await response.text()||response.status);
   return path==='effects'?response.text():response.json();
 }
 function run(action){return async()=>{try{$('message').textContent='';await action()}catch(error){$('message').textContent=error.message}}}
-function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;$('brightness').value=s.brightness;$('on').checked=s.on;
+function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;panelBrightness=s.brightness;showPercent($('brightness'),$('brightnessPercent'),panelBrightness,0,255);$('on').checked=s.on;
 $('width').value=s.segmentWidth;$('height').value=s.segmentHeight;
 for(const field of ['columns','rows'])$(field).value=s[field];
 for(const field of ['angle','direction','layout','segmentAngle','segmentDirection','segmentLayout'])$(field).selectedIndex=s[field];}
-function numeric(name,title,min,max){const label=document.createElement('label'), output=document.createElement('output'), input=document.createElement('input');
-label.textContent=title+' ';input.type='range';input.min=min;input.max=max;input.value=settings[name];output.value=input.value;
-input.oninput=()=>{settings[name]=+input.value;output.value=input.value};label.append(output,input);$('knobs').append(label)}
+function showPercent(input,output,value,min,max){
+  input.value=Math.round((value-min)*100/(max-min));
+  output.value=input.value+'%';
+}
+function bindPercent(input,output,min,max,onChange){
+  input.oninput=()=>{
+    onChange(min+Math.round(+input.value*(max-min)/100));
+    output.value=input.value+'%';
+  };
+}
+bindPercent($('brightness'),$('brightnessPercent'),0,255,value=>panelBrightness=value);
+function numeric(name,title,min,max){
+  const label=document.createElement('label'), caption=document.createElement('span');
+  const output=document.createElement('output'), input=document.createElement('input');
+  label.className='percent-slider';caption.textContent=title;
+  input.type='range';input.min=0;input.max=100;input.setAttribute('aria-label',title);
+  showPercent(input,output,settings[name],min,max);
+  bindPercent(input,output,min,max,value=>settings[name]=value);
+  label.append(caption,output,input);$('knobs').append(label);
+}
 function param(name, value, title) {
   if(!value||value==='X')return;
   const [type,,options]=value.split('>');
@@ -137,19 +154,6 @@ function wallEffectOption(enabled){
   select.value=+enabled;select.onchange=()=>settings.wall=+select.value===1;
   label.append('Воспроизведение ',select);$('knobs').append(label);
 }
-function effectBrightness(){
-  const label=document.createElement('label'), title=document.createElement('span');
-  const input=document.createElement('input'), output=document.createElement('output');
-  label.className='effect-brightness';title.textContent='Яркость эффекта';
-  input.type='range';input.min=0;input.max=100;
-  input.value=Math.round((settings.contrast-10)*100/245);
-  output.value=input.value+'%';
-  input.oninput=()=>{
-    settings.contrast=10+Math.round(+input.value*245/100);
-    output.value=input.value+'%';
-  };
-  label.append(title,input,output);$('knobs').append(label);
-}
 function effectColor(field,title,color){
   const label=document.createElement('label'),input=document.createElement('input');
   input.type='color';input.value='#'+color.toString(16).padStart(6,'0');
@@ -160,7 +164,7 @@ function show(s){
   settings=s;$('knobs').replaceChildren();
   const clock='clockColor' in s;
   if(s.speedEnabled!==false&&!clock)numeric('speed','Скорость',0,255);
-  effectBrightness();
+  numeric('contrast','Яркость эффекта',10,255);
   if(clock)effectColor('clockColor','Цвет часов',s.clockColor);
   else if('lampColor' in s)effectColor('lampColor','Цвет лампы',s.lampColor);
   else {
@@ -172,7 +176,7 @@ function show(s){
     effectFlag('textOverlay','Бегущая строка');
     effectFlag('clockOverlay','Часы');
   }
-  if('pause' in s)numeric('pause','Пауза между проходами, с',0,30);
+  if('pause' in s)numeric('pause','Пауза между проходами (до 30 с)',0,30);
   if('wall' in s)wallEffectOption(s.wall);
 }
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
@@ -422,7 +426,7 @@ $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
 $('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
-$('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:$('brightness').value,on:+$('on').checked})));
+$('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+$('on').checked})));
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});
 $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').selectedIndex});gameActive=true;$('message').textContent='Игра выбрана. Нажмите ОК или стрелку.'});
 const key=k=>run(()=>write({action:'key',key:k}))();
