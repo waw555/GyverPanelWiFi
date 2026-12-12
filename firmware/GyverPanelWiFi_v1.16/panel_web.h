@@ -19,6 +19,8 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 .bottom-nav a{width:min(33.33%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:.84rem}
 .bottom-nav a[aria-current=page]{color:var(--accent);background:#24323b}
 .bottom-nav .icon{font-size:1.32rem;line-height:1}[hidden]{display:none!important}
+.effect-brightness{display:grid;grid-template-columns:1fr 4ch;align-items:center;gap:4px 10px}
+.effect-brightness span{grid-column:1/-1}.effect-brightness output{text-align:right;font-variant-numeric:tabular-nums}
 </style>
 <h1>GyverPanelWiFi</h1><p id="identity">Подключение…</p><p id="message" role="status"></p>
 <main>
@@ -135,7 +137,43 @@ function wallEffectOption(enabled){
   select.value=+enabled;select.onchange=()=>settings.wall=+select.value===1;
   label.append('Воспроизведение ',select);$('knobs').append(label);
 }
-function show(s){settings=s;$('knobs').replaceChildren();numeric('speed','Скорость',0,255);numeric('contrast','Яркость эффекта',10,255);param('density',s.densityControl,'Заполнение / параметр 1');param('style',s.styleControl,'Вариант / параметр 2');effectFlag('autoplay','В автосмене');effectFlag('textOverlay','Бегущая строка');effectFlag('clockOverlay','Часы');if('pause' in s)numeric('pause','Пауза между проходами, с',0,30);if('wall' in s)wallEffectOption(s.wall);}
+function effectBrightness(){
+  const label=document.createElement('label'), title=document.createElement('span');
+  const input=document.createElement('input'), output=document.createElement('output');
+  label.className='effect-brightness';title.textContent='Яркость эффекта';
+  input.type='range';input.min=0;input.max=100;
+  input.value=Math.round((settings.contrast-10)*100/245);
+  output.value=input.value+'%';
+  input.oninput=()=>{
+    settings.contrast=10+Math.round(+input.value*245/100);
+    output.value=input.value+'%';
+  };
+  label.append(title,input,output);$('knobs').append(label);
+}
+function effectClockColor(color){
+  const label=document.createElement('label'),input=document.createElement('input');
+  input.type='color';input.value='#'+color.toString(16).padStart(6,'0');
+  input.oninput=()=>settings.selectedClockColor=parseInt(input.value.slice(1),16);
+  label.append('Цвет часов ',input);$('knobs').append(label);
+}
+function show(s){
+  settings=s;$('knobs').replaceChildren();
+  const clock='clockColor' in s;
+  if(s.speedEnabled!==false&&!clock)numeric('speed','Скорость',0,255);
+  effectBrightness();
+  if(clock)effectClockColor(s.clockColor);
+  else {
+    param('density',s.densityControl,'Заполнение / параметр 1');
+    param('style',s.styleControl,'Вариант / параметр 2');
+  }
+  effectFlag('autoplay','Автоматический режим');
+  if(!clock){
+    effectFlag('textOverlay','Бегущая строка');
+    effectFlag('clockOverlay','Часы');
+  }
+  if('pause' in s)numeric('pause','Пауза между проходами, с',0,30);
+  if('wall' in s)wallEffectOption(s.wall);
+}
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
 const write=data=>request('control',data);
 function uploadFile(path,file,progress){
@@ -381,7 +419,7 @@ $('saveText').onclick=run(async()=>{await write({action:'text',index:$('textInde
 
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...('selectedClockColor' in settings?{clockColor:settings.selectedClockColor}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:$('brightness').value,on:+$('on').checked})));
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});

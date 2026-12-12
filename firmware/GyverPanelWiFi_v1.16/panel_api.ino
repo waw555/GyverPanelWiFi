@@ -37,6 +37,9 @@ static int panelNumber(const char *key, int maximum) {
 
 String panelEffectControl(uint8_t effect, bool second) {
   switch (effect) {
+    case MC_CLOCK:
+    case MC_FILL_COLOR:
+    case MC_RAINBOW3: return F("X");
     case MC_TRAIN: return second ? F("Цвет состава") : F("Количество вагонов");
     case MC_AIRPLANE: return second ? F("Цвет самолёта") : F("X");
     case MC_CUBE_3D: return second ? F("Палитра") : F("Размер куба");
@@ -52,9 +55,36 @@ String panelEffectControl(uint8_t effect, bool second) {
   return second ? getParam2ForMode(effect) : getParamForMode(effect);
 }
 
+static bool panelEffectUsesSpeed(uint8_t effect) {
+  switch (effect) {
+    case MC_CLOCK:
+    case MC_FILL_COLOR:
+    case MC_PACIFICA:
+    case MC_SHADOWS:
+    case MC_IMAGE:
+    case MC_SINELON:
+    case MC_SINELON2:
+    case MC_JUGGLE:
+    case MC_CONFETTI:
+    case MC_BPM:
+    case MC_PRIDE:
+    case MC_TWINKLE2:
+    case MC_SOFTTWINKLES:
+    case MC_MOUNTAIN:
+    case MC_BRIAN_RAINBOW: return false;
+    default: return true;
+  }
+}
+
 static void panelSettings(uint8_t effect) {
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<640> doc;
   doc["id"] = effect;
+  doc["speedEnabled"] = panelEffectUsesSpeed(effect);
+  if (effect == MC_CLOCK) {
+    const uint8_t hue = getScaleForEffect(MC_CLOCK);
+    const CRGB color = hue <= 1 ? CRGB::White : CRGB(CHSV(hue, 255, 255));
+    doc["clockColor"] = COLOR_MODE == 0 ? getColorInt(color) : globalClockColor;
+  }
   if (panelWallEffectSupported(effect)) doc["wall"] = panelWallEffectEnabled(effect);
   if (effect == MC_CARDIOGRAM_SWEEP) doc["pause"] = cardiogramPauseSeconds();
   doc["autoplay"] = getEffectUsage(effect);
@@ -99,6 +129,7 @@ static void panelStatus() {
 
 void resetPanelEffect(uint8_t effect) {
   setPanelWallEffect(effect, false);
+  if (effect == MC_CLOCK) set_COLOR_MODE(0);
   if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   const uint8_t density = effect == MC_FIRE ? 0 : (effect == MC_BALL ? min(5, minDim / 4) : 50);
   const uint8_t style = effect == MC_PAINTBALL || effect == MC_SWIRL ? 1 : 0;
@@ -482,6 +513,12 @@ static void panelWrite() {
         panelError(400, "Invalid effect settings");
         return;
       }
+      long clockColor = -1;
+      if (panelHttp.hasArg("clockColor") && (effect != MC_CLOCK ||
+          !panelInteger(panelHttp.arg("clockColor"), clockColor) || clockColor < 0 || clockColor > 0xFFFFFF)) {
+        panelError(400, "Недопустимый цвет часов");
+        return;
+      }
       const int pause = panelNumber("pause", 30);
       if (panelHttp.hasArg("pause") && (effect != MC_CARDIOGRAM_SWEEP || pause < 0)) {
         panelError(400, "Недопустимая пауза");
@@ -500,6 +537,10 @@ static void panelWrite() {
           (panelHttp.hasArg("clockOverlay") && clockOverlay < 0)) {
         panelError(400, "Invalid effect flags");
         return;
+      }
+      if (clockColor >= 0) {
+        set_globalClockColor(clockColor);
+        set_COLOR_MODE(3);
       }
       if (wall >= 0) setPanelWallEffect(effect, wall == 1);
       if (pause >= 0) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, pause + 1);
