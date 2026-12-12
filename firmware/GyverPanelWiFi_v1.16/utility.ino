@@ -158,6 +158,10 @@ uint32_t getPixColorXY(int8_t x, int8_t y) {
 // функция отрисовки точки по координатам X Y
 void drawPixelXY(int8_t x, int8_t y, CRGB color) {
   if (x < 0 || x > pWIDTH - 1 || y < 0 || y > pHEIGHT - 1) return;
+  if (clockGradientMode) {
+    const int position = clockGradientMode == 5 ? x : (clockGradientMode == 6 ? y : x + y);
+    color = CHSV(clockGradientPhase + 12 * position, 255, 255);
+  }
   int16_t thisPixel = getPixelNumber(x, y);
   if (thisPixel >= 0) leds[thisPixel] = color;
 }

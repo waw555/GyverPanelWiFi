@@ -189,7 +189,53 @@ String dateCurrentTextLong() {
   return sDay + " " + sMnth + " " + sYear + " года";
 }
 
+uint8_t clockEffectColorMode() {
+  const uint8_t mode = EEPROMread(CLOCK_EFFECT_MODE_ADDR);
+  return mode <= CLOCK_EFFECT_MODE_MAX ? mode : 0;
+}
+
+uint32_t clockStoredColor() {
+  if (COLOR_MODE != 0) return globalClockColor;
+  const uint8_t hue = getScaleForEffect(MC_CLOCK);
+  return hue <= 1 ? 0xFFFFFF : getColorInt(CRGB(CHSV(hue, 255, 255)));
+}
+
+uint32_t clockSymbolColor(uint8_t symbol) {
+  if (!(EEPROMread(CLOCK_SYMBOL_FLAGS_ADDR) & (1 << symbol))) return clockStoredColor();
+  const uint16_t address = CLOCK_SYMBOL_COLORS_ADDR + 3 * symbol;
+  return uint32_t(EEPROMread(address)) << 16 | uint32_t(EEPROMread(address + 1)) << 8 |
+         EEPROMread(address + 2);
+}
+
+void saveClockSymbolColor(uint8_t symbol, uint32_t color) {
+  const uint16_t address = CLOCK_SYMBOL_COLORS_ADDR + 3 * symbol;
+  EEPROMwrite(address, color >> 16);
+  EEPROMwrite(address + 1, color >> 8);
+  EEPROMwrite(address + 2, color);
+  EEPROMwrite(CLOCK_SYMBOL_FLAGS_ADDR, EEPROMread(CLOCK_SYMBOL_FLAGS_ADDR) | (1 << symbol));
+}
+
+static uint8_t clockRandomHue;
+uint8_t clockGradientMode;
+uint8_t clockGradientPhase;
+
 void clockColor() {
+  if (thisMode == MC_CLOCK && !isNightClock) {
+    const uint8_t mode = clockEffectColorMode();
+    if (mode == 1) {
+      for (CRGB &color : clockLED) color = CHSV(clockRandomHue, 255, 255);
+      return;
+    }
+    if (mode == 2) {
+      for (uint8_t i = 0; i < 5; ++i) clockLED[i] = CRGB(clockSymbolColor(i));
+      return;
+    }
+    if (mode >= 3) {
+      const uint8_t hue = millis() / 32;
+      for (uint8_t i = 0; i < 5; ++i) clockLED[i] = CHSV(hue + (mode == 4 ? i * 32 : 0), 255, 255);
+      return;
+    }
+  }
   
   int8_t color_idx = 0;
   switch (thisMode) {
@@ -853,6 +899,7 @@ void drawCalendar(uint8_t aday, uint8_t amnth, int16_t ayear, bool dots, int8_t 
 // настройках часов.
 void clockRoutine() {
   if (loadingFlag) {
+    if (!isNightClock && clockEffectColorMode() == 1) clockRandomHue += random8(35, 221);
     loadingFlag = false;
     // modeCode = MC_CLOCK;
   }

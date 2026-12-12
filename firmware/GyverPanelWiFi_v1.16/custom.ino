@@ -324,7 +324,11 @@ void doEffectWithOverlay(uint8_t aMode) {
         }
       #endif
       
+      const uint8_t colorMode = thisMode == MC_CLOCK && !isNightClock ? clockEffectColorMode() : 0;
+      clockGradientMode = colorMode >= 5 ? colorMode : 0;
+      clockGradientPhase = millis() / 32;
       drawClock(hrs, mins, dotFlag, CLOCK_XC, CLK_Y);
+      clockGradientMode = 0;
 
       #if (USE_WEATHER == 1)       
         if (draw_temp) {
@@ -765,7 +769,7 @@ void setTimersForMode(uint8_t aMode) {
     else
       effectTimer.setInterval(efSpeed);
   } else if (aMode == MC_CLOCK) {
-      effectTimer.setInterval(250);
+      effectTimer.setInterval(!isNightClock && clockEffectColorMode() >= 3 ? 40 : 250);
   }
 
   if (!e131_wait_command) {

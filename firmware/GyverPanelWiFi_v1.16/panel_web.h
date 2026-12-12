@@ -177,15 +177,36 @@ function cubeSizeControl(){
 function effectColor(field,title,color){
   const label=document.createElement('label'),input=document.createElement('input');
   input.type='color';input.value='#'+color.toString(16).padStart(6,'0');
-  input.oninput=()=>settings.colorChange={[field]:parseInt(input.value.slice(1),16)};
+  input.oninput=()=>{(settings.colorChange ||= {})[field]=parseInt(input.value.slice(1),16);};
   label.append(title+' ',input);$('knobs').append(label);
+  return label;
+}
+function clockColorControls(s){
+  const label=document.createElement('label'),select=document.createElement('select');
+  const modes=['Текущий цвет','Случайный при включении','Отдельный для каждого символа',
+    'Плавный перелив','Радуга по цифрам','Горизонтальная радуга','Вертикальная радуга','Диагональная радуга'];
+  modes.forEach((name,index)=>select.append(new Option(name,index)));
+  select.value=s.clockEffectMode??0;
+  label.append('Режим цвета ',select);$('knobs').append(label);
+  const base=effectColor('clockColor','Цвет часов',s.clockColor);
+  const names=['Десятки часов','Единицы часов','Двоеточие','Десятки минут','Единицы минут'];
+  const symbols=names.map((name,index)=>effectColor('clockSymbol'+index,name,s.clockSymbols?.[index]??s.clockColor));
+  function update(){
+    base.hidden=select.value!=='0';
+    symbols.forEach(control=>control.hidden=select.value!=='2');
+  }
+  select.onchange=()=>{
+    (settings.colorChange ||= {}).clockEffectMode=+select.value;
+    update();
+  };
+  update();
 }
 function show(s){
   settings=s;$('knobs').replaceChildren();
   const clock='clockColor' in s;
   if(s.speedEnabled!==false&&!clock)numeric('speed','Скорость',0,255);
   numeric('contrast','Яркость эффекта',10,255);
-  if(clock)effectColor('clockColor','Цвет часов',s.clockColor);
+  if(clock)clockColorControls(s);
   else if('lampColor' in s)effectColor('lampColor','Цвет лампы',s.lampColor);
   else if('cubeSize' in s)cubeSizeControl();
   else {

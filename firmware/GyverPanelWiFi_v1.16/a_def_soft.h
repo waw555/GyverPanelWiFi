@@ -714,6 +714,11 @@ bool     eepromModified = false;            // флаг: EEPROM изменен, 
 
 // ---------------------------------------------------------------
 
+constexpr uint8_t DEFAULT_CLOCK_CONTRAST = 133;
+constexpr uint16_t CLOCK_EFFECT_MODE_ADDR = 349;
+constexpr uint16_t CLOCK_SYMBOL_FLAGS_ADDR = 350;
+constexpr uint16_t CLOCK_SYMBOL_COLORS_ADDR = 351;
+constexpr uint8_t CLOCK_EFFECT_MODE_MAX = 7;
 constexpr uint32_t DEFAULT_LAMP_COLOR = 0xFFFFFF;
 constexpr uint8_t DEFAULT_LAMP_CONTRAST = 133; // 50% on the web slider (contrast 10–255).
 uint32_t globalColor      = DEFAULT_LAMP_COLOR;       // цвет панели в режиме "Лампа" по умолчанию

@@ -83,9 +83,10 @@ static void panelSettings(uint8_t effect) {
   doc["speedEnabled"] = panelEffectUsesSpeed(effect);
   if (effect == MC_FILL_COLOR) doc["lampColor"] = globalColor;
   if (effect == MC_CLOCK) {
-    const uint8_t hue = getScaleForEffect(MC_CLOCK);
-    const CRGB color = hue <= 1 ? CRGB::White : CRGB(CHSV(hue, 255, 255));
-    doc["clockColor"] = COLOR_MODE == 0 ? getColorInt(color) : globalClockColor;
+    doc["clockColor"] = clockStoredColor();
+    doc["clockEffectMode"] = clockEffectColorMode();
+    JsonArray colors = doc["clockSymbols"].to<JsonArray>();
+    for (uint8_t i = 0; i < 5; ++i) colors.add(clockSymbolColor(i));
   }
   if (panelWallEffectSupported(effect)) doc["wall"] = panelWallEffectEnabled(effect);
   if (effect == MC_CARDIOGRAM_SWEEP) doc["pause"] = cardiogramPauseSeconds();
@@ -138,14 +139,14 @@ void resetPanelEffect(uint8_t effect) {
   set_EffectTextOverlayUsage(effect, false);
   set_EffectClockOverlayUsage(effect, false);
   setPanelWallEffect(effect, false);
-  if (effect == MC_CLOCK) set_COLOR_MODE(0);
   if (effect == MC_FILL_COLOR) set_globalColor(DEFAULT_LAMP_COLOR);
   if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   const uint8_t density = effect == MC_FIRE ? 0 : (effect == MC_BALL ? min(5, minDim / 4) : 50);
   const uint8_t style = effect == MC_PAINTBALL || effect == MC_SWIRL ? 1 : 0;
   set_EffectSpeed(effect, D_EFFECT_SPEED);
-  set_EffectContrast(effect, effect == MC_FILL_COLOR ? DEFAULT_LAMP_CONTRAST : 128);
-  set_EffectScaleParam(effect, density);
+  set_EffectContrast(effect, effect == MC_FILL_COLOR ? DEFAULT_LAMP_CONTRAST :
+                             (effect == MC_CLOCK ? DEFAULT_CLOCK_CONTRAST : 128));
+  if (effect != MC_CLOCK) set_EffectScaleParam(effect, density);
   set_EffectScaleParam2(effect, style);
 }
 
@@ -529,6 +530,23 @@ static void panelWrite() {
         panelError(400, "Недопустимый цвет часов");
         return;
       }
+      const int clockMode = panelNumber("clockEffectMode", CLOCK_EFFECT_MODE_MAX);
+      if (panelHttp.hasArg("clockEffectMode") && (effect != MC_CLOCK || clockMode < 0)) {
+        panelError(400, "Недопустимый режим цвета часов");
+        return;
+      }
+      long clockSymbols[5] = {-1, -1, -1, -1, -1};
+      if (effect == MC_CLOCK) {
+        char key[] = "clockSymbol0";
+        for (uint8_t i = 0; i < 5; ++i) {
+          key[11] = '0' + i;
+          if (panelHttp.hasArg(key) && (!panelInteger(panelHttp.arg(key), clockSymbols[i]) ||
+              clockSymbols[i] < 0 || clockSymbols[i] > 0xFFFFFF)) {
+            panelError(400, "Недопустимый цвет символа часов");
+            return;
+          }
+        }
+      }
       long lampColor = -1;
       if (panelHttp.hasArg("lampColor") && (effect != MC_FILL_COLOR ||
           !panelInteger(panelHttp.arg("lampColor"), lampColor) || lampColor < 0 || lampColor > 0xFFFFFF)) {
@@ -557,6 +575,13 @@ static void panelWrite() {
       if (clockColor >= 0) {
         set_globalClockColor(clockColor);
         set_COLOR_MODE(3);
+      }
+      if (clockMode >= 0) {
+        if (effect == thisMode && clockMode == 1 && clockEffectColorMode() != 1) loadingFlag = true;
+        EEPROMwrite(CLOCK_EFFECT_MODE_ADDR, clockMode);
+      }
+      for (uint8_t i = 0; i < 5; ++i) {
+        if (clockSymbols[i] >= 0) saveClockSymbolColor(i, clockSymbols[i]);
       }
       if (lampColor >= 0) set_globalColor(lampColor);
       if (wall >= 0) setPanelWallEffect(effect, wall == 1);
