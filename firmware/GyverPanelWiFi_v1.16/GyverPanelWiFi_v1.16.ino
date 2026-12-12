@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.9")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.10")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -539,7 +539,36 @@ void setup() {
   setIdleTimer();
 }
 
+// This command is accepted only from the local UART.
+static void pollWifiSerialDiagnostics() {
+#if DEBUG_SERIAL == 1
+  static char command[sizeof("WIFI SHOW")];
+  static uint8_t length;
+  static bool overflow;
+  for (uint8_t read = 0; read < 32 && Serial.available(); ++read) {
+    const char c = Serial.read();
+    if (c == '\n' || c == '\r') {
+      command[length] = '\0';
+      if (!overflow && strcmp(command, "WIFI SHOW") == 0) {
+        Serial.print(F("[WiFi] SSID=«"));
+        Serial.print(ssid);
+        Serial.print(F("» password=«"));
+        Serial.print(pass);
+        Serial.println(F("»"));
+      }
+      length = 0;
+      overflow = false;
+    } else if (length < sizeof(command) - 1) {
+      command[length++] = c;
+    } else {
+      overflow = true;
+    }
+  }
+#endif
+}
+
 void loop() {
+  pollWifiSerialDiagnostics();
   pollPanelHttp();
   pollEffectSync();
   if (wifi_connected) {
@@ -579,7 +608,12 @@ void startWiFi(uint32_t waitTime) {
  
   // Пытаемся соединиться с роутером в сети
   if (ssid.length() > 0) {
-    DEBUGLN(F("[WiFi] credentials present; starting connection"));
+    DEBUG(F("[WiFi] SSID=["));
+    DEBUG(ssid);
+    DEBUG(F("], SSID bytes="));
+    DEBUG(ssid.length());
+    DEBUG(F(", password bytes="));
+    DEBUGLN(pass.length());
 
     if (IP_STA[0] + IP_STA[1] + IP_STA[2] + IP_STA[3] > 0) {
       WiFi.config(IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]),  // 192.168.0.106
@@ -610,6 +644,7 @@ void startWiFi(uint32_t waitTime) {
     uint32_t last_wifi_check = 0;
     int previousStatus = -1;
     while (!(stop_waiting || wifi_connected)) {
+      pollWifiSerialDiagnostics();
       delay(0);
       if (millis() - last_wifi_check > 250) {
         last_wifi_check = millis();

@@ -233,6 +233,14 @@ static void panelSaveNetwork() {
     panelError(500, "Ошибка сохранения пароля");
     return;
   }
+  if (getSsid() != name || getPass() != nextPassword) {
+    if (ssidChanged) putSsid(ssid);
+    if (nextPassword != pass) putPass(pass);
+    DEBUGLN(F("[WiFi] LittleFS credentials readback mismatch"));
+    panelError(500, "LittleFS вернула другие данные Wi-Fi");
+    return;
+  }
+  DEBUGLN(F("[WiFi] LittleFS credentials verified"));
   ssid = name;
   pass = nextPassword;
   EEPROM_string_write(PANEL_HOST_ADDR, hostname, PANEL_HOST_MAX);
