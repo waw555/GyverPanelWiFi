@@ -3825,7 +3825,7 @@ String getStateString(String keys) {
   // будет 0 и приложение на телефоне крашится. В этом случае отправляем параметры случайного эффекта, точно из списка.
   int8_t tmp_eff = thisMode;
   if (tmp_eff >= SPECIAL_EFFECTS_START) {
-    tmp_eff = random8(0, MAX_EFFECT - 1);
+    do { tmp_eff = random8(MAX_EFFECT); } while (removedEffect(tmp_eff));
   }
 
   // Строка keys содержит ключи запрашиваемых данных, разделенных знаком '|', например "CE|CC|CO|CK|NC|SC|C1|DC|DD|DI|NP|NT|NZ|NS|DW|OF"
@@ -4111,12 +4111,9 @@ void resetModesExt() {
 }
 
 void setEffect(uint8_t eff) {
+  if (removedEffect(eff) || (eff >= MAX_EFFECT && eff < SPECIAL_EFFECTS_START)) return;
   stopFrameEffect();
-
   resetModes();
-  if (eff >= MAX_EFFECT && eff < SPECIAL_EFFECTS_START) {
-    return;
-  }
   
   if (eff == MC_TEXT)
     loadingTextFlag = true;

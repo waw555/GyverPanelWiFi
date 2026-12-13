@@ -86,7 +86,7 @@ class Firmware:
 
     def select(self, effect):
         with self.lock:
-            if not 0 <= effect < len(self.effects):
+            if not 0 <= effect < len(self.effects) or not self.effects[effect]:
                 raise ValueError("Эффект отсутствует в загруженной прошивке")
             self.process.stdin.write(f"{effect}\n".encode())
             self.process.stdin.flush()
@@ -106,7 +106,7 @@ class Firmware:
         else:
             raise ValueError("Неизвестная операция")
         with self.config_lock, self.ready:
-            if not self.configuration or not 0 <= effect < len(self.effects):
+            if not self.configuration or not 0 <= effect < len(self.effects) or not self.effects[effect]:
                 raise ValueError("Настройки недоступны для загруженного образа")
             self.config_reply = None
             self.config_controls = None

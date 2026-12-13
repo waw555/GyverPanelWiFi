@@ -189,7 +189,7 @@ void set_temperature(int8_t value) {
 // SS thisMode
 // SQ thisMode
 void set_thisMode(int8_t value) {
-  if (thisMode == value) return;
+  if (thisMode == value || removedEffect(value)) return;
   
   bool valid = (value == -1) || (value >= 0 && value < MAX_EFFECT) || (value >= SPECIAL_EFFECTS_START);
   if (!valid) return;

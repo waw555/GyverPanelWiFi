@@ -94,9 +94,10 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 // чей индекс передается из приложения в контроллер матрицы для выбора, поэтому порядок должен соответствовать 
 // списку эффектов, определенному ниже
 
-#define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,Демо 2Arg,Демо Reel 100,Диско-стробоскоп," \
+// Пустые позиции сохраняют номера удалённых эффектов в EEPROM и протоколе.
+#define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,,,Диско-стробоскоп," \
   "Салют XY,Карта мерцания,Сегментная вывеска,Пульс палитр,Переход палитр," \
-  "Шоу по таймкоду,Плейлист по времени,Радуга и конфетти,Салют 2025,Аплодисменты"
+  ",,,Салют 2025,Аплодисменты"
 
 #define MATRIX_EFFECT_NAMES "Стая с притяжением,Взрыв стаи,Орбита искр,Прыгающие шарики," \
   "Фонтан стаи,Искажение волн,Два центра притяжения,Стая в движущемся окне," \
@@ -280,8 +281,13 @@ inline bool isImportedEffect(uint8_t effect) {
   return effect >= MC_CIRCUS_MARQUEE && effect < MAX_EFFECT;
 }
 
+inline bool removedEffect(int effect) {
+  return effect == MC_DEMO2ARG || effect == MC_DEMO100 || effect == MC_TIMECODE_SHOW ||
+         effect == MC_TIMED_PLAYLIST || effect == MC_SIMULTANEOUS_PATTERNS;
+}
+
 inline bool defaultEffectUsage(uint8_t effect) {
-  return effect != MC_DISCO_STROBE && effect != MC_MARQUEE_OVERLAY;
+  return !removedEffect(effect) && effect != MC_DISCO_STROBE && effect != MC_MARQUEE_OVERLAY;
 }
 
 #define MAX_SPEC_EFFECT         11         // количество эффектов быстрого доступа определенных в прошивке -> 0..10

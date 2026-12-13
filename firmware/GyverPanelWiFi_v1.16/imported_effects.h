@@ -227,25 +227,6 @@ void fireworksXYRoutine() {
   }
 }
 
-// 75/76 «Радуга и конфетти» (MC_SIMULTANEOUS_PATTERNS).
-// Радужный фон и конфетти работают одновременно.
-// Скорость меняет шаг кадров; параметры слоёв встроены.
-void simultaneousPatternsRoutine() {
-  static uint8_t hue;
-  if (loadingFlag) {
-    loadingFlag = false;
-    hue = 0;
-    FastLED.clear();
-  }
-  const uint16_t left = NUM_LEDS / 4;
-  if (left != 0) {
-    fadeToBlackBy(leds, left, 30);
-    leds[random16(left)] += CHSV(hue - 32 + random8(64), 200, 255);
-  }
-  const uint16_t right = min(NUM_LEDS, uint32_t(left + 2));
-  fill_rainbow(leds + right, NUM_LEDS - right, hue--, 17);
-}
-
 // 70/71 «Сегментная вывеска» (MC_MARQUEE_OVERLAY).
 // Движущаяся многосегментная цветная вывеска.
 // Скорость меняет интервал кадров; P1/P2 отсутствуют. Автосмена по умолчанию выключена.
@@ -895,151 +876,14 @@ void paletteWavesRoutine() {
   importedColorWaves(leds, NUM_LEDS, current, reset);
 }
 
-enum class ImportedPattern : uint8_t { Rainbow, Glitter, Confetti, Sinelon, Juggle, Beat, Applause, Fade };
-
-static void renderImportedPattern(ImportedPattern pattern, uint8_t hue, uint8_t arg1, uint8_t arg2) {
-  switch (pattern) {
-    case ImportedPattern::Rainbow:
-    case ImportedPattern::Glitter:
-      fill_rainbow(leds, NUM_LEDS, hue, arg1);
-      if (random8() < arg2) leds[random16(NUM_LEDS)] += CRGB::White;
-      break;
-    case ImportedPattern::Confetti:
-      fadeToBlackBy(leds, NUM_LEDS, arg2);
-      leds[random16(NUM_LEDS)] += CHSV(hue + random8(arg1), 200, 255);
-      break;
-    case ImportedPattern::Sinelon:
-      fadeToBlackBy(leds, NUM_LEDS, arg2);
-      leds[beatsin16(arg1, 0, NUM_LEDS - 1)] += CHSV(hue, 255, 192);
-      break;
-    case ImportedPattern::Juggle: {
-      fadeToBlackBy(leds, NUM_LEDS, arg1 == 8 && arg2 == 7 ? 20 : 100);
-      uint8_t color = 0;
-      for (uint8_t i = 0; i < arg1; ++i, color += 256 / arg1) {
-        leds[beatsin16(arg2 + i, 0, NUM_LEDS - 1)] |= CHSV(color, 200, 255);
-      }
-      break;
-    }
-    case ImportedPattern::Beat: {
-      const CRGBPalette16 palette(PartyColors_p);
-      const uint8_t beat = beatsin8(arg1, 64, 255);
-      for (uint16_t i = 0; i < NUM_LEDS; ++i) {
-        const uint8_t level = arg2 == 0 ? beat - hue + i * 10 : beat;
-        leds[i] = ColorFromPalette(palette, hue + i * (arg2 ? arg2 : 2), level);
-      }
-      break;
-    }
-    case ImportedPattern::Applause: {
-      fadeToBlackBy(leds, NUM_LEDS, 32);
-      CRGB blue = CHSV(random8(HUE_BLUE, HUE_PURPLE), 255, arg1);
-      leds[random16(NUM_LEDS)] = blue;
-      leds[random16(NUM_LEDS)] = CRGB(arg1, arg1, arg1);
-      break;
-    }
-    case ImportedPattern::Fade:
-      fadeToBlackBy(leds, NUM_LEDS, arg1);
-      break;
-  }
-}
-
-struct ImportedCue {
-  uint32_t endMs;
-  ImportedPattern pattern;
-  uint8_t arg1;
-  uint8_t arg2;
-};
-
-static const ImportedCue demo100Cues[] = {
-  {10000, ImportedPattern::Rainbow, 7, 0}, {20000, ImportedPattern::Glitter, 7, 80},
-  {30000, ImportedPattern::Confetti, 64, 10}, {40000, ImportedPattern::Sinelon, 13, 20},
-  {50000, ImportedPattern::Juggle, 8, 7}, {60000, ImportedPattern::Beat, 62, 0},
-};
-
-static const ImportedCue demo2ArgCues[] = {
-  {8000, ImportedPattern::Rainbow, 5, 0}, {16000, ImportedPattern::Glitter, 10, 80},
-  {24000, ImportedPattern::Sinelon, 13, 10}, {32000, ImportedPattern::Sinelon, 7, 1},
-  {40000, ImportedPattern::Beat, 62, 3}, {48000, ImportedPattern::Beat, 125, 7},
-  {56000, ImportedPattern::Beat, 15, 1}, {64000, ImportedPattern::Confetti, 96, 30},
-  {72000, ImportedPattern::Confetti, 16, 3}, {80000, ImportedPattern::Juggle, 3, 7},
-  {88000, ImportedPattern::Juggle, 8, 13},
-};
-
-static const ImportedCue timedCues[] = {
-  {5000, ImportedPattern::Confetti, 64, 10}, {15000, ImportedPattern::Juggle, 8, 7},
-  {25000, ImportedPattern::Beat, 62, 0}, {30000, ImportedPattern::Glitter, 7, 80},
-  {35000, ImportedPattern::Juggle, 8, 7}, {45000, ImportedPattern::Applause, 255, 0},
-  {48000, ImportedPattern::Fade, 10, 0},
-};
-
-template <size_t Count>
-static void runImportedPlaylist(const ImportedCue (&cues)[Count], uint32_t elapsed, uint8_t hue) {
-  const uint32_t position = elapsed % cues[Count - 1].endMs;
-  for (const auto& cue : cues) {
-    if (position < cue.endMs) {
-      renderImportedPattern(cue.pattern, hue, cue.arg1, cue.arg2);
-      return;
-    }
-  }
-}
-
-void importedShowRoutine(uint8_t mode) {
-  static uint32_t started;
-  static uint8_t frameHue, index;
+// «Аплодисменты». Синие и белые искры вспыхивают и постепенно затухают.
+// Скорость управляет интервалом кадров.
+void applauseRoutine() {
   if (loadingFlag) {
     loadingFlag = false;
-    started = millis();
-    frameHue = index = 0;
     FastLED.clear();
   }
-  const uint32_t elapsed = millis() - started;
-  const uint8_t hue = elapsed / 20;
-  // 66/67 «Демо Reel 100» (MC_DEMO100).
-  // Карусель анимаций из Demo Reel 100.
-  // Скорость влияет на частоту кадров; длительности сцен заданы кодом.
-  if (mode == MC_DEMO100) {
-    runImportedPlaylist(demo100Cues, elapsed, hue);
-  // 65/66 «Демо 2Arg» (MC_DEMO2ARG).
-  // Последовательность сцен FastLED с аргументами шаблонов.
-  // Скорость влияет на частоту кадров, сцены и аргументы заданы таблицей.
-  } else if (mode == MC_DEMO2ARG) {
-    runImportedPlaylist(demo2ArgCues, elapsed, ++frameHue);
-  // 74/75 «Плейлист по времени» (MC_TIMED_PLAYLIST).
-  // Плейлист рисует разные шаблоны через заданные интервалы.
-  // Настройки сцен находятся в таблице; скорость меняет частоту кадров.
-  } else if (mode == MC_TIMED_PLAYLIST) {
-    runImportedPlaylist(timedCues, elapsed, hue);
-  // 77/78 «Аплодисменты» (MC_APPLAUSE).
-  // Шоу из конфетти, бегущих точек, световых вспышек и цветных сцен.
-  // Скорость меняет отрисовку, порядок сцен и цвета зашиты в сценарий.
-  } else if (mode == MC_APPLAUSE) {
-    renderImportedPattern(ImportedPattern::Applause, hue, 255, 0);
-  // 73/74 «Шоу по таймкоду» (MC_TIMECODE_SHOW).
-  // Сцены переключаются по фиксированным отметкам времени.
-  // Таблица сигналов хранит сценарий; ползунок скорости меняет частоту отрисовки, время сцен
-  // считается по millis().
-  } else if (elapsed < 5000) {
-    FastLED.clear();
-  } else if (elapsed < 55000) {
-    const uint8_t next = (elapsed < 10000) ? 0 : (elapsed < 15000) ? 1 :
-      (elapsed < 20000) ? 2 : (elapsed < 25000) ? 3 : (elapsed < 30750) ? 4 :
-      (elapsed < 40000) ? 5 : (elapsed < 45000) ? 6 : (elapsed < 50500) ? 7 : 8;
-    const bool changed = next != index;
-    index = next;
-    switch (next) {
-      case 0:
-      case 5: renderImportedPattern(ImportedPattern::Confetti,
-                elapsed >= 35000 ? uint8_t(HUE_PINK + (elapsed - 35000) / 20) : hue, 64, 10); break;
-      case 1:
-      case 4: renderImportedPattern(ImportedPattern::Juggle, hue, 8, 7); break;
-      case 2: renderImportedPattern(ImportedPattern::Glitter, hue, 7, 80); break;
-      case 3: renderImportedPattern(ImportedPattern::Beat, hue, 62, 0); break;
-      case 6: if (changed) fill_solid(leds, NUM_LEDS, CRGB::Red); break;
-      case 7: if (changed) fill_solid(leds, NUM_LEDS, CRGB::Blue); break;
-      case 8: fadeToBlackBy(leds, NUM_LEDS, 1); break;
-    }
-  } else if (elapsed < 80000) {
-    renderImportedPattern(ImportedPattern::Applause, hue, 255 >> ((elapsed - 55000) / 5000), 0);
-  } else {
-    fadeToBlackBy(leds, NUM_LEDS, 1);
-  }
+  fadeToBlackBy(leds, NUM_LEDS, 32);
+  leds[random16(NUM_LEDS)] = CHSV(random8(HUE_BLUE, HUE_PURPLE), 255, 255);
+  leds[random16(NUM_LEDS)] = CRGB::White;
 }

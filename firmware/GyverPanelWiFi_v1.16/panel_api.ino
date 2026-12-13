@@ -441,6 +441,10 @@ static void panelWrite() {
 
   const String action = panelHttp.arg("action");
   const int effect = panelNumber("id", MAX_EFFECT - 1);
+  if ((action == "select" || action == "effect" || action == "reset") && removedEffect(effect)) {
+    panelError(404, "Эффект удалён");
+    return;
+  }
   if (action == "wiringTest" || action == "stopWiringTest") {
     if (action == "wiringTest") startPanelWiringTest();
     else stopPanelWiringTest();
@@ -880,6 +884,7 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/effect", HTTP_GET, []() {
     const int effect = panelNumber("id", MAX_EFFECT - 1);
     if (effect < 0) panelError(400, "Invalid effect ID");
+    else if (removedEffect(effect)) panelError(404, "Эффект удалён");
     else panelSettings(effect);
   });
   panelHttp.on("/api/v1/control", HTTP_POST, panelWrite);

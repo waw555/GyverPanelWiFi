@@ -58,7 +58,7 @@ async function request(path, options) {
 function setEffects(effects) {
   if (effects.join(",") !== names.join(",")) {
     names = effects;
-    get("effect").replaceChildren(...names.map((name, id) => new Option(id + " · " + name.trim(), id)));
+    get("effect").replaceChildren(...names.flatMap((name, id) => name.trim() ? [new Option(id + " · " + name.trim(), id)] : []));
   }
   get("effect").disabled = get("apply").disabled = !effects.length;
 }

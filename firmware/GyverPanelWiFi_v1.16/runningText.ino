@@ -785,7 +785,7 @@ String processMacrosInText(const String text) {
       
       // Преобразовать строку в число
       idx = tmp.length() > 0 ? tmp.toInt() : -1;
-      specialTextEffect = idx >= 0 && idx < MAX_EFFECT ? idx : -1;
+      specialTextEffect = idx >= 0 && idx < MAX_EFFECT && !removedEffect(idx) ? idx : -1;
 
       idx = tmp1.length() > 0 ? tmp1.toInt() : -1;
       specialTextEffectParam = idx >= 0 ? idx : -1;

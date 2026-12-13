@@ -4654,19 +4654,14 @@ void processImportedEffect(uint8_t mode) {
     case MC_MARQUEE_OVERLAY: marqueeOverlayRoutine(); break;
     case MC_PALETTE_BEAT: paletteBeatRoutine(); break;
     case MC_PALETTE_CROSSFADE: paletteCrossfadeRoutine(); break;
-    case MC_SIMULTANEOUS_PATTERNS: simultaneousPatternsRoutine(); break;
     case MC_FIREWORKS_2025: matrix2025FireworksRoutine(); break;
-    default: importedShowRoutine(mode); break;
+    case MC_APPLAUSE: applauseRoutine(); break;
   }
 }
 
 uint8_t importedEffectInterval(uint8_t mode) {
   if (mode >= MC_MATRIX_ATTRACT) return 25;
   switch (mode) {
-    case MC_DEMO100:
-    case MC_DEMO2ARG:
-    case MC_TIMECODE_SHOW:
-    case MC_TIMED_PLAYLIST:
     case MC_APPLAUSE: return 1000 / 120;
     case MC_COLOR_WAVES:
     case MC_MAP_TWINKLE: return 20;

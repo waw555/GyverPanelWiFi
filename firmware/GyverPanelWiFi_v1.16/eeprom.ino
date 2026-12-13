@@ -738,7 +738,7 @@ void putEffectParams(uint8_t effect, uint8_t spd, bool use, bool use_text_overla
 }
 
 bool getEffectUsage(uint8_t effect) {
-  if (effect >= MAX_EFFECT) return false;
+  if (effect >= MAX_EFFECT || removedEffect(effect)) return false;
   uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   return (value & 0x01) != 0;                                  // b0 - использовать эффект в демо-режиме
 }
@@ -1050,8 +1050,9 @@ uint8_t getDawnDuration() {
   return constrain(EEPROMread(21),1,59);
 }
 
-uint8_t getAlarmEffect() { 
-  return EEPROMread(22);
+uint8_t getAlarmEffect() {
+  const uint8_t effect = EEPROMread(22);
+  return removedEffect(effect) ? MC_DAWN_ALARM : effect;
 }
 
 uint8_t getAlarmDuration() { 
@@ -1246,7 +1247,7 @@ void putAM1minute(uint8_t minute) {
 
 int8_t getAM1effect() {
   int8_t value = (int8_t)EEPROMread(35);
-  if (value < -3) value = -3;
+  if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
@@ -1288,7 +1289,7 @@ void putAM2minute(uint8_t minute) {
 
 int8_t getAM2effect() {
   int8_t value = (int8_t)EEPROMread(38);
-  if (value < -3) value = -3;
+  if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
@@ -1330,7 +1331,7 @@ void putAM3minute(uint8_t minute) {
 
 int8_t getAM3effect() {
   int8_t value = (int8_t)EEPROMread(163);
-  if (value < -3) value = -3;
+  if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
@@ -1372,7 +1373,7 @@ void putAM4minute(uint8_t minute) {
 
 int8_t getAM4effect() {
   int8_t value = (int8_t)EEPROMread(166);
-  if (value < -3) value = -3;
+  if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
@@ -1384,7 +1385,7 @@ void putAM4effect(int8_t effect) {
 
 int8_t getAM5effect() {
   int8_t value = (int8_t)EEPROMread(243);
-  if (value < -3) value = -3;
+  if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
@@ -1396,7 +1397,7 @@ void putAM5effect(int8_t effect) {
 
 int8_t getAM6effect() {
   int8_t value = (int8_t)EEPROMread(248);
-  if (value < -3) value = -3;
+  if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
@@ -1407,7 +1408,8 @@ void putAM6effect(int8_t effect) {
 }
 
 int8_t getCurrentManualMode() {
-  return (int8_t)EEPROMread(29);
+  const int8_t effect = EEPROMread(29);
+  return removedEffect(effect) ? MC_CLOCK : effect;
 }
 
 void putCurrentManualMode(int8_t mode) {

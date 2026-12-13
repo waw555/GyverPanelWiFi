@@ -453,7 +453,7 @@ function renderPreferences(state,names){
       const input=document.createElement(useSelect?'select':'input'), button=document.createElement('button');
       if(useSelect){
         if(schedule) input.append(new Option('Выключить панель',-2),new Option('Ночные часы',-1),new Option('Пропустить',-3),new Option('Случайный эффект',0));
-        names.slice(0,schedule?-1:names.length).forEach((name,index)=>input.append(new Option(name,schedule?index+1:index)));
+        names.slice(0,schedule?-1:names.length).forEach((name,index)=>{if(name)input.append(new Option(name,schedule?index+1:index));});
         input.value=initial;
       }else if(day){
         input.type='time';input.required=true;
@@ -528,6 +528,6 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>$('effects').append(new Option(name,id)));if(state.effect>=0&&state.effect<$('effects').length)$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
+run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});if(names.split(',')[state.effect])$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
 </script></html>
 )PANEL";

@@ -241,8 +241,14 @@ class EffectEditor:
     def attach(self, client, effects, selected, configuration=True):
         self.client = client
         self.configuration = configuration
-        self.choice.configure(values=effects, state="readonly")
-        self.choice.current(selected if selected is not None and 0 <= selected < len(effects) else 0)
+        self.effect_ids = [effect for effect, name in enumerate(effects) if name]
+        self.choice.configure(values=[effects[effect] for effect in self.effect_ids], state="readonly")
+        if not self.effect_ids:
+            self.choice.set("")
+            self.enable.configure(state="disabled")
+            self.clear()
+            return
+        self.choice.current(self.effect_ids.index(selected) if selected in self.effect_ids else 0)
         self.enable.configure(state="normal")
         if configuration:
             self.read()
@@ -255,18 +261,22 @@ class EffectEditor:
             widget.destroy()
         self.controls = {}
 
+    def selected_effect(self):
+        index = self.choice.current()
+        return self.effect_ids[index] if index >= 0 else None
+
     def read(self, _event=None):
         if self.client and self.configuration:
-            effect, client = self.choice.current(), self.client
+            effect, client = self.selected_effect(), self.client
             self.run(lambda: client.settings(effect), self.populate)
 
     def select(self):
         if self.client:
-            effect, client = self.choice.current(), self.client
+            effect, client = self.selected_effect(), self.client
             self.run(lambda: client.select(effect), lambda _result: None)
 
     def populate(self, settings):
-        if settings["id"] != self.choice.current():
+        if settings["id"] != self.selected_effect():
             return
         self.clear()
         self.values = settings
@@ -311,7 +321,7 @@ class EffectEditor:
         self.edit("write", values)
 
     def edit(self, action, values=None):
-        effect, client = self.choice.current(), self.client
+        effect, client = self.selected_effect(), self.client
         self.run(lambda: client.settings(effect, action, values), self.populate)
 
 
