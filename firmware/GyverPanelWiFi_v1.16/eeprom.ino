@@ -127,6 +127,7 @@ void loadSettings() {
   //  368-377 - режим и цвет кубика, цвет огня, площадь Рубика
   //  378-387 - настройки The Matrix и Салют 2
   //  388-395 - цвета Звёзд и Шторы
+  //  396 - инициализация переиспользованных ячеек эффектов
   //  ...
   //**399 - не используется
   //  400 - 400+(Nэфф*5)   - скорость эффекта
@@ -156,7 +157,23 @@ void loadSettings() {
   // Инициализировано ли EEPROM
   bool isInitialized = EEPROMread(0) == EEPROM_OK;  
   
-  if (isInitialized) {    
+  if (isInitialized) {
+    // Older builds stored demos in these slots. Give the new effects fresh
+    // settings and detach any legacy schedule selections before loading them.
+    if (EEPROMread(REUSED_EFFECTS_MARKER_ADDR) != REUSED_EFFECTS_MARKER) {
+      for (uint8_t effect : {MC_CHRISTMAS_TREE, MC_TENNIS_DEMO, MC_NEON_TORUS, MC_CRYSTAL_3D}) {
+        putEffectParams(effect, defaultEffectSpeed(effect), defaultEffectUsage(effect), false, false,
+                        defaultEffectDensity(effect), defaultEffectStyle(effect), defaultEffectContrast(effect));
+      }
+      for (uint16_t address : {35, 38, 163, 166, 243, 248}) {
+        const int8_t selected = EEPROMread(address);
+        if (selected > 0 && isNewPanelEffect(selected - 1)) EEPROMwrite(address, uint8_t(-3));
+      }
+      if (isNewPanelEffect(EEPROMread(22))) EEPROMwrite(22, MC_DAWN_ALARM);
+      if (isNewPanelEffect(EEPROMread(29))) EEPROMwrite(29, MC_CLOCK);
+      EEPROMwrite(REUSED_EFFECTS_MARKER_ADDR, REUSED_EFFECTS_MARKER);
+      saveSettings();
+    }
 
     mapWIDTH          = getMatrixMapWidth();
     mapHEIGHT         = getMatrixMapHeight();
@@ -328,6 +345,7 @@ void loadSettings() {
     // Значения переменных по умолчанию определяются в месте их объявления - в файле a_def_soft.h
     // Здесь выполняются только инициализация массивов и некоторых специальных параметров
     clearEEPROM();
+    EEPROMwrite(REUSED_EFFECTS_MARKER_ADDR, REUSED_EFFECTS_MARKER);
 
     for (uint8_t i=0; i<MAX_EFFECT; i++) {
       effectScaleParam[i]  = defaultEffectDensity(i);

@@ -433,6 +433,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE:
     case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_STARS: case MC_STARS2: case MC_TRAFFIC:
     case MC_DAWN_ALARM: case MC_LIGHTERS2: case MC_LIGHTERS3: case MC_TWINKLE:
+    case MC_CHRISTMAS_TREE: case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_CRYSTAL_3D:
     case MC_RAINBOW2: case MC_RAINBOW3: case MC_CIRCUS_MARQUEE: case MC_COLOR_WAVES:
     case MC_DISCO_STROBE: case MC_FIREWORKS_XY: case MC_FIREWORKS_GLITTER: case MC_MAP_TWINKLE:
     case MC_MARQUEE_OVERLAY: case MC_PALETTE_BEAT: case MC_PALETTE_CROSSFADE: case MC_FIREWORKS_2025:
@@ -466,6 +467,7 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_FILL_COLOR) return DEFAULT_LAMP_CONTRAST;
   if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
   if (mode == MC_CIRCUS_MARQUEE) return 108;
+  if (isNewPanelEffect(mode)) return 133;
   if (mode == MC_STARS2) return 157;
   if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER) return 255;
   if ((mode >= MC_BALL && mode <= MC_TRAFFIC) ||
@@ -480,6 +482,8 @@ uint8_t defaultEffectDensity(uint8_t mode) {
       const uint8_t range = cubeMaxSize() - 2;
       return range ? (255 + range / 2) / range : 0;
     }
+    case MC_CHRISTMAS_TREE: return effectPercent(65);
+    case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_CRYSTAL_3D: return effectPercent(50);
     case MC_RAINBOW: return effectPercent(70);
     case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_ANALYZER: case MC_RUBIK: return effectPercent(50);
     case MC_STARFALL: return 255 - effectPercent(50);
@@ -4647,8 +4651,13 @@ void draw() {
 #include "generative_effects.h"
 #include "radar_dna_effects.h"
 #include "projection_effects.h"
+#include "seasonal_effects.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (isNewPanelEffect(mode)) {
+    renderNewPanelEffect(mode);
+    return;
+  }
   if (mode == MC_FIREWORKS_GLITTER) {
     fireworksXYRoutine(true);
     nscale8(leds, NUM_LEDS, getEffectContrastValue(mode));

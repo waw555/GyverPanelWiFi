@@ -740,6 +740,8 @@ void setTimersForMode(uint8_t aMode) {
     effectTimer.setInterval(20);
   } else if (aMode == MC_BRIAN_RAINBOW) {
     effectTimer.setInterval(1000 / 60);
+  } else if (isNewPanelEffect(aMode)) {
+    effectTimer.setInterval(28);
   } else if (isImportedEffect(aMode)) {
     const uint16_t interval = importedEffectInterval(aMode);
     const uint8_t speed = getEffectSpeedValue(aMode);

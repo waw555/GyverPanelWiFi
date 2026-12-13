@@ -95,9 +95,9 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 // списку эффектов, определенному ниже
 
 // Пустые позиции сохраняют номера удалённых эффектов в EEPROM и протоколе.
-#define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,,,Диско-стробоскоп," \
+#define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,Ёлочка,Теннис,Диско-стробоскоп," \
   "Салют,Карта мерцания,Сегментная вывеска,Пульс палитр,Переход палитр," \
-  ",,,Салют 3,Аплодисменты"
+  "Неоновый тор 3D,Кристалл 3D,,Салют 3,Аплодисменты"
 
 #define MATRIX_EFFECT_NAMES "Стая с притяжением,Взрыв стаи,Орбита искр,Прыгающие шарики," \
   "Фонтан стаи,Искажение волн,Два центра притяжения,Стая в движущемся окне," \
@@ -205,16 +205,16 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 
 #define MC_CIRCUS_MARQUEE               (MC_BRIAN_RAINBOW + 1)
 #define MC_COLOR_WAVES                  (MC_BRIAN_RAINBOW + 2)
-#define MC_DEMO2ARG                     (MC_BRIAN_RAINBOW + 3)
-#define MC_DEMO100                      (MC_BRIAN_RAINBOW + 4)
+#define MC_CHRISTMAS_TREE                     (MC_BRIAN_RAINBOW + 3)
+#define MC_TENNIS_DEMO                      (MC_BRIAN_RAINBOW + 4)
 #define MC_DISCO_STROBE                 (MC_BRIAN_RAINBOW + 5)
 #define MC_FIREWORKS_XY                 (MC_BRIAN_RAINBOW + 6)
 #define MC_MAP_TWINKLE                  (MC_BRIAN_RAINBOW + 7)
 #define MC_MARQUEE_OVERLAY              (MC_BRIAN_RAINBOW + 8)
 #define MC_PALETTE_BEAT                 (MC_BRIAN_RAINBOW + 9)
 #define MC_PALETTE_CROSSFADE            (MC_BRIAN_RAINBOW + 10)
-#define MC_TIMECODE_SHOW                (MC_BRIAN_RAINBOW + 11)
-#define MC_TIMED_PLAYLIST               (MC_BRIAN_RAINBOW + 12)
+#define MC_NEON_TORUS                (MC_BRIAN_RAINBOW + 11)
+#define MC_CRYSTAL_3D               (MC_BRIAN_RAINBOW + 12)
 #define MC_SIMULTANEOUS_PATTERNS        (MC_BRIAN_RAINBOW + 13)
 #define MC_FIREWORKS_2025               (MC_BRIAN_RAINBOW + 14)
 #define MC_APPLAUSE                     (MC_BRIAN_RAINBOW + 15)
@@ -273,6 +273,8 @@ constexpr uint16_t EXTRA_EFFECT_EEPROM = 323;
 constexpr uint16_t NEW_EFFECT_EEPROM = 378;
 constexpr uint16_t STARS_COLOR_ADDR = 388;
 constexpr uint16_t CURTAIN_COLOR_ADDR = 392;
+constexpr uint16_t REUSED_EFFECTS_MARKER_ADDR = 396;
+constexpr uint8_t REUSED_EFFECTS_MARKER = 0xA7;
 static_assert(EXTRA_EFFECT_EEPROM + (MC_MATRIX_LEGACY - EFFECT_BASE_SLOTS) * 5 <= 328,
               "Legacy extension overlaps synchronization settings");
 static_assert(NEW_EFFECT_EEPROM + (MAX_EFFECT - MC_MATRIX_LEGACY) * 5 <= STARS_COLOR_ADDR,
@@ -289,9 +291,13 @@ inline bool isImportedEffect(uint8_t effect) {
   return effect >= MC_CIRCUS_MARQUEE && effect < MAX_EFFECT && effect != MC_MATRIX_LEGACY;
 }
 
+inline bool isNewPanelEffect(int effect) {
+  return effect == MC_CHRISTMAS_TREE || effect == MC_TENNIS_DEMO ||
+         effect == MC_NEON_TORUS || effect == MC_CRYSTAL_3D;
+}
+
 inline bool removedEffect(int effect) {
-  return effect == MC_DEMO2ARG || effect == MC_DEMO100 || effect == MC_TIMECODE_SHOW ||
-         effect == MC_TIMED_PLAYLIST || effect == MC_SIMULTANEOUS_PATTERNS ||
+  return effect == MC_SIMULTANEOUS_PATTERNS ||
          effect == MC_MATRIX_CHAOS || effect == MC_GENERATIVE_FIRST + 1 || effect == MC_GENERATIVE_FIRST + 2;
 }
 

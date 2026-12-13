@@ -215,8 +215,17 @@ void renderPanelTravel(uint8_t mode) {
   // Паровоз с вагонами движется справа налево над рельсами.
   // P1 — число вагонов (1–3), P2 — оттенок состава. Скорость регулирует шаг перемещения.
   // Поддерживает общее полотно.
-  static const char locomotive[][9] = {"..S..SS.", "..R..BR.", "HHBBWBBD", "BBBBBBBD", ".D.D..D."};
-  static const char carriage[][8] = {".BBBBB.", "BWWWWWB", "BBBBBBB", ".D...D."};
+  static const char locomotive[][11] = {
+    "..S..SS...", ".SS....SS.", "..R...BBB.", "..B...BWB.",
+    "HHBBBBBWB.", "BBBBBBBBBD", ".DD.DD.DD."
+  };
+  static const char carriage[][10] = {
+    "..BBBBB..", ".BBBBBBB.", "BWWBWBWWB", "BBBBBBBBB", ".DD...DD."
+  };
+  constexpr int engineWidth = sizeof(locomotive[0]) - 1;
+  constexpr int carStep = sizeof(carriage[0]);
+  constexpr int engineHeight = sizeof(locomotive) / sizeof(locomotive[0]);
+  constexpr int carHeight = sizeof(carriage) / sizeof(carriage[0]);
   // 119/120 «Самолёт» (MC_AIRPLANE).
   // Самолёт с крыльями и огнями летит справа налево.
   // P2 — оттенок корпуса, P1 отсутствует. Скорость регулирует шаг перемещения. Поддерживает
@@ -226,13 +235,13 @@ void renderPanelTravel(uint8_t mode) {
   const uint8_t hue = getEffectScaleParamValue2(mode);
   const uint8_t light = getEffectContrastValue(mode);
   const uint8_t cars = 1 + density / 86;
-  const int length = mode == MC_TRAIN ? 8 + cars * 8 : 11;
+  const int length = mode == MC_TRAIN ? engineWidth + cars * carStep : 11;
   const uint16_t stepTime = 45 + uint16_t(getEffectSpeedValue(mode)) * 2;
   const uint32_t duration = uint32_t(width + length + 4) * stepTime;
   const uint32_t elapsed = (now - start) % duration;
   start = now - elapsed;
   const int nose = width + 1 - int(elapsed / stepTime);
-  const int baseline = mode == MC_TRAIN ? max(0, int(pHEIGHT) / 5) : max(0, (int(pHEIGHT) - 7) / 2);
+  const int baseline = mode == MC_TRAIN ? max(0, (int(pHEIGHT) - engineHeight) / 3) : max(0, (int(pHEIGHT) - 7) / 2);
   FastLED.clear();
   uint8_t *rgb = wallTx + wallwire::headerSize;
   for (uint8_t y = 0; y < pHEIGHT; ++y) {
@@ -241,10 +250,12 @@ void renderPanelTravel(uint8_t mode) {
       const int offset = x - nose;
       char pixel = '.';
       if (mode == MC_TRAIN) {
-        if (offset >= 0 && offset < 8 && row >= 0 && row < 5) pixel = locomotive[4 - row][offset];
-        if (offset >= 8 && offset < length && row >= 0 && row < 4) {
-          const int carX = (offset - 8) % 8;
-          pixel = carX == 0 ? (row == 1 ? 'D' : '.') : carriage[3 - row][carX - 1];
+        if (offset >= 0 && offset < engineWidth && row >= 0 && row < engineHeight) {
+          pixel = locomotive[engineHeight - 1 - row][offset];
+        }
+        if (offset >= engineWidth && offset < length && row >= 0 && row < carHeight) {
+          const int carX = (offset - engineWidth) % carStep;
+          pixel = carX == 0 ? (row == 1 ? 'D' : '.') : carriage[carHeight - 1 - row][carX - 1];
         }
       } else if (offset >= 0 && offset < 11 && row >= 0 && row < 7) {
         pixel = aircraft[6 - row][offset];
