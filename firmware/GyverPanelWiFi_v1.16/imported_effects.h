@@ -12,7 +12,7 @@ void circusMarqueeRoutine() {
     FastLED.clear();
   }
   fadeUsingColor(leds, NUM_LEDS, CRGB(200, 185, 150));
-  const uint8_t step = (millis() / 252) % 3;
+  const uint8_t step = (millis() / map(255-getEffectSpeedValue(MC_CIRCUS_MARQUEE), 0, 255, 680, 85)) % 3;
   for (uint16_t i = 0; i < NUM_LEDS; ++i) {
     if ((i + 1) % 3 != step) leds[i] += CRGB(80, 50, 20);
   }
@@ -59,9 +59,11 @@ void paletteBeatRoutine() {
   const CRGBPalette16 rainbow(RainbowColors_p);
   const CRGBPalette16 red(CRGB::Red);
   CRGBPalette16 mixed;
-  const uint8_t amount = cubicwave8(beat8(60));
+  const uint8_t bpm = map8(255 - getEffectSpeedValue(MC_PALETTE_BEAT), 12, 120);
+  const uint8_t pulse = beat8(bpm);
+  const uint8_t amount = cubicwave8(pulse);
   for (uint8_t i = 0; i < 16; ++i) mixed[i] = blend(rainbow[i], red[i], amount);
-  fill_palette(leds, NUM_LEDS, millis() / 2, 7, mixed, 255, LINEARBLEND);
+  fill_palette(leds, NUM_LEDS, pulse, 7, mixed, 255, LINEARBLEND);
 }
 
 // 72/73 «Переход палитр» (MC_PALETTE_CROSSFADE).
@@ -180,7 +182,7 @@ struct ImportedParticle {
 // 68/69 «Салют XY» (MC_FIREWORKS_XY).
 // Салют с запуском и разлётом искр по логическим координатам.
 // Скорость меняет шаг кадров; траектория, сила и цвет задаются алгоритмом.
-void fireworksXYRoutine() {
+void fireworksXYRoutine(bool glitter) {
   static ImportedParticle shell;
   static ImportedParticle sparks[12];
   static uint16_t launchCountdown;
@@ -218,12 +220,15 @@ void fireworksXYRoutine() {
     if (!spark.active) continue;
     spark.x += spark.vx;
     spark.y += spark.vy;
-    spark.vy -= 3;
-    spark.color.nscale8(247);
+    spark.vy -= glitter ? 1 : 3;
+    spark.color.nscale8(glitter ? 251 : 247);
     if (!spark.color || spark.y < 0 || spark.x < 0 || spark.x >= int32_t(pWIDTH) * 256) {
       spark.active = false;
     }
     spark.plot();
+    if (glitter && spark.active && random8(12) == 0) {
+      importedAddPixel(spark.x >> 8, spark.y >> 8, CRGB(255, 245, 220));
+    }
   }
 }
 

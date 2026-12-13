@@ -33,26 +33,6 @@ static void renderGenerativeEffect(uint8_t mode) {
           saturation = 155;
           break;
         }
-        // 101/102 «Город под дождём» (MC_GENERATIVE_FIRST + 1).
-        // Колонки дождя движутся на фоне мерцающих окон города.
-        // P1 — порог заполнения; P2 — сдвиг палитры; скорость меняет шаг фазы.
-        case 1: { // Windows and rain moving at different speeds in each column.
-          const uint8_t roof = 80 + inoise8(x * 151, 0) / 2;
-          const uint8_t rain = sin8(py * 6 + phase * (2 + x % 4) + x * 71);
-          const bool building = py + 128 < roof;
-          light = building ? (x % 3 && y % 3 ? 100 + grain / 4 : 15) : qsub8(rain, 186);
-          hue = building ? 26 + x * 3 : 144;
-          break;
-        }
-        // 102/103 «Призма затмения» (MC_GENERATIVE_FIRST + 2).
-        // Три цветных луча расходятся за тёмным диском затмения.
-        // P1 — порог заполнения; P2 — сдвиг палитры; скорость меняет шаг фазы.
-        case 2: { // Three chromatic rays behind a disk.
-          const int16_t offset = py - (sin8(px + phase) - 128) / 3;
-          light = r < 53 ? 0 : qsub8(235, qmul8(abs(int(offset)) % 35, 18));
-          hue = 105 + (offset + 256) / 35 * 29 + phase / 3;
-          break;
-        }
         // 103/104 «Ледяной разлом» (MC_GENERATIVE_FIRST + 3).
         // Изломы шумового поля образуют светящиеся ледяные трещины.
         // P1 — порог заполнения; P2 — сдвиг палитры; скорость меняет шаг фазы.

@@ -409,6 +409,7 @@ void processEffect(uint8_t aMode) {
     case MC_FLICKER:             flickerRoutine(); break;
     case MC_PACIFICA:            pacificaRoutine(); break;
     case MC_SHADOWS:             shadowsRoutine(); break;
+    case MC_MATRIX_LEGACY:       legacyMatrixRoutine(); break;
     case MC_MATRIX:              matrixRoutine(); break;
     case MC_STARFALL:            starfallRoutine(); break;
     case MC_BALL:                ballRoutine(); break;
@@ -731,6 +732,8 @@ void setTimersForMode(uint8_t aMode) {
   if (aMode == MC_RAINBOW) {
     const uint8_t speed = getEffectSpeedValue(aMode);
     effectTimer.setInterval(rainbow_type == 4 ? 25 : map8(speed, 15, 180));
+  } else if (aMode == MC_RAINBOW2 || aMode == MC_RAINBOW3) {
+    effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 12, 100));
   } else if (aMode == MC_FIRE2) {
     effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 18, 140));
   } else if (aMode == MC_FILL_COLOR && lampAutoColorEnabled()) {
@@ -740,7 +743,9 @@ void setTimersForMode(uint8_t aMode) {
   } else if (isImportedEffect(aMode)) {
     const uint16_t interval = importedEffectInterval(aMode);
     const uint8_t speed = getEffectSpeedValue(aMode);
-    effectTimer.setInterval(aMode >= MC_GENERATIVE_FIRST ? interval : max(1, int(interval * (40 + speed) / (40 + D_EFFECT_SPEED))));
+    const bool internalSpeed = aMode == MC_CIRCUS_MARQUEE || aMode == MC_PALETTE_BEAT ||
+        aMode == MC_MATRIX_SWIRLING || (aMode >= MC_GENERATIVE_FIRST && aMode <= MC_CARDIOGRAM_SWEEP);
+    effectTimer.setInterval(internalSpeed ? interval : max(6, int(interval * (40 + speed) / (40 + D_EFFECT_SPEED))));
   } else if (!(aMode == MC_TEXT || aMode == MC_CLOCK)) {
     uint8_t efSpeed = getEffectSpeedValue(aMode);
     if (efSpeed == 0) efSpeed = 1;

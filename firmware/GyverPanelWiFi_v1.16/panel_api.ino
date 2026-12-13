@@ -38,17 +38,18 @@ static int panelNumber(const char *key, int maximum) {
 String panelEffectControl(uint8_t effect, bool second) {
   switch (effect) {
     case MC_BALL: return second ? F("X") : F("Размер кубика");
-    case MC_RAINBOW: return second ? getParam2ForMode(effect) : String(F("Плотность цветов"));
-    case MC_SNOW: case MC_MATRIX: case MC_STARFALL: case MC_SPARKLES:
+    case MC_RAINBOW: return second ? getParam2ForMode(effect) : String(F("Градиент"));
+    case MC_SNOW: case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_BALLS: case MC_TRAFFIC: case MC_STARFALL: case MC_SPARKLES:
     case MC_NOISE_MADNESS: case MC_NOISE_CLOUD: case MC_NOISE_LAVA:
     case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW: case MC_NOISE_RAINBOW_STRIP:
     case MC_NOISE_ZEBRA: case MC_NOISE_FOREST: case MC_NOISE_OCEAN: case MC_LIGHTERS:
-      return second ? F("X") : F("Заполнение");
-    case MC_FIRE: return F("X");
+      return second ? getParam2ForMode(effect) : String(F("Заполнение"));
+    case MC_FIRE: case MC_SLIDE: case MC_FIREWORKS_GLITTER: return F("X");
+    case MC_STARS2: return second ? getParam2ForMode(effect) : String(F("X"));
     case MC_CYCLON: return second ? getParam2ForMode(effect) : String(F("Скорость затухания"));
-    case MC_RAIN: return second ? F("X") : F("Темп смены интенсивности");
+    case MC_RAIN: return second ? F("X") : F("Вероятность ливня");
     case MC_PATTERNS: return second ? getParam2ForMode(effect) : String(F("L>0>Переменное движение,Снизу вверх,Сверху вниз,Справа налево,Слева направо"));
-    case MC_ANALYZER: return second ? F("L>0>Имитация музыки,Бегущая волна,Пульс,Радуга") : F("X");
+    case MC_ANALYZER: return second ? F("L>0>Имитация музыки,Бегущая волна,Пульс,Радуга,Авто") : F("X");
     case MC_STARS: return second ? getParam2ForMode(effect) : String(F("X"));
     case MC_CLOCK:
     case MC_FILL_COLOR:
@@ -64,7 +65,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_CARDIOGRAM_SWEEP: return second ? F("Яркость сетки") : F("Длина послесвечения");
     case MC_BLUE_GALAXY: return second ? F("Неровность колец") : F("Число колец");
   }
-  if (effect >= MC_GENERATIVE_FIRST) return second ? F("Сдвиг палитры") : F("Порог заполнения");
+  if (effect >= MC_GENERATIVE_FIRST && effect < MC_GREEN_RADAR) return second ? F("Смещение оттенка") : F("Отсечение слабого свечения");
   return second ? getParam2ForMode(effect) : getParamForMode(effect);
 }
 
@@ -73,6 +74,7 @@ static const __FlashStringHelper* panelStyleTitle(uint8_t effect) {
     case MC_RAINBOW: case MC_PRIZMATA: return F("Направление");
     case MC_ARROWS: case MC_STARS: return F("Режим");
     case MC_IMAGE: return F("Анимация");
+    case MC_STARS2: case MC_TRAFFIC: return F("Вариант");
     case MC_PATTERNS: return F("Узор");
     case MC_RUBIK: return F("Режим сборки");
     case MC_ANALYZER: return F("Эффект спектрума");
@@ -134,7 +136,13 @@ static void panelSettings(uint8_t effect) {
   if (effect == MC_FIRE) doc["fireColor"] = getColorInt(fireBaseColor());
   if (effect == MC_RUBIK) doc["rubikArea"] = rubikAreaPercent();
   if (effect == MC_STARFALL) doc["reverseDensity"] = true;
-  if (effect == MC_STARS) doc["starsColors"] = map8(255 - density, 1, 12);
+  if (effect == MC_STARS) {
+    doc["starsColors"] = map8(255 - density, 1, 12);
+    doc["starsColor"] = readEffectRgb(STARS_COLOR_ADDR, 0xFFF4DC);
+  }
+  if (effect == MC_STARS2) doc["curtainColor"] = readEffectRgb(CURTAIN_COLOR_ADDR,
+      getColorInt(CHSV(density, 255, 255)));
+  if (effect == MC_SLIDE) doc["slideSeconds"] = map8(255 - density, 1, 30);
   if (effect == MC_PAINTBALL) doc["paintballs"] = 5 - map8(255 - density, 1, 4);
   if (effect == MC_ANALYZER) doc["spectrumBars"] = map8(density, 2, 5);
   if (effect == MC_PATTERNS) doc["patternDirection"] = map8(density, 0, 4);
@@ -189,6 +197,8 @@ void resetPanelEffect(uint8_t effect) {
     EEPROMwrite(CUBE_COLOR_ADDR, 0);
   }
   if (effect == MC_FIRE) EEPROMwrite(FIRE_COLOR_ADDR, 0);
+  if (effect == MC_STARS) EEPROMwrite(STARS_COLOR_ADDR, 0);
+  if (effect == MC_STARS2) EEPROMwrite(CURTAIN_COLOR_ADDR, 0);
   if (effect == MC_RUBIK) EEPROMwrite(RUBIK_AREA_ADDR, 0);
   set_EffectSpeed(effect, defaultEffectSpeed(effect));
   set_EffectContrast(effect, defaultEffectContrast(effect));
@@ -605,7 +615,14 @@ static void panelWrite() {
       }
       const int cubeMode = panelNumber("cubeColorMode", 1);
       const int rubikArea = panelNumber("rubikArea", 100);
-      long cubeColor = -1, fireColor = -1;
+      long cubeColor = -1, fireColor = -1, starsColor = -1, curtainColor = -1;
+      if ((panelHttp.hasArg("starsColor") && (effect != MC_STARS ||
+            !panelInteger(panelHttp.arg("starsColor"), starsColor) || starsColor < 0 || starsColor > 0xFFFFFF)) ||
+          (panelHttp.hasArg("curtainColor") && (effect != MC_STARS2 ||
+            !panelInteger(panelHttp.arg("curtainColor"), curtainColor) || curtainColor < 0 || curtainColor > 0xFFFFFF))) {
+        panelError(400, "Недопустимый цвет эффекта");
+        return;
+      }
       if ((panelHttp.hasArg("cubeColorMode") && (effect != MC_BALL || cubeMode < 0)) ||
           (panelHttp.hasArg("rubikArea") && (effect != MC_RUBIK || rubikArea < 0)) ||
           (panelHttp.hasArg("cubeColor") && (effect != MC_BALL ||
@@ -656,6 +673,8 @@ static void panelWrite() {
       if (cubeMode >= 0) EEPROMwrite(CUBE_COLOR_MODE_ADDR, cubeMode);
       if (cubeColor >= 0) writeEffectRgb(CUBE_COLOR_ADDR, cubeColor);
       if (fireColor >= 0) writeEffectRgb(FIRE_COLOR_ADDR, fireColor);
+      if (starsColor >= 0) writeEffectRgb(STARS_COLOR_ADDR, starsColor);
+      if (curtainColor >= 0) writeEffectRgb(CURTAIN_COLOR_ADDR, curtainColor);
       if (rubikArea >= 0) EEPROMwrite(RUBIK_AREA_ADDR, rubikArea + 1);
       if (lampAutoColor >= 0) EEPROMwrite(LAMP_AUTO_COLOR_ADDR, lampAutoColor);
       if (lampSpeed >= 0) EEPROMwrite(LAMP_COLOR_SPEED_ADDR, lampSpeed + 1);
@@ -673,7 +692,8 @@ static void panelWrite() {
       if (effect == MC_RAINBOW || effect == MC_PAINTBALL || effect == MC_BALLS ||
           effect == MC_SWIRL || effect == MC_CYCLON || effect == MC_PRIZMATA ||
           effect == MC_ARROWS || effect == MC_IMAGE || effect == MC_PATTERNS ||
-          effect == MC_RUBIK || effect == MC_STARS) loadingFlag = true;
+          effect == MC_RUBIK || effect == MC_STARS || effect == MC_STARS2 || effect == MC_ANALYZER ||
+          effect == MC_TRAFFIC) loadingFlag = true;
       setTimersForMode(effect);
     }
     saveSettings();

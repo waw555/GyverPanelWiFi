@@ -125,6 +125,8 @@ void loadSettings() {
   //  349-365 - режим цвета часов и пять цветов RGB с маской заданных цветов
   //  366-367 - автоматическая смена цвета лампы и её скорость (процент + 1)
   //  368-377 - режим и цвет кубика, цвет огня, площадь Рубика
+  //  378-387 - настройки The Matrix и Салют 2
+  //  388-395 - цвета Звёзд и Шторы
   //  ...
   //**399 - не используется
   //  400 - 400+(Nэфф*5)   - скорость эффекта
@@ -236,7 +238,8 @@ void loadSettings() {
     // Initialize newly added slots without resetting existing settings.
     for (uint8_t effect = MC_BRIAN_RAINBOW; effect < MAX_EFFECT; ++effect) {
       if (EEPROMread(effectSettingsAddress(effect) + 4) == 0) {
-        putEffectParams(effect, D_EFFECT_SPEED, defaultEffectUsage(effect), false, false, 50, 0, 128);
+        putEffectParams(effect, defaultEffectSpeed(effect), defaultEffectUsage(effect), false, false,
+                        defaultEffectDensity(effect), defaultEffectStyle(effect), defaultEffectContrast(effect));
       }
     }
 

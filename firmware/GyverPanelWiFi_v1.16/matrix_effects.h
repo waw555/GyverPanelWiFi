@@ -22,7 +22,6 @@ static MatrixPoint matrixTargets[2];
 static CRGBPalette16 matrixPalette;
 static uint32_t matrixStart;
 static uint32_t matrixEpoch;
-static uint8_t matrixChaosPhase, matrixChaosSaturation;
 static float matrixCohesion, matrixAlignment, matrixSeparation;
 static float matrixAttractorStrength[2];
 
@@ -136,7 +135,12 @@ static MatrixPoint matrixFlockForce(uint8_t index, const MatrixParticle *previou
 }
 
 static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) {
-  const uint8_t phase = elapsed / 24;
+  static uint16_t spiralPhase;
+  const uint8_t phase = mode == MC_MATRIX_SWIRLING ? spiralPhase >> 5 : elapsed / 24;
+  if (mode == MC_MATRIX_SWIRLING) {
+    if (elapsed < 25) spiralPhase = 0;
+    spiralPhase += map8(255 - getEffectSpeedValue(mode), 8, 40);
+  }
   // 92/93 «Орбитальные частицы» (MC_MATRIX_ORBITS).
   // Малые частицы движутся по орбитам вокруг центра.
   // Скорость меняет частоту отрисовки; орбитальные фазы зависят от прошедшего времени.
@@ -153,11 +157,6 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
   const int16_t waveX[3] = {beatsin8(9, 0, pWIDTH), beatsin8(12, 0, pWIDTH), beatsin8(16, 0, pWIDTH)};
   const int16_t waveY[3] = {beatsin8(11, 0, pHEIGHT), beatsin8(14, 0, pHEIGHT), beatsin8(13, 0, pHEIGHT)};
   const uint8_t wavePhase[3] = {uint8_t(elapsed / 32), uint8_t(elapsed / 24), uint8_t(elapsed / 16)};
-  // 95/96 «Хаос волн» (MC_MATRIX_CHAOS).
-  // Волны образуют перемещающиеся области хаотичного цвета.
-  // Скорость меняет частоту кадров; фаза и насыщенность регулируются алгоритмом.
-  if (mode == MC_MATRIX_CHAOS) matrixChaosSaturation = qadd8(matrixChaosSaturation, random8(1, 5));
-  if (matrixChaosSaturation == 255) matrixChaosSaturation = 1;
   for (int16_t y = 0; y < pHEIGHT; ++y) {
     for (int16_t x = 0; x < pWIDTH; ++x) {
       CRGB color;
@@ -179,22 +178,15 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
         const float dx = x - center.x, dy = y - center.y;
         const int angle = int(atan2f(dy, dx) * (128.0f / PI));
         const int radius = int(sqrtf(dx * dx + dy * dy) * 255 / pWIDTH);
-        const uint8_t arms = 2 + (elapsed / 5000) % 5;
-        const uint8_t speed = 2 + (elapsed / 7000) % 4;
+        const uint8_t arms = 3;
+        const uint8_t speed = 2;
         color = CHSV(phase + radius - 20, 255,
                      sin8(cos8(phase + angle * arms + radius) + phase * speed +
                           cos8(phase * speed - radius) + angle * arms * 2));
-      } else {
-        const uint8_t offset = matrixChaosPhase;
-        matrixChaosPhase += matrixChaosSaturation + beat8(offset);
-        color = CHSV(offset, matrixChaosSaturation, offset);
-        color = blend(CRGB(getPixColorXY(x, y)), color, 110);
       }
       drawPixelXY(x, y, color);
     }
   }
-  // FastLED blur assumes every XY lookup refers to a real LED.
-  if (mode == MC_MATRIX_CHAOS && sMATRIX_TYPE < 2) blur2d(leds, pWIDTH, pHEIGHT, 145);
 }
 
 static void matrixFlockFrame(uint8_t mode, uint32_t elapsed, MatrixPoint extent, MatrixPoint center) {
@@ -345,12 +337,11 @@ static void matrixEffectsRoutine(uint8_t mode) {
     FastLED.clear();
     matrixStart = now;
     matrixEpoch = UINT32_MAX;
-    matrixChaosPhase = matrixChaosSaturation = 1;
     for (auto &particle : matrixParticles) matrixResetParticle(particle, domain, mode);
   }
   const uint32_t elapsed = now - matrixStart;
   if (mode == MC_MATRIX_DISTORTION || mode == MC_MATRIX_SWIRLING ||
-      mode == MC_MATRIX_CHAOS || mode == MC_MATRIX_ORBITS) {
+      mode == MC_MATRIX_ORBITS) {
     matrixWaveFrame(mode, elapsed, center);
     return;
   }

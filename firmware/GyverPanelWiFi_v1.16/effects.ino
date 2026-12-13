@@ -431,7 +431,21 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
   switch (mode) {
     case MC_SNOW: return DEFAULT_SNOW_SPEED;
     case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE:
-    case MC_MATRIX: case MC_STARS: return 255 - effectPercent(50);
+    case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_STARS: case MC_STARS2: case MC_TRAFFIC:
+    case MC_DAWN_ALARM: case MC_LIGHTERS2: case MC_LIGHTERS3: case MC_TWINKLE:
+    case MC_RAINBOW2: case MC_RAINBOW3: case MC_CIRCUS_MARQUEE: case MC_COLOR_WAVES:
+    case MC_DISCO_STROBE: case MC_FIREWORKS_XY: case MC_FIREWORKS_GLITTER: case MC_MAP_TWINKLE:
+    case MC_MARQUEE_OVERLAY: case MC_PALETTE_BEAT: case MC_PALETTE_CROSSFADE: case MC_FIREWORKS_2025:
+    case MC_APPLAUSE: case MC_MATRIX_ATTRACT: case MC_MATRIX_EXPLOSION: case MC_MATRIX_GRAVITY_SPARKS:
+    case MC_MATRIX_GRAVITY_BALLS: case MC_MATRIX_BOID_FOUNTAIN: case MC_MATRIX_DISTORTION:
+    case MC_MATRIX_BOID_VIEW: case MC_MATRIX_INVERSE_FLOCK: case MC_MATRIX_FLOW_FIELD:
+    case MC_MATRIX_PALETTE_GRAVITY: case MC_MATRIX_PALETTE_FLOCK: case MC_MATRIX_ORBITS:
+    case MC_MATRIX_ROTATING_DUAL: case MC_MATRIX_SWIRLING: case MC_MATRIX_MAGMA:
+    case MC_MATRIX_AURORA_WAVE: case MC_MATRIX_CARDIOGRAM:
+      return 255 - effectPercent(50);
+    case MC_MATRIX_COLOR_WAVE: return 255 - effectPercent(60);
+    case MC_MATRIX_DUAL_ATTRACT: return 255 - effectPercent(20);
+    case MC_MATRIX_GRAVITY_FIREBALL: case MC_MATRIX_BUBBLES: return 255 - effectPercent(10);
     case MC_ARROWS: case MC_WEATHER: return 255 - effectPercent(60);
     case MC_BALLS: return 255 - effectPercent(65);
     case MC_STARFALL: case MC_SPARKLES: case MC_NOISE_MADNESS: case MC_NOISE_CLOUD:
@@ -443,7 +457,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
       return 255 - effectPercent(70);
     case MC_NOISE_RAINBOW: return 255 - effectPercent(80);
     case MC_TETRIS: case MC_ARKANOID: return 255 - effectPercent(90);
-    default: return D_EFFECT_SPEED;
+    default: return mode >= MC_GENERATIVE_FIRST && mode <= MC_CARDIOGRAM_SWEEP ? 127 : D_EFFECT_SPEED;
   }
 }
 
@@ -451,7 +465,12 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_CLOCK) return DEFAULT_CLOCK_CONTRAST;
   if (mode == MC_FILL_COLOR) return DEFAULT_LAMP_CONTRAST;
   if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
-  return mode >= MC_BALL && mode <= MC_STARS ? 133 : 128;
+  if (mode == MC_CIRCUS_MARQUEE) return 108;
+  if (mode == MC_STARS2) return 157;
+  if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER) return 255;
+  if ((mode >= MC_BALL && mode <= MC_TRAFFIC) ||
+      (mode >= MC_DAWN_ALARM && mode <= MC_CARDIOGRAM_SWEEP) || mode == MC_MATRIX_LEGACY) return 133;
+  return 128;
 }
 
 uint8_t defaultEffectDensity(uint8_t mode) {
@@ -462,10 +481,10 @@ uint8_t defaultEffectDensity(uint8_t mode) {
       return range ? (255 + range / 2) / range : 0;
     }
     case MC_RAINBOW: return effectPercent(70);
-    case MC_MATRIX: case MC_ANALYZER: case MC_RUBIK: return effectPercent(50);
+    case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_ANALYZER: case MC_RUBIK: return effectPercent(50);
     case MC_STARFALL: return 255 - effectPercent(50);
     case MC_SPARKLES: return effectPercent(40);
-    case MC_NOISE_MADNESS: return effectPercent(30);
+    case MC_NOISE_MADNESS: case MC_TRAFFIC: return effectPercent(30);
     case MC_NOISE_CLOUD: return effectPercent(25);
     case MC_NOISE_LAVA: case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW:
     case MC_NOISE_RAINBOW_STRIP: case MC_NOISE_ZEBRA: case MC_NOISE_FOREST:
@@ -476,6 +495,7 @@ uint8_t defaultEffectDensity(uint8_t mode) {
 }
 
 uint8_t defaultEffectStyle(uint8_t mode) {
+  if (mode == MC_ANALYZER) return 4;
   return mode == MC_PAINTBALL || mode == MC_SWIRL ? 1 : 0;
 }
 
@@ -603,7 +623,7 @@ void colorsRoutine() {
 // ---------------------------------------- ЦИКЛОН ------------------------------------------
 
 int16_t cycle_x, cycle_y; // могут уходить в минус при смене направления
-uint8_t move_dir, fade_divider, inc_cnt, USE_SEGMENTS_CYCLON;
+uint8_t move_dir, inc_cnt, USE_SEGMENTS_CYCLON;
 
 // 23/23 «Циклон» (MC_CYCLON).
 // Свет движется по вращающемуся рисунку с послесвечением.
@@ -622,7 +642,6 @@ void cyclonRoutine() {
     cycle_x = USE_SEGMENTS_CYCLON == 1 ? (seg_offset_x + seg_size - 1) : pWIDTH - 1; // начало - от правого края к левому
     cycle_y = USE_SEGMENTS_CYCLON == 1 ?  seg_offset_y : 0;
     move_dir = 1;
-    fade_divider = 0;
     inc_cnt = NUM_LEDS / 312;
     if (inc_cnt == 0) inc_cnt = 1;
     FastLED.clear();  // очистить
@@ -631,6 +650,9 @@ void cyclonRoutine() {
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
   uint8_t actualBrightness = map(effectBrightness, 32,255, 125,250);
   
+  // Уменьшаем яркость на каждом кадре, до добавления новой головы.
+  fadeToBlackBy(leds, NUM_LEDS, map8(getEffectScaleParamValue(MC_CYCLON), 2, 24));
+
   // Использовать отрисовку по сегментам
   // Если сегменты не используется - ширина одной полоски - кол-во сегментов
   for (uint8_t i=0; i < seg_num; i++) {  
@@ -651,14 +673,6 @@ void cyclonRoutine() {
 
   hue += inc_cnt;
   
-  // Затухание - не на каждый цикл, а регулируется параметром эффекта
-  uint8_t fader_param = map8(255 - getEffectScaleParamValue(MC_CYCLON),0,5);
-  fade_divider++;
-  if (fade_divider > fader_param) {
-    fade_divider = 0;
-    fader(5);
-  }
-
   cycle_y += inc_cnt;
 
   if (USE_SEGMENTS_CYCLON) {
@@ -904,6 +918,42 @@ void matrixRoutine() {
     if ((frame + x) % stream.period == 0 && ++stream.head >= pHEIGHT + stream.length) stream.length = 0;
   }
 }
+
+// «The Matrix» — исходная версия с зелёными хвостами.
+void legacyMatrixRoutine() {
+  if (loadingFlag) {
+    loadingFlag = false;
+    // modeCode = MC_MATRIX_LEGACY;
+    FastLED.clear();
+  }
+
+  uint8_t  effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint32_t cut_out = 0x20; // на 0x004000 хвосты матрицы короткие (4 точки), на 0x002000 - длиннее (8 точек)
+
+  if(pHEIGHT < 10)  {
+    cut_out = 0x40;
+  } else if (pHEIGHT >= 10 && pHEIGHT < 14) {
+    cut_out = 0x20;
+  } else if (pHEIGHT >= 14) {
+    cut_out = 0x10;
+  }
+
+  for (uint8_t x = 0; x < pWIDTH; x++) {
+    // заполняем случайно верхнюю строку
+    CRGB thisColor = getPixColorXY(x, pHEIGHT - 1);
+    if (thisColor.g == 0) {
+      idx = getPixelNumber(x, pHEIGHT - 1);
+      if (idx >= 0) leds[idx] = random8(0, map8(255 - getEffectScaleParamValue(MC_MATRIX_LEGACY),5,15)) == 0 ? CRGB(0, effectBrightness, 0) : CRGB(0,0,0);
+    } else if (thisColor.g < cut_out)
+      drawPixelXY(x, pHEIGHT - 1, 0);
+    else
+      drawPixelXY(x, pHEIGHT - 1, thisColor - CRGB(cut_out, cut_out, cut_out));
+  }
+
+  // сдвигаем всё вниз
+  shiftDown();
+}
+
 
 // **************** ТРАФИК *****************
 
@@ -1509,13 +1559,14 @@ void starsRoutine() {
   fader(STARS_FADE_STEP);
 
   uint8_t spd = getEffectSpeedValue(thisMode);
-  if (spd > 0 && loopCounter++ < map8(spd, 0, 30)) return;
+  if (loopCounter++ < map8(spd, 0, 65)) return;
   loopCounter = 0;
     
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
   uint8_t fadeBrightness =  effectBrightness / 4 * 3;  
   const uint8_t count = map8(255 - getEffectScaleParamValue(thisMode), 1, 12);
   const uint8_t color = uint16_t(random8(count)) * 256 / count;
+  CRGB chosen = readEffectRgb(STARS_COLOR_ADDR, 0xFFF4DC);
 
   uint8_t cnt = 0;
   while (cnt<25) {
@@ -1535,13 +1586,15 @@ void starsRoutine() {
                   
     if (enable) {
       const uint8_t sat = 255;
-      CHSV star_color = CHSV(color, sat, effectBrightness);  
+      CRGB star_color = count == 1 ? chosen : CRGB(CHSV(color, sat, 255));
+      star_color.nscale8_video(effectBrightness);
       // Центр
       idx = getPixelNumber(x, y); 
       if (idx >= 0) leds[idx] = star_color;
       if (drawRays > 1) {
         // Стороны лучей
-        star_color = CHSV(color, sat, fadeBrightness);
+        star_color = count == 1 ? chosen : CRGB(CHSV(color, sat, 255));
+        star_color.nscale8_video(fadeBrightness);
         bool useXRay = random8(0, 50) % 2 == 0;
         if (drawRays == 3 || drawRays == 4 && useXRay) {
           // Тип - X
@@ -1588,7 +1641,10 @@ uint16_t numStars;
 // P1 — цвет. P2 — один из четырёх вариантов. Скорость меняет интервал кадров.
 void stars2Routine() {
 
-  drawRays = getEffectScaleParamValue2(thisMode);
+  static uint8_t automaticVariant;
+  if (loadingFlag) automaticVariant = random8(4);
+  const uint8_t variant = getEffectScaleParamValue2(thisMode);
+  drawRays = variant < 4 ? variant : automaticVariant;
   uint8_t contrast = getEffectContrastValue(thisMode);
   uint8_t delta2 = 0;
 
@@ -1648,20 +1704,11 @@ void stars2Routine() {
     }
   }
 
-  // В режимах без фона крайние положения двиджка "вариант" включают режим прокрутки по радуге
-  uint8_t color = getEffectScaleParamValue(thisMode);
-  if (drawRays >= 2 && (color < 2 || color > 253)) {
-    color = hue;
-    loopCounter2++;
-    if (loopCounter2 == 10) {
-      loopCounter2 = 0;
-      hue += 1;
-    }
-  }
-
-  // Заливка поля цветом фона для режима с фоном или черным для режима без фона
-  CHSV back_color = CHSV(color, 255, drawRays < 2 ? backBrightness : 0) ;     
-  fillAll(back_color);
+  const CRGB curtain = readEffectRgb(CURTAIN_COLOR_ADDR,
+      getColorInt(CHSV(getEffectScaleParamValue(thisMode), 255, 255)));
+  CRGB back = curtain;
+  back.nscale8(drawRays < 2 ? backBrightness : 0);
+  fillAll(back);
 
   FOR_x(0, numStarsWidth) {
     FOR_y(0, numStarsHeight) {
@@ -1688,7 +1735,8 @@ void stars2Routine() {
 
       // Центр
       idx = getPixelNumber(xp, yp); 
-      CHSV star_color = CHSV(color, 255, effectBrightness);  
+      CRGB star_color = curtain;
+      star_color.nscale8_video(effectBrightness);
 
       if (idx >= 0) leds[idx] = star_color;
             
@@ -1697,7 +1745,8 @@ void stars2Routine() {
         uint8_t fadeBrightness = effectBrightness / 4 * 3;
         if (fadeBrightness > maxFadeBrightness) fadeBrightness = maxFadeBrightness;
         if (fadeBrightness < backBrightness) fadeBrightness = backBrightness;
-        star_color = CHSV(color, 255, fadeBrightness);
+        star_color = curtain;
+        star_color.nscale8_video(fadeBrightness);
         idx = getPixelNumber(xp+1, yp); 
         if (idx >= 0) leds[idx] = star_color;
         idx = getPixelNumber(xp-1, yp); 
@@ -1712,8 +1761,8 @@ void stars2Routine() {
 }
 
 void stars2RoutineRelease() {
-  if (starState == NULL) { delete [] starState; starState = NULL; }
-  if (starBright == NULL) { delete [] starBright; starBright = NULL; }  
+  if (starState != NULL) { delete [] starState; starState = NULL; }
+  if (starBright != NULL) { delete [] starBright; starBright = NULL; }
 }
 
 // ********************* БУДИЛЬНИК-РАССВЕТ *********************
@@ -1829,8 +1878,8 @@ void dawnLampSpiral() {
     uint8_t dawnHue = pgm_read_byte(&(dawnColorHue[idx]));
     uint8_t dawnSat = pgm_read_byte(&(dawnColorSat[idx]));
         
-    tailColor = CHSV(dawnHue, dawnSat, 255 - i * tailBrightnessStep); 
-    drawPixelXY(x,y, tailColor);  
+    tailColor = CHSV(dawnHue, dawnSat, 255 - i * tailBrightnessStep);
+    drawPixelXY(x,y, CHSV(dawnHue, dawnSat, min(255, (255 - i * tailBrightnessStep) * 11 / 10)));
   }
   
   if (flag) {
@@ -1906,8 +1955,9 @@ void dawnLampSquare() {
       for (uint8_t n=0; n < seg_num; n++) {
         uint8_t cx = dir_mx == 0 ? (seg_offset * (n + 1) + seg_size * n) : 0;
         uint8_t cy = dir_mx == 0 ? 0 : (seg_offset * (n + 1) + seg_size * n);
-        drawPixelXY(x + cx,  y + cy,  tailColor);
-        drawPixelXY(x2 + cx, y2 + cy, tailColor2);  
+        const uint8_t level = min(255, (255 - i * tailBrightnessStep) * 11 / 10);
+        drawPixelXY(x + cx, y + cy, CHSV(dawnHue, dawnSat, level));
+        drawPixelXY(x2 + cx, y2 + cy, CHSV(dawnHue2, dawnSat2, level));
       }
     }
   }
@@ -2388,21 +2438,25 @@ void paletteRoutineRelease() {
 // ****************************** ANALYZER *****************************
 
 // 32/32 «Спектрум» (MC_ANALYZER).
-// 2–5 столбцов от нижней кромки, без микрофона.
-// P2 — имитация музыки, бегущая волна, пульс или радуга.
+// Пять смежных столбцов без микрофона, 2–5 зелёных строк по высоте.
+// P2 — режим визуализации или случайный выбор при запуске.
 void analyzerRoutine() {
   static uint16_t levels[5];
   static uint8_t peaks[5], musicTargets[5];
   static uint16_t tick = 0;
+  static uint8_t autoStyle;
   if (loadingFlag) {
     loadingFlag = false;
     memset(levels, 0, sizeof(levels));
     memset(peaks, 0, sizeof(peaks));
+    autoStyle = random8(4);
     tick = 0;
   }
   ++tick;
-  const uint8_t bars = min(pWIDTH, map8(getEffectScaleParamValue(MC_ANALYZER), 2, 5));
-  const uint8_t style = getEffectScaleParamValue2(MC_ANALYZER);
+  const uint8_t greenRows = map8(getEffectScaleParamValue(MC_ANALYZER), 2, 5);
+  const uint8_t bars = min(pWIDTH, uint8_t(5));
+  const uint8_t configuredStyle = getEffectScaleParamValue2(MC_ANALYZER);
+  const uint8_t style = configuredStyle < 4 ? configuredStyle : autoStyle;
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
   FastLED.clear();
   for (uint8_t bar = 0; bar < bars; ++bar) {
@@ -2423,9 +2477,11 @@ void analyzerRoutine() {
     else if (tick % 4 == 0) --peaks[bar];
     const uint8_t left = uint16_t(bar) * pWIDTH / bars;
     const uint8_t right = uint16_t(bar + 1) * pWIDTH / bars;
-    for (uint8_t x = left; x < right - (right - left > 1); ++x) {
+    for (uint8_t x = left; x < right; ++x) {
       for (uint8_t y = 0; y < height; ++y) {
-        const uint8_t shade = style == 3 ? tick * 3 + bar * 35 + y * 5 : 96 - 96 * y / pHEIGHT;
+        const uint8_t shade = y < greenRows ? HUE_GREEN :
+          style == 3 ? tick * 3 + bar * 35 + y * 5 :
+          y < pHEIGHT * 3 / 5 ? HUE_YELLOW : y < pHEIGHT * 4 / 5 ? HUE_ORANGE : HUE_RED;
         drawPixelXY(x, y, CHSV(shade, 255, brightness));
       }
       if (peaks[bar] > height && peaks[bar] <= pHEIGHT) {
@@ -2733,7 +2789,9 @@ void rainRoutine() {
     if (cloud == NULL)   { cloud = new uint8_t[pWIDTH * cloudHeight](); }
   }
 
-  uint8_t intensity = beatsin8(map8(getEffectScaleParamValue(MC_RAIN),2,6), 4, 60);
+  const uint8_t chance = getEffectScaleParamValue(MC_RAIN);
+  const uint8_t natural = beatsin8(4, 4, 60);
+  const uint8_t intensity = map8(chance, natural / 2, 36 + natural / 2);
   
   // ( Depth of dots, frequency of new dots, length of tails, splashes, clouds, ligthening )
   if (intensity <= 35) 
@@ -4016,24 +4074,12 @@ uint8_t gHue = 0; // rotating "base color" used by many of the patterns
 // 51/51 «Радуга 2» (MC_RAINBOW2).
 // Радужный градиент непрерывно сдвигается по ленте.
 // Скорость меняет интервал обновления. Шаг оттенка задан в коде.
-void rainbow2Routine()
-{
+void rainbow2Routine() {
   if (loadingFlag) {
-    // modeCode = MC_RUBIK;
-    loadingFlag = false;     
-    FastLED.clear();    
-  }  
-
-    // send the 'leds' array out to the actual LED strip
-  FastLED.show();  
-  // insert a delay to keep the framerate modest
-  FastLED.delay(1000/FRAMES_PER_SECOND); 
-
-  // do some periodic updates
-  EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
-
-  // FastLED's built-in rainbow generator
-  fill_rainbow( leds, NUM_LEDS, gHue, 7);
+    loadingFlag = false;
+    gHue = 0;
+  }
+  fill_rainbow(leds, NUM_LEDS, ++gHue, 7);
 }
 
 // Adapted from the supplied FastLED_Matrix_Effects_BrianBasic sketch.
@@ -4053,22 +4099,7 @@ void brianRainbowRoutine() {
 // Радужный градиент с белыми вспышками.
 // Радуга FastLED с белыми искрами. Отдельных P1/P2 в алгоритме нет; цикл оттенка и добавление
 // искр заданы кодом.
-void rainbow3Routine() 
-{
-    if (loadingFlag) {
-    // modeCode = MC_RUBIK;
-    loadingFlag = false;     
-    FastLED.clear();    
-  }  
-
-    // send the 'leds' array out to the actual LED strip
-  FastLED.show();  
-  // insert a delay to keep the framerate modest
-  FastLED.delay(1000/FRAMES_PER_SECOND); 
-
-  // do some periodic updates
-  EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
-  // built-in FastLED rainbow, plus some random sparkly glitter
+void rainbow3Routine() {
   rainbow2Routine();
   addGlitter(80);
 }
@@ -4618,6 +4649,11 @@ void draw() {
 #include "projection_effects.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (mode == MC_FIREWORKS_GLITTER) {
+    fireworksXYRoutine(true);
+    nscale8(leds, NUM_LEDS, getEffectContrastValue(mode));
+    return;
+  }
   if (mode == MC_TRAIN || mode == MC_AIRPLANE) {
     renderPanelTravel(mode);
     return;
@@ -4649,7 +4685,7 @@ void processImportedEffect(uint8_t mode) {
     case MC_CIRCUS_MARQUEE: circusMarqueeRoutine(); break;
     case MC_COLOR_WAVES: paletteWavesRoutine(); break;
     case MC_DISCO_STROBE: discoPaletteRoutine(); break;
-    case MC_FIREWORKS_XY: fireworksXYRoutine(); break;
+    case MC_FIREWORKS_XY: fireworksXYRoutine(false); break;
     case MC_MAP_TWINKLE: mapTwinkleRoutine(); break;
     case MC_MARQUEE_OVERLAY: marqueeOverlayRoutine(); break;
     case MC_PALETTE_BEAT: paletteBeatRoutine(); break;
@@ -4660,6 +4696,7 @@ void processImportedEffect(uint8_t mode) {
 }
 
 uint8_t importedEffectInterval(uint8_t mode) {
+  if (mode == MC_FIREWORKS_GLITTER) return 10;
   if (mode >= MC_MATRIX_ATTRACT) return 25;
   switch (mode) {
     case MC_APPLAUSE: return 1000 / 120;

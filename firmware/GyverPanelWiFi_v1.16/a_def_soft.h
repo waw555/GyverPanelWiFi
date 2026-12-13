@@ -96,28 +96,28 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 
 // Пустые позиции сохраняют номера удалённых эффектов в EEPROM и протоколе.
 #define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,,,Диско-стробоскоп," \
-  "Салют XY,Карта мерцания,Сегментная вывеска,Пульс палитр,Переход палитр," \
-  ",,,Салют 2025,Аплодисменты"
+  "Салют,Карта мерцания,Сегментная вывеска,Пульс палитр,Переход палитр," \
+  ",,,Салют 3,Аплодисменты"
 
 #define MATRIX_EFFECT_NAMES "Стая с притяжением,Взрыв стаи,Орбита искр,Прыгающие шарики," \
   "Фонтан стаи,Искажение волн,Два центра притяжения,Стая в движущемся окне," \
   "Обратная стая,Поле потоков,Огненный шар,Пузырьки," \
   "Притяжение и палитры,Стая со сменой палитр,Орбитальные частицы,Два центра со сменой палитр," \
-  "Волновая спираль,Хаос волн,Брызги магмы," \
+  "Волновая спираль,,Брызги магмы," \
   "Цветная волна,Волна Aurora,Кардиограмма," \
-  "Гравитационная линза,Город под дождём,Призма затмения,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
+  "Гравитационная линза,,,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
-  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт"
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2"
 
 #if (USE_SD == 1)                      
-#define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,The Matrix,Шарики,Звездопад,Конфетти," \
+#define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,Матрица,Шарики,Звездопад,Конфетти," \
                       "Цветной шум,Облака,Лава,Плазма,Радужные переливы,Павлин,Зебра,Шумящий лес,Морской прибой,Смена цвета," \
                       "Светлячки,Водоворот,Циклон,Мерцание,Северное сияние,Тени,Лабиринт,Змейка,Тетрис,Арканоид," \
                       "Палитра,Спектрум,Синусы,Вышиванка,Дождь,Камин,Стрелки,Анимация,Погода,Жизнь,Узоры,Рубик,Звёзды,Штора,Трафик," \
                       "Слайды,Рассвет,Светлячки 2,Светлячки 3,Праздник,Радуга 2,Синелон,Жонглер,Радуга 3," \
                       "Конфетти 2,Синелон 2,Ритм,Великолепие,Праздник 2,Праздник 3,Гора,SD-Карта,Радуга Brian," IMPORTED_EFFECT_NAMES "," MATRIX_EFFECT_NAMES)
 #else
-#define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,The Matrix,Шарики,Звездопад,Конфетти," \
+#define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,Матрица,Шарики,Звездопад,Конфетти," \
                       "Цветной шум,Облака,Лава,Плазма,Радужные переливы,Павлин,Зебра,Шумящий лес,Морской прибой,Смена цвета," \
                       "Светлячки,Водоворот,Циклон,Мерцание,Северное сияние,Тени,Лабиринт,Змейка,Тетрис,Арканоид," \
                       "Палитра,Спектрум,Синусы,Вышиванка,Дождь,Камин,Стрелки,Анимация,Погода,Жизнь,Узоры,Рубик,Звёзды,Штора,Трафик," \
@@ -256,7 +256,9 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 #define MC_PLANET_3D (MC_CUBE_3D + 1)
 #define MC_TRAIN (MC_PLANET_3D + 1)
 #define MC_AIRPLANE (MC_TRAIN + 1)
-#define MAX_EFFECT (MC_AIRPLANE + 1)
+#define MC_MATRIX_LEGACY (MC_AIRPLANE + 1)
+#define MC_FIREWORKS_GLITTER (MC_MATRIX_LEGACY + 1)
+#define MAX_EFFECT (MC_FIREWORKS_GLITTER + 1)
 constexpr uint8_t WALL_OFF = 0, WALL_LEADER = 1, WALL_FOLLOWER = 2;
 constexpr uint8_t WALL_MAX_WIDTH = 32;
 constexpr uint16_t WALL_MAX_PIXELS = 384;
@@ -268,22 +270,29 @@ constexpr uint8_t FRAME_EFFECT_HEADER = 40;
 constexpr uint32_t FRAME_EFFECT_LIMIT = 256 * 1024;
 constexpr uint8_t EFFECT_SYNC_PEERS = 4;
 constexpr uint16_t EXTRA_EFFECT_EEPROM = 323;
-static_assert(EXTRA_EFFECT_EEPROM + (MAX_EFFECT - EFFECT_BASE_SLOTS) * 5 <= EFFECT_EEPROM,
+constexpr uint16_t NEW_EFFECT_EEPROM = 378;
+constexpr uint16_t STARS_COLOR_ADDR = 388;
+constexpr uint16_t CURTAIN_COLOR_ADDR = 392;
+static_assert(EXTRA_EFFECT_EEPROM + (MC_MATRIX_LEGACY - EFFECT_BASE_SLOTS) * 5 <= 328,
+              "Legacy extension overlaps synchronization settings");
+static_assert(NEW_EFFECT_EEPROM + (MAX_EFFECT - MC_MATRIX_LEGACY) * 5 <= STARS_COLOR_ADDR,
               "Extended effect settings overlap the main table");
 constexpr uint16_t effectSettingsAddress(uint8_t effect) {
-  return effect < EFFECT_BASE_SLOTS ? EFFECT_EEPROM + effect * 5 :
+  return effect >= MC_MATRIX_LEGACY ? NEW_EFFECT_EEPROM + (effect - MC_MATRIX_LEGACY) * 5 :
+    effect < EFFECT_BASE_SLOTS ? EFFECT_EEPROM + effect * 5 :
     EXTRA_EFFECT_EEPROM + (effect - EFFECT_BASE_SLOTS) * 5;
 }
 
 void mapTwinkleRoutineRelease();
 
 inline bool isImportedEffect(uint8_t effect) {
-  return effect >= MC_CIRCUS_MARQUEE && effect < MAX_EFFECT;
+  return effect >= MC_CIRCUS_MARQUEE && effect < MAX_EFFECT && effect != MC_MATRIX_LEGACY;
 }
 
 inline bool removedEffect(int effect) {
   return effect == MC_DEMO2ARG || effect == MC_DEMO100 || effect == MC_TIMECODE_SHOW ||
-         effect == MC_TIMED_PLAYLIST || effect == MC_SIMULTANEOUS_PATTERNS;
+         effect == MC_TIMED_PLAYLIST || effect == MC_SIMULTANEOUS_PATTERNS ||
+         effect == MC_MATRIX_CHAOS || effect == MC_GENERATIVE_FIRST + 1 || effect == MC_GENERATIVE_FIRST + 2;
 }
 
 inline bool defaultEffectUsage(uint8_t effect) {

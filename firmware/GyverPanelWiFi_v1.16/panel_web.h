@@ -241,7 +241,7 @@ function show(s){
   settings=s;$('knobs').replaceChildren();
   const clock='clockColor' in s;
   if(s.speedEnabled!==false&&!clock)numeric('speed','Скорость',0,255);
-  numeric('contrast','Яркость эффекта',10,255);
+  numeric('contrast','Яркость',10,255);
   if(clock)clockColorControls(s);
   else if('lampColor' in s)lampColorControls(s);
   else if('cubeSize' in s){cubeSizeControl();cubeColorControls(s);}
@@ -249,7 +249,21 @@ function show(s){
   else {
     if('paintballs' in s)effectCount('Количество шариков',1,4,s.paintballs,n=>32+64*(n-1));
     else if('spectrumBars' in s)effectCount('Количество полос снизу',2,5,s.spectrumBars,n=>32+64*(n-2));
-    else if('starsColors' in s)effectCount('Количество цветов',1,12,s.starsColors,n=>255-Math.floor((n-.5)*256/12));
+    else if('starsColors' in s){
+      const choices=Array.from({length:12},(_,i)=>[i+1,i+1]);
+      effectChoice('Количество цветов',choices,s.starsColors,n=>{
+        settings.density=255-Math.floor((n-.5)*256/12);
+        color.hidden=n!==1;
+      });
+      const color=effectColor('starsColor','Цвет',s.starsColor);
+      color.hidden=s.starsColors!==1;
+    }
+    else if('curtainColor' in s)effectColor('curtainColor','Цвет',s.curtainColor);
+    else if('slideSeconds' in s){
+      const choices=Array.from({length:30},(_,i)=>[i+1,(i+1)+' с']);
+      effectChoice('Время показа слайда',choices,s.slideSeconds,
+        value=>settings.density=255-Math.floor((value-.5)*256/30));
+    }
     else if('rubikSize' in s){
       effectCount('Размер кубика',3,5,s.rubikSize,n=>Math.round((n-3)*255/2),'×');
       numeric('rubikArea','Занимаемая площадь',0,100);
@@ -453,7 +467,7 @@ function renderPreferences(state,names){
       const input=document.createElement(useSelect?'select':'input'), button=document.createElement('button');
       if(useSelect){
         if(schedule) input.append(new Option('Выключить панель',-2),new Option('Ночные часы',-1),new Option('Пропустить',-3),new Option('Случайный эффект',0));
-        names.slice(0,schedule?-1:names.length).forEach((name,index)=>{if(name)input.append(new Option(name,schedule?index+1:index));});
+        names.forEach((name,index)=>{if(name)input.append(new Option(name,schedule?index+1:index));});
         input.value=initial;
       }else if(day){
         input.type='time';input.required=true;

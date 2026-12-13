@@ -35,15 +35,15 @@
 #define PANEL_SCHEDULE_SLOT(X, n) \
   X("schedule" #n "Hour", AM##n##_hour, set_AM##n##_hour(value), 0, 23) \
   X("schedule" #n "Minute", AM##n##_minute, set_AM##n##_minute(value), 0, 59) \
-  X("schedule" #n "Effect", AM##n##_effect_id, set_AM##n##_effect_id(value), -3, MAX_EFFECT - 1)
+  X("schedule" #n "Effect", AM##n##_effect_id, set_AM##n##_effect_id(value), -3, MAX_EFFECT)
 
 #define PANEL_ALARM_SETTINGS(X) \
   X("alarmDays", alarmWeekDay, set_alarmWeekDay(value), 0, 127) \
   X("dawnDuration", dawnDuration, set_dawnDuration(value), 1, 59) \
   X("alarmDuration", alarmDuration, set_alarmDuration(value), 1, 10) \
   X("alarmEffect", alarmEffect, set_alarmEffect(value), 0, MAX_EFFECT - 1) \
-  X("sunriseEffect", dawn_effect_id, set_dawn_effect_id(value), -3, MAX_EFFECT - 1) \
-  X("sunsetEffect", dusk_effect_id, set_dusk_effect_id(value), -3, MAX_EFFECT - 1) \
+  X("sunriseEffect", dawn_effect_id, set_dawn_effect_id(value), -3, MAX_EFFECT) \
+  X("sunsetEffect", dusk_effect_id, set_dusk_effect_id(value), -3, MAX_EFFECT) \
   PANEL_SCHEDULE_SLOT(X, 1) PANEL_SCHEDULE_SLOT(X, 2) PANEL_SCHEDULE_SLOT(X, 3) PANEL_SCHEDULE_SLOT(X, 4)
 
 #if USE_E131 == 1

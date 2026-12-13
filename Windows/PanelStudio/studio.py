@@ -44,7 +44,7 @@ def unpack_sketch(archive, directory):
 
 
 EFFECT_FIELDS = {
-    "speed": ("Скорость", 0), "contrast": ("Яркость эффекта", 10),
+    "speed": ("Скорость", 0), "contrast": ("Яркость", 10),
     "density": ("Параметр 1", 0), "style": ("Параметр 2", 0),
 }
 CORNERS = ("Нижний левый", "Верхний левый", "Верхний правый", "Нижний правый")

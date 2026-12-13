@@ -3970,11 +3970,11 @@ String getParam2ForMode(uint8_t mode) {
      break;
    case MC_STARS2:
      //           Маркер типа - список выбора         0,1,2,3,4               0         1         2         3
-     str = String(F("L>")) + String(effectScaleParam2[mode]) + String(F(">Вариант 1,Вариант 2,Вариант 3,Вариант 4"));
+     str = String(F("L>")) + String(effectScaleParam2[mode]) + String(F(">Вариант 1,Вариант 2,Вариант 3,Вариант 4,Авто"));
      break;
    case MC_TRAFFIC:
      //           Маркер типа - список выбора         0,1,2,3,4               0               1       2
-     str = String(F("L>")) + String(effectScaleParam2[mode]) + String(F(">Случайный выбор,Цветной,Монохром"));
+     str = String(F("L>")) + String(effectScaleParam2[mode]) + String(F(">Случайный выбор,Цветной,Однотонный"));
      break;
    case MC_PRIZMATA:
      //           Маркер типа - список выбора         0,1,2,3,4               0               1       2
