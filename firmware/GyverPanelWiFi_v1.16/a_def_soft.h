@@ -68,6 +68,7 @@ constexpr uint8_t ECG_GRID_RGB = 16;
 constexpr uint8_t ECG_GRID_OFF = 32;
 constexpr uint8_t ECG_RANDOM = 64;
 constexpr uint16_t CARDIOGRAM_PAUSE_ADDR = 283;
+constexpr uint16_t CARDIOGRAM_LEGACY_PAUSE_ADDR = 93;
 constexpr uint16_t EXPLICIT_IP_ADDR = 284;
 constexpr uint16_t PANEL_HOST_ADDR = 285;
 constexpr uint8_t PANEL_HOST_MAX = 31;
@@ -104,7 +105,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 // Пустые позиции сохраняют номера удалённых эффектов в EEPROM и протоколе.
 #define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,Ёлочка,Теннис,Диско-стробоскоп," \
   "Салют,Карта мерцания,Сегментная вывеска,Пульс палитр,Переход палитр," \
-  "Неоновый тор 3D,Кристалл 3D,,Салют 3,Аплодисменты"
+  "Неоновый тор 3D,Кристалл 3D,Кардиограмма 3,Салют 3,Аплодисменты"
 
 #define MATRIX_EFFECT_NAMES "Стая с притяжением,Взрыв стаи,Орбита искр,Прыгающие шарики," \
   "Фонтан стаи,Искажение волн,Два центра притяжения,Стая в движущемся окне," \
@@ -222,7 +223,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 #define MC_PALETTE_CROSSFADE            (MC_BRIAN_RAINBOW + 10)
 #define MC_NEON_TORUS                (MC_BRIAN_RAINBOW + 11)
 #define MC_CRYSTAL_3D               (MC_BRIAN_RAINBOW + 12)
-#define MC_SIMULTANEOUS_PATTERNS        (MC_BRIAN_RAINBOW + 13)
+#define MC_CARDIOGRAM_LEGACY        (MC_BRIAN_RAINBOW + 13)
 #define MC_FIREWORKS_2025               (MC_BRIAN_RAINBOW + 14)
 #define MC_APPLAUSE                     (MC_BRIAN_RAINBOW + 15)
 
@@ -304,8 +305,7 @@ inline bool isNewPanelEffect(int effect) {
 }
 
 inline bool removedEffect(int effect) {
-  return effect == MC_SIMULTANEOUS_PATTERNS ||
-         effect == MC_MATRIX_CHAOS || effect == MC_GENERATIVE_FIRST + 1 || effect == MC_GENERATIVE_FIRST + 2;
+  return effect == MC_MATRIX_CHAOS || effect == MC_GENERATIVE_FIRST + 1 || effect == MC_GENERATIVE_FIRST + 2;
 }
 
 inline bool defaultEffectUsage(uint8_t effect) {

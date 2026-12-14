@@ -367,7 +367,7 @@ void FastLEDshow() {
   // Если выводить на матрицу чаще 5 мс - она мерцает
   if (millis() - prevTimer > 5) {
     const uint8_t brightness = FastLED.getBrightness();
-    if (thisMode >= 0 && thisMode < MAX_EFFECT && thisMode < MC_GENERATIVE_FIRST) {
+    if (thisMode >= 0 && thisMode < MAX_EFFECT && thisMode < MC_GENERATIVE_FIRST && thisMode != MC_CARDIOGRAM_LEGACY) {
       const int contrast = getEffectContrastValue(thisMode);
       FastLED.show(min(255, brightness * contrast / 128));
     } else {
@@ -745,7 +745,7 @@ void setTimersForMode(uint8_t aMode) {
   } else if (isImportedEffect(aMode)) {
     const uint16_t interval = importedEffectInterval(aMode);
     const uint8_t speed = getEffectSpeedValue(aMode);
-    const bool internalSpeed = aMode == MC_CIRCUS_MARQUEE || aMode == MC_PALETTE_BEAT ||
+    const bool internalSpeed = aMode == MC_CARDIOGRAM_LEGACY || aMode == MC_CIRCUS_MARQUEE || aMode == MC_PALETTE_BEAT ||
         aMode == MC_MATRIX_SWIRLING || (aMode >= MC_GENERATIVE_FIRST && aMode <= MC_CARDIOGRAM_SWEEP);
     effectTimer.setInterval(internalSpeed ? interval : max(6, int(interval * (40 + speed) / (40 + D_EFFECT_SPEED))));
   } else if (!(aMode == MC_TEXT || aMode == MC_CLOCK)) {

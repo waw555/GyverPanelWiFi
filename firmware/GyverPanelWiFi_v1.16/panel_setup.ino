@@ -9,8 +9,8 @@ bool validPanelHostname(const String &name) {
   return true;
 }
 
-uint8_t cardiogramPauseSeconds() {
-  const uint8_t stored = EEPROMread(CARDIOGRAM_PAUSE_ADDR);
+uint8_t cardiogramPauseSeconds(uint16_t address) {
+  const uint8_t stored = EEPROMread(address);
   return stored && stored <= 31 ? stored - 1 : CARDIOGRAM_PAUSE_DEFAULT;
 }
 

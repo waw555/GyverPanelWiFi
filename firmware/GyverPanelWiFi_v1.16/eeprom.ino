@@ -67,6 +67,7 @@ void loadSettings() {
   //   90 - режим работы - Standalone/Master/Slave
   //   91 - тип данных в пакете - Phisic/Logic/Command
   //   92 - группа синхронизации
+  //   93 - пауза Кардиограммы 3 в секундах плюс 1
   //   94 - полная ширина матрицы при использовании карты индексов
   //   95 - полная высота матрицы при использовании карты индексов
   //   96-119 - конфигурация DATA, питания и кнопок (panel_leds.ino)
@@ -249,6 +250,18 @@ void loadSettings() {
       alarmMinute[i] = getAlarmMinute(i+1);
     }
  
+    if (EEPROMread(CARDIOGRAM_LEGACY_PAUSE_ADDR) == 0) {
+      putEffectParams(MC_CARDIOGRAM_LEGACY, defaultEffectSpeed(MC_CARDIOGRAM_LEGACY), true, false, false,
+                      defaultEffectDensity(MC_CARDIOGRAM_LEGACY), 0, defaultEffectContrast(MC_CARDIOGRAM_LEGACY));
+      for (uint16_t address : {35, 38, 163, 166, 243, 248}) {
+        if (EEPROMread(address) == MC_CARDIOGRAM_LEGACY + 1) EEPROMwrite(address, uint8_t(-3));
+      }
+      if (EEPROMread(22) == MC_CARDIOGRAM_LEGACY) EEPROMwrite(22, MC_DAWN_ALARM);
+      if (EEPROMread(29) == MC_CARDIOGRAM_LEGACY) EEPROMwrite(29, MC_CLOCK);
+      EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
+      saveSettings();
+    }
+
     // Initialize newly added slots without resetting existing settings.
     for (uint8_t effect = MC_BRIAN_RAINBOW; effect < MAX_EFFECT; ++effect) {
       if (EEPROMread(effectSettingsAddress(effect) + 4) == 0) {
@@ -343,6 +356,7 @@ void loadSettings() {
     // Здесь выполняются только инициализация массивов и некоторых специальных параметров
     clearEEPROM();
     EEPROMwrite(REUSED_EFFECTS_MARKER_ADDR, REUSED_EFFECTS_MARKER);
+    EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
 
     for (uint8_t i=0; i<MAX_EFFECT; i++) {
       effectScaleParam[i]  = defaultEffectDensity(i);

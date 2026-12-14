@@ -64,7 +64,7 @@ static uint32_t effectSyncDigest() {
     const uint16_t address = effectSettingsAddress(effect);
     for (uint8_t field = 0; field < 5; ++field) hash = (hash ^ EEPROMread(address + field)) * 16777619UL;
   }
-  hash = (hash ^ cardiogramPauseSeconds()) * 16777619UL;
+  hash = (hash ^ cardiogramPauseSeconds(CARDIOGRAM_PAUSE_ADDR)) * 16777619UL;
   return (hash ^ (EEPROMread(WALL_EFFECTS_ADDR) & 3)) * 16777619UL;
 }
 
@@ -98,7 +98,7 @@ static bool applyEffectSnapshot(const uint8_t *packet, size_t size) {
     getScaleForEffect2(effect);
     getEffectContrast(effect);
   }
-  if (cardiogramPauseSeconds() != packet[7]) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, packet[7] + 1);
+  if (cardiogramPauseSeconds(CARDIOGRAM_PAUSE_ADDR) != packet[7]) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, packet[7] + 1);
   setPanelWallEffect(MC_TRAIN, packet[12] & 1);
   setPanelWallEffect(MC_AIRPLANE, packet[12] & 2);
   if (activeChanged) setTimersForMode(thisMode);
@@ -180,7 +180,7 @@ void pollEffectSync() {
     packet[4] = EFFECT_SYNC_SNAPSHOT;
     packet[5] = USE_SD;
     packet[6] = MAX_EFFECT;
-    packet[7] = cardiogramPauseSeconds();
+    packet[7] = cardiogramPauseSeconds(CARDIOGRAM_PAUSE_ADDR);
     effectSyncWriteNumber(packet + 8, effectSyncRevision);
     packet[12] = EEPROMread(WALL_EFFECTS_ADDR) & 3;
     packet[13] = effectSyncSession >> 16;

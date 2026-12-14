@@ -65,6 +65,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_RAINBOW_RIBBON: return second ? F("Ширина ленты") : F("Длина ленты");
     case MC_COLOR_PINWHEEL: return second ? F("Ширина лучей") : F("Число лучей");
     case MC_CARDIOGRAM_SWEEP: return F("X");
+    case MC_CARDIOGRAM_LEGACY: return second ? F("Яркость сетки") : F("Длина следа");
     case MC_BLUE_GALAXY: return second ? F("Неровность колец") : F("Число колец");
   }
   if (effect >= MC_GENERATIVE_FIRST && effect < MC_GREEN_RADAR) return second ? F("Смещение оттенка") : F("Отсечение слабого свечения");
@@ -129,6 +130,7 @@ static void panelSettings(uint8_t effect) {
   doc["contrast"] = getEffectContrast(effect);
   const uint8_t density = getScaleForEffect(effect);
   doc["density"] = density;
+  if (effect == MC_CARDIOGRAM_LEGACY) doc["pause"] = cardiogramPauseSeconds(CARDIOGRAM_LEGACY_PAUSE_ADDR);
   if (effect == MC_CUBE_3D) {
     doc["projectionColorMode"] = panelEffectFlags() & CUBE_3D_MODE_MASK;
     doc["projectionColor"] = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
@@ -143,11 +145,11 @@ static void panelSettings(uint8_t effect) {
     doc["trainColor"] = panelExtraColor(TRAIN_RGB, getColorInt(CHSV(getScaleForEffect2(effect), 220, 255)));
   }
   if (effect == MC_CARDIOGRAM_SWEEP) {
-    doc["pause"] = cardiogramPauseSeconds();
+    doc["pause"] = cardiogramPauseSeconds(CARDIOGRAM_PAUSE_ADDR);
     doc["ecgGrid"] = !(panelEffectFlags() & ECG_GRID_OFF);
     doc["ecgGridColor"] = panelExtraColor(ECG_GRID_RGB, 0xFF1800);
     doc["ecgRandom"] = bool(panelEffectFlags() & ECG_RANDOM);
-    doc["ecgPulses"] = panelPulseCount(density);
+    doc["ecgPulses"] = panelPulseMode(density);
     doc["ecgMaxPulses"] = panelMaxPulses();
   }
   if (effect == MC_BALL) {
@@ -277,6 +279,7 @@ void resetPanelEffect(uint8_t effect) {
   }
   if (effect == MC_CUBE_3D) savePanelEffectFlags(panelEffectFlags() & ~(CUBE_3D_RGB | CUBE_3D_MODE_MASK));
   if (effect == MC_TRAIN) savePanelEffectFlags(panelEffectFlags() & ~TRAIN_RGB);
+  if (effect == MC_CARDIOGRAM_LEGACY) EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   if (effect == MC_CARDIOGRAM_SWEEP) {
     EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
     savePanelEffectFlags(panelEffectFlags() & ~(ECG_GRID_RGB | ECG_GRID_OFF | ECG_RANDOM));
@@ -902,7 +905,7 @@ static void panelWrite() {
         return;
       }
       const int pause = panelNumber("pause", 30);
-      if (panelHttp.hasArg("pause") && (effect != MC_CARDIOGRAM_SWEEP || pause < 0)) {
+      if (panelHttp.hasArg("pause") && ((effect != MC_CARDIOGRAM_SWEEP && effect != MC_CARDIOGRAM_LEGACY) || pause < 0)) {
         panelError(400, "Недопустимая пауза");
         return;
       }
@@ -949,7 +952,7 @@ static void panelWrite() {
       if (lampAutoColor >= 0) EEPROMwrite(LAMP_AUTO_COLOR_ADDR, lampAutoColor);
       if (lampSpeed >= 0) EEPROMwrite(LAMP_COLOR_SPEED_ADDR, lampSpeed + 1);
       if (wall >= 0) setPanelWallEffect(effect, wall == 1);
-      if (pause >= 0) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, pause + 1);
+      if (pause >= 0) EEPROMwrite(effect == MC_CARDIOGRAM_LEGACY ? CARDIOGRAM_LEGACY_PAUSE_ADDR : CARDIOGRAM_PAUSE_ADDR, pause + 1);
       if (use >= 0) set_EffectUsage(effect, use);
       if (textOverlay >= 0) set_EffectTextOverlayUsage(effect, textOverlay);
       if (clockOverlay >= 0) set_EffectClockOverlayUsage(effect, clockOverlay);

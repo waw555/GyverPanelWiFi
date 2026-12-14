@@ -474,7 +474,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_MATRIX_BOID_VIEW: case MC_MATRIX_INVERSE_FLOCK: case MC_MATRIX_FLOW_FIELD:
     case MC_MATRIX_PALETTE_GRAVITY: case MC_MATRIX_PALETTE_FLOCK: case MC_MATRIX_ORBITS:
     case MC_MATRIX_ROTATING_DUAL: case MC_MATRIX_SWIRLING: case MC_MATRIX_MAGMA:
-    case MC_MATRIX_AURORA_WAVE: case MC_MATRIX_CARDIOGRAM:
+    case MC_MATRIX_AURORA_WAVE: case MC_MATRIX_CARDIOGRAM: case MC_CARDIOGRAM_LEGACY:
       return 255 - effectPercent(50);
     case MC_FIREWORKS_GLITTER: return 255 - effectPercent(30);
     case MC_MATRIX_COLOR_WAVE: return 255 - effectPercent(60);
@@ -500,7 +500,7 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_FILL_COLOR) return DEFAULT_LAMP_CONTRAST;
   if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
   if (mode == MC_CIRCUS_MARQUEE) return 108;
-  if (isNewPanelEffect(mode) || (mode >= MC_CUBE_3D && mode <= MC_AIRPLANE)) return 133;
+  if (mode == MC_CARDIOGRAM_LEGACY || isNewPanelEffect(mode) || (mode >= MC_CUBE_3D && mode <= MC_AIRPLANE)) return 133;
   if (mode == MC_STARS2) return 157;
   if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER) return 255;
   if ((mode >= MC_BALL && mode <= MC_TRAFFIC) ||
@@ -527,7 +527,8 @@ uint8_t defaultEffectDensity(uint8_t mode) {
     case MC_NOISE_RAINBOW_STRIP: case MC_NOISE_ZEBRA: case MC_NOISE_FOREST:
     case MC_NOISE_OCEAN: case MC_LIGHTERS: return effectPercent(20);
     case MC_FIRE: case MC_AIRPLANE: return 0;
-    case MC_TRAIN: case MC_CARDIOGRAM_SWEEP: return 128;
+    case MC_TRAIN: return 128;
+    case MC_CARDIOGRAM_SWEEP: return 255;
     default: return 50;
   }
 }
@@ -4689,6 +4690,10 @@ void draw() {
 #include "seasonal_effects.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (mode == MC_CARDIOGRAM_LEGACY) {
+    matrixCardiogramLegacy();
+    return;
+  }
   if (isNewPanelEffect(mode)) {
     renderNewPanelEffect(mode);
     return;
@@ -4740,6 +4745,7 @@ void processImportedEffect(uint8_t mode) {
 }
 
 uint8_t importedEffectInterval(uint8_t mode) {
+  if (mode == MC_CARDIOGRAM_LEGACY) return 25;
   if (mode == MC_FIREWORKS_GLITTER) return 10;
   if (mode >= MC_MATRIX_ATTRACT) return 25;
   switch (mode) {

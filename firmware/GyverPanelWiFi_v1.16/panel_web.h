@@ -311,7 +311,9 @@ function show(s){
     effectColor('trainColor','Цвет состава',s.trainColor);
   }
   else if('ecgPulses' in s){
-    effectCount('Количество импульсов',1,s.ecgMaxPulses,s.ecgPulses,n=>Math.round((n-1)*255/2));
+    const pulses=effectChoice('Количество импульсов',[[1,'1'],[2,'2'],[0,'Авто — '+s.ecgMaxPulses]],s.ecgPulses,
+      value=>settings.density=value===0?255:value===2?128:0);
+    if(s.ecgMaxPulses<2)pulses.options[1].disabled=true;
     effectChoice('Импульсы',[[0,'Фиксированные'],[1,'Случайные']],+s.ecgRandom,value=>{
       (settings.colorChange ||= {}).ecgRandom=value;
     });
@@ -364,7 +366,16 @@ function show(s){
     effectFlag('textOverlay','Бегущая строка');
     effectFlag('clockOverlay','Часы');
   }
-  if('pause' in s)numeric('pause','Пауза между проходами (до 30 с)',0,30);
+  if('pause' in s){
+    const label=document.createElement('label'), title=document.createElement('span');
+    const input=document.createElement('input'), output=document.createElement('output');
+    label.className='percent-slider';title.textContent='Пауза между проходами';
+    input.type='range';input.min=0;input.max=30;input.value=s.pause;
+    input.setAttribute('aria-label',title.textContent);
+    const refresh=()=>{output.value=input.value+' с';input.setAttribute('aria-valuetext',output.value);};
+    input.oninput=()=>{settings.pause=+input.value;refresh();};
+    refresh();label.append(title,output,input);$('knobs').append(label);
+  }
   if('wall' in s)wallEffectOption(s.wall);
 }
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
