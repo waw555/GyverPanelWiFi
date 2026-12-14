@@ -186,7 +186,7 @@ static void matrixCardiogram() {
   }
 }
 
-// «Кардиограмма 2». След исчезает до следующего прохода.
+// «Кардиограмма 2». Старый след гаснет в пяти пикселях перед лучом.
 struct CardiogramPulse {
   float start, span, gain;
 };
@@ -217,19 +217,19 @@ static CardiogramPulse getCardiogramPulse(const CardiogramPass &pass, uint8_t in
 }
 
 static float drawCardiogramPass(const CardiogramPass &pass,
-                               float stop, uint8_t brightness) {
+                               float start, float stop, uint8_t brightness) {
   const float baseline = (pHEIGHT - 1) * 0.46f, height = (pHEIGHT - 1) * 0.0040f;
   const float width = pWIDTH - 1;
   float headY = baseline;
   auto segment = [&](float x0, float y0, float x1, float y1) {
-    const float lo = max(0.0f, x0), hi = min(stop, x1);
+    const float lo = max(start, x0), hi = min(stop, x1);
     if (hi < lo || x1 <= x0) return;
     const float slope = (y1 - y0) / (x1 - x0);
     if (stop >= x0 && stop <= x1) headY = y0 + slope * (stop - x0);
     const uint16_t steps = 1 + uint16_t(2 * max(hi - lo, fabsf(slope * (hi - lo))));
     for (uint16_t j = 0; j <= steps; ++j) {
       const float x = lo + (hi - lo) * j / steps;
-      const uint8_t strength = 105 + 115 * max(0.0f, 1.0f - (stop - x) / width);
+      const uint8_t strength = 105 + 115 * x / width;
       const uint8_t level = scale8_video(strength, brightness);
       drawPixelXYF(x, y0 + slope * (x - x0), CRGB(level, level / 6, 0));
     }
@@ -251,7 +251,7 @@ static float drawCardiogramPass(const CardiogramPass &pass,
 }
 
 static void matrixCardiogramSweep() {
-  static CardiogramPass current;
+  static CardiogramPass current, previous;
   static uint32_t started;
   if (pWIDTH < 2 || pHEIGHT < 2) return;
   const uint32_t now = millis();
@@ -262,6 +262,7 @@ static void matrixCardiogramSweep() {
   const uint32_t cycle = duration + pause;
   uint32_t elapsed = now - started;
   if (loadingFlag || elapsed >= cycle) {
+    previous = loadingFlag ? CardiogramPass{} : current;
     elapsed = loadingFlag ? 0 : elapsed % cycle;
     loadingFlag = false;
     started = now - elapsed;
@@ -271,26 +272,36 @@ static void matrixCardiogramSweep() {
   }
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_CARDIOGRAM_SWEEP));
   FastLED.clear();
+  const float width = pWIDTH - 1;
+  const float head = width * min(elapsed, duration) / duration;
+  constexpr float fadeWidth = 5.0f;
+  if (previous.count && head < width) {
+    const uint8_t firstColumn = uint8_t(head);
+    drawCardiogramPass(previous, firstColumn, width, brightness);
+    for (uint8_t x = firstColumn; x < pWIDTH && x < head + fadeWidth; ++x) {
+      const uint8_t level = 255 * max(0.0f, x - head) / fadeWidth;
+      for (uint8_t y = 0; y < pHEIGHT; ++y) {
+        CRGB pixel = getPixColorXY(x, y);
+        pixel.nscale8(level);
+        drawPixelXY(x, y, pixel);
+      }
+    }
+  }
   if (!(flags & ECG_GRID_OFF)) {
     CRGB grid = panelExtraColor(ECG_GRID_RGB, 0xFF1800);
     grid.nscale8_video(min(getEffectScaleParamValue2(MC_CARDIOGRAM_SWEEP), ECG_GRID_MAX));
     grid.nscale8_video(brightness);
     for (uint8_t y = 0; y < pHEIGHT; ++y) {
       for (uint8_t x = 0; x < pWIDTH; ++x) {
-        if (x % 3 == 0 || y % 3 == 0) drawPixelXY(x, y, grid);
+        if (x % 3 == 0 || y % 3 == 0) {
+          CRGB pixel = getPixColorXY(x, y);
+          drawPixelXY(x, y, pixel += grid);
+        }
       }
     }
   }
-  const float width = pWIDTH - 1;
-  const float head = width * min(elapsed, duration) / duration;
-  constexpr uint32_t fadeTime = 300;
-  const uint32_t fadeStart = pause ? duration : duration - fadeTime;
-  const uint32_t fadeElapsed = elapsed > fadeStart ? elapsed - fadeStart : 0;
-  if (fadeElapsed >= fadeTime) return;
-  const uint8_t fade = 255 * (fadeTime - fadeElapsed) / fadeTime;
-  const uint8_t traceLight = scale8_video(brightness, fade);
-  const float headY = drawCardiogramPass(current, head, traceLight);
-  if (elapsed < duration) drawPixelXYF(head, headY, CRGB(traceLight, traceLight / 2, traceLight / 3));
+  const float headY = drawCardiogramPass(current, 0, head, brightness);
+  if (elapsed < duration) drawPixelXYF(head, headY, CRGB(brightness, brightness / 2, brightness / 3));
 }
 
 // «Кардиограмма 3» — исходная анимация из v1.16.23.
