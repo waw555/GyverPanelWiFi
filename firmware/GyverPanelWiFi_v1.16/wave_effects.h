@@ -226,19 +226,12 @@ static float drawCardiogramPass(const CardiogramPass &pass,
     if (hi < lo || x1 <= x0) return;
     const float slope = (y1 - y0) / (x1 - x0);
     if (stop >= x0 && stop <= x1) headY = y0 + slope * (stop - x0);
-    int x = lroundf(lo), y = lroundf(y0 + slope * (lo - x0));
-    const int endX = lroundf(hi), endY = lroundf(y0 + slope * (hi - x0));
-    const int dx = endX - x, dy = -abs(endY - y), stepY = y < endY ? 1 : -1;
-    int error = dx + dy;
-    for (;;) {
-      const float recent = constrain(1.0f - ((current ? stop : width) - x) / width, 0.0f, 1.0f);
-      const uint8_t strength = 18 + 202 * recent * recent;
+    const uint16_t steps = 1 + uint16_t(2 * max(hi - lo, fabsf(slope * (hi - lo))));
+    for (uint16_t j = 0; j <= steps; ++j) {
+      const float x = lo + (hi - lo) * j / steps;
+      const uint8_t strength = 105 + 115 * max(0.0f, 1.0f - ((current ? stop : width) - x) / width);
       const uint8_t level = scale8_video(strength, brightness);
-      drawPixelXY(x, y, CRGB(level, level / 6, 0));
-      if (x == endX && y == endY) break;
-      const int twice = 2 * error;
-      if (twice >= dy) { error += dy; ++x; }
-      if (twice <= dx) { error += dx; y += stepY; }
+      drawPixelXYF(x, y0 + slope * (x - x0), CRGB(level, level / 6, 0));
     }
   };
   float last = 0;
@@ -301,7 +294,7 @@ static void matrixCardiogramSweep() {
   const uint8_t fade = 255 - 215 * (elapsed > cycle - fadeTime ? elapsed - (cycle - fadeTime) : 0) / fadeTime;
   const uint8_t traceLight = scale8_video(brightness, fade);
   const float headY = drawCardiogramPass(current, 0, head, traceLight, true);
-  if (elapsed < duration) drawPixelXY(lroundf(head), lroundf(headY), CRGB(traceLight, traceLight / 2, traceLight / 3));
+  if (elapsed < duration) drawPixelXYF(head, headY, CRGB(traceLight, traceLight / 2, traceLight / 3));
 }
 
 // «Кардиограмма 3» — исходная анимация из v1.16.23.
