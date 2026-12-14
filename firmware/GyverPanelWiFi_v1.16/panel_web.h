@@ -311,6 +311,23 @@ function show(s){
     effectCount('Количество вагонов',1,5,s.trainCars,n=>Math.round((n-1)*255/4));
     effectColor('trainColor','Цвет состава',s.trainColor);
   }
+  else if('radarMarks' in s){
+    effectCount('Количество отметок',1,5,s.radarMarks,n=>Math.round((n-1)*255/4));
+    numeric('radarBrightness','Яркость отметок',0,255);
+    const mode=effectChoice('Цвет отметок',[[0,'Один цвет'],[1,'Случайный цвет'],[2,'Разноцветные']],s.radarColorMode,value=>{
+      (settings.colorChange ||= {}).radarColorMode=value;
+      color.hidden=value!==0;
+    });
+    const color=effectColor('radarColor','Выбрать цвет отметок',s.radarColor);
+    color.hidden=mode.value!=='0';
+    const grid=effectChoice('Сетка',[[1,'Включена'],[0,'Выключена']],+s.radarGrid,value=>{
+      (settings.colorChange ||= {}).radarGrid=value;
+      gridLight.hidden=value!==1;
+    });
+    const gridLight=numeric('radarGridBrightness','Яркость сетки',0,s.radarGridLimit);
+    gridLight.hidden=grid.value!=='1';
+    param('style',s.styleControl,'Длина послесвечения');
+  }
   else if('ecgPulses' in s){
     const pulses=effectChoice('Количество импульсов',[[1,'1'],[2,'2'],[0,'Авто']],s.ecgPulses,
       value=>settings.density=value===0?255:value===2?128:0);
@@ -330,6 +347,7 @@ function show(s){
   }
   else {
     if('paintballs' in s)effectCount('Количество шариков',1,4,s.paintballs,n=>32+64*(n-1));
+    else if('pinwheelRays' in s)effectCount('Число лучей',5,9,s.pinwheelRays,n=>(n-5)*50);
     else if('spectrumBars' in s)effectCount('Количество полос снизу',2,5,s.spectrumBars,n=>32+64*(n-2));
     else if('starsColors' in s){
       const choices=Array.from({length:12},(_,i)=>[i+1,i+1]);
@@ -797,7 +815,7 @@ $('saveText').onclick=run(async()=>{await write({action:'text',index:$('textInde
 
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('radarMarks' in settings?{radarBrightness:settings.radarBrightness,radarGridBrightness:settings.radarGridBrightness}:{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+panelOn})));
 $('togglePanel').onclick=run(async()=>{

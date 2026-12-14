@@ -9,7 +9,6 @@ static void renderGenerativeEffect(uint8_t mode) {
     phase = 0;
   }
   const uint8_t speed = getEffectSpeedValue(mode);
-  const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t style = getEffectScaleParamValue2(mode);
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
   phase += 1 + (255 - speed) / 32;
@@ -24,7 +23,7 @@ static void renderGenerativeEffect(uint8_t mode) {
       switch (variant) {
         // 100/101 «Гравитационная линза» (MC_GENERATIVE_FIRST).
         // Движущееся кольцо искажает окружающее звёздное поле.
-        // P1 — порог заполнения рисунка; P2 — сдвиг оттенков. Скорость меняет шаг фазы.
+        // P2 — сдвиг оттенков. Скорость меняет шаг фазы.
         case 0: { // A moving ring bends the surrounding star field.
           const uint8_t ring = 66 + sin8(phase / 2) / 8;
           const uint8_t distance = abs(int(r) - ring);
@@ -35,7 +34,7 @@ static void renderGenerativeEffect(uint8_t mode) {
         }
         // 103/104 «Ледяной разлом» (MC_GENERATIVE_FIRST + 3).
         // Изломы шумового поля образуют светящиеся ледяные трещины.
-        // P1 — порог заполнения; P2 — сдвиг палитры; скорость меняет шаг фазы.
+        // P2 — сдвиг палитры; скорость меняет шаг фазы.
         case 3: { // Crevasses follow the moving contour of a noise field.
           const uint8_t fissure = abs(int(grain) - 131);
           light = qadd8(15, qsub8(220, qmul8(fissure, 20)));
@@ -45,7 +44,7 @@ static void renderGenerativeEffect(uint8_t mode) {
         }
         // 104/105 «Орбиты планет» (MC_GENERATIVE_FIRST + 4).
         // Несколько планет движутся по наклонным эллипсам.
-        // P1 — порог заполнения фона; P2 — сдвиг оттенков; скорость меняет шаг фазы.
+        // P2 — сдвиг оттенков; скорость меняет шаг фазы.
         case 4: { // Planets travel around tilted ellipses.
           for (uint8_t orbit = 0; orbit < 3; ++orbit) {
             const uint8_t angle = phase / (orbit + 1) + orbit * 83;
@@ -62,7 +61,7 @@ static void renderGenerativeEffect(uint8_t mode) {
         }
         // 105/106 «Коралловый риф» (MC_GENERATIVE_FIRST + 5).
         // Мягкие силуэты кораллов с мерцающими верхушками.
-        // P1 — порог рисунка; P2 — сдвиг оттенков; скорость меняет шаг фазы.
+        // P2 — сдвиг оттенков; скорость меняет шаг фазы.
         case 5: { // Soft coral silhouettes and shimmering tips.
           const uint8_t canopy = inoise8(x * 104, phase * 2);
           const int16_t depth = int16_t(canopy) - (py + 128);
@@ -72,7 +71,7 @@ static void renderGenerativeEffect(uint8_t mode) {
         }
         // 106/107 «Врата гиперпространства» (MC_GENERATIVE_FIRST + 6).
         // Расширяющиеся кольца распадаются на радиальные ворота.
-        // P1 — порог рисунка; P2 — сдвиг оттенков; скорость меняет шаг фазы.
+        // P2 — сдвиг оттенков; скорость меняет шаг фазы.
         case 6: { // Expanding rings break into radial gates.
           const uint8_t angle = uint8_t(int16_t(atan2f(py, px) * (128.0f / PI)));
           light = scale8(qsub8(sin8(r * 4 - phase * 3), 78), sin8(angle * 6 + phase));
@@ -81,7 +80,7 @@ static void renderGenerativeEffect(uint8_t mode) {
         }
         // 107/108 «Магнитные дуги» (MC_GENERATIVE_FIRST + 7).
         // Между двумя полюсами изгибаются магнитные линии.
-        // P1 — порог рисунка; P2 — сдвиг оттенков; скорость меняет шаг фазы.
+        // P2 — сдвиг оттенков; скорость меняет шаг фазы.
         case 7: { // Animated magnetic field lines around two poles.
           const int32_t field = int32_t(px) * px * 2 - int32_t(py) * py;
           light = qsub8(sin8(field / 95 + phase * 2), 145);
@@ -90,7 +89,7 @@ static void renderGenerativeEffect(uint8_t mode) {
         }
         // 108/109 «Песчаный прилив» (MC_GENERATIVE_FIRST + 8).
         // Полосы ряби перекатываются по песчаным гребням.
-        // P1 — порог рисунка; P2 — сдвиг оттенков; скорость меняет шаг фазы.
+        // P2 — сдвиг оттенков; скорость меняет шаг фазы.
         case 8: { // Wind ripples roll across sand ridges.
           const uint8_t ridge = sin8(py * 3 + grain / 2 + phase * 2);
           light = scale8(ridge, 110 + grain / 2);
@@ -99,7 +98,7 @@ static void renderGenerativeEffect(uint8_t mode) {
         }
         // 109/110 «Реактор» (MC_GENERATIVE_FIRST + 9).
         // Светящееся ядро пульсирует за четырьмя вращающимися лопастями.
-        // P1 — порог рисунка; P2 — сдвиг оттенков; скорость меняет шаг фазы.
+        // P2 — сдвиг оттенков; скорость меняет шаг фазы.
         case 9: { // The core pulses behind four rotating shielding vanes.
           const uint8_t angle = uint8_t(int16_t(atan2f(py, px) * (128.0f / PI)));
           light = r < 33 ? 155 + sin8(phase * 2) / 3
@@ -108,8 +107,7 @@ static void renderGenerativeEffect(uint8_t mode) {
           break;
         }
       }
-      const uint8_t threshold = map8(density, 0, 130);
-      drawPixelXY(x, y, CHSV(hue + style, saturation, scale8(qsub8(light, threshold), brightness)));
+      drawPixelXY(x, y, CHSV(hue + style, saturation, scale8(light, brightness)));
     }
   }
 }

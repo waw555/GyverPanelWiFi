@@ -177,6 +177,10 @@ void process() {
               (weather_t == 0 || millis() - weather_t >= 60000UL)) {
             weather_t = millis();
             if (!getWeather()) ++weather_cnt;
+            DEBUG(F("[Weather] request ms="));
+            DEBUG(millis() - weather_t);
+            DEBUG(F(", status="));
+            DEBUGLN(weatherRequestStatus);
           }
           if (init_weather && millis() - weather_time > weatherActualityDuration * 3600000UL) {
             init_weather = false;
@@ -680,8 +684,9 @@ void parsing() {
   */  
 
   // Если прием данных завершен и управляющая команда в intData[0] распознана
-  if (recievedFlag && intData[0] > 0 && intData[0] <= 23) {
-    recievedFlag = false;
+  const bool commandReady = recievedFlag;
+  recievedFlag = false;
+  if (commandReady && intData[0] > 0 && intData[0] <= 23) {
 
     // Режимs 18 и 6.7  не сбрасывают idleTimer
     // Другие режимы сбрасывают таймер бездействия
@@ -2338,10 +2343,20 @@ void parsing() {
     
   if (haveIncomeData) {
 
+    const bool commandWasStarted = parseStarted;
     if (parseStarted) {                                             // если приняли начальный символ (парсинг разрешён)
       if (incomingByte != divider && incomingByte != ending) {      // если это не пробел И не конец
         string_convert += incomingByte;                             // складываем в строку
       } else {                                                      // если это пробел или ; конец пакета
+        if (parse_index >= PARSE_AMOUNT) {
+          DEBUGLN(F("[Command] too many parameters"));
+          parseStarted = false;
+          parseMode = NORMAL;
+          string_convert = "";
+          bufIdx = 0;
+          packetSize = 0;
+          return;
+        }
         if (parse_index == 0) {
           uint8_t cmdMode = string_convert.toInt();
           intData[0] = cmdMode;
@@ -2373,17 +2388,24 @@ void parsing() {
     if (incomingByte == UDP_COMMAND_START) {                   // если это $
       parseStarted = true;                          // поднимаем флаг, что можно парсить
       parse_index = 0;                              // сбрасываем индекс
+      memset(intData, 0, sizeof(intData));
       string_convert = "";                          // очищаем строку
     }
 
-    if (incomingByte == ending) {                   // если таки приняли ; - конец парсинга
+    if (incomingByte == ending && commandWasStarted) { // завершение начатой команды
       parseMode = NORMAL;
       parseStarted = false;                         // сброс
       recievedFlag = true;                          // флаг на принятие
       bufIdx = 0;
     }
 
-    if (bufIdx >= packetSize) {                     // Весь буфер разобран 
+    if (bufIdx >= packetSize || recievedFlag) {     // Каждая команда должна целиком помещаться в пакет
+      if (parseStarted) {
+        DEBUGLN(F("[Command] incomplete packet"));
+        parseStarted = false;
+        parseMode = NORMAL;
+        string_convert = "";
+      }
       bufIdx = 0;
       packetSize = 0;
     }

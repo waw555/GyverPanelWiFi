@@ -68,7 +68,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_CARDIOGRAM_LEGACY: return second ? F("Яркость сетки") : F("Длина следа");
     case MC_BLUE_GALAXY: return second ? F("Неровность колец") : F("Число колец");
   }
-  if (effect >= MC_GENERATIVE_FIRST && effect < MC_GREEN_RADAR) return second ? F("Смещение оттенка") : F("Отсечение слабого свечения");
+  if (effect >= MC_GENERATIVE_FIRST && effect < MC_GREEN_RADAR) return second ? F("Смещение оттенка") : F("X");
   return second ? getParam2ForMode(effect) : getParamForMode(effect);
 }
 
@@ -135,6 +135,16 @@ static void panelSettings(uint8_t effect) {
     doc["projectionColorMode"] = panelEffectFlags() & CUBE_3D_MODE_MASK;
     doc["projectionColor"] = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
     doc["projectionPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
+  }
+  if (effect == MC_COLOR_PINWHEEL) doc["pinwheelRays"] = pinwheelRayCount(density);
+  if (effect == MC_GREEN_RADAR) {
+    doc["radarMarks"] = radarMarkCount(density);
+    doc["radarBrightness"] = radarSettings[1];
+    doc["radarColorMode"] = radarSettings[2];
+    doc["radarColor"] = (uint32_t(radarSettings[3]) << 16) | (uint32_t(radarSettings[4]) << 8) | radarSettings[5];
+    doc["radarGrid"] = bool(radarSettings[6] & RADAR_GRID_ENABLED);
+    doc["radarGridBrightness"] = radarSettings[6] & ~RADAR_GRID_ENABLED;
+    doc["radarGridLimit"] = RADAR_GRID_MAX;
   }
   if (effect == MC_AIRPLANE) {
     doc["aircraftPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
@@ -823,6 +833,10 @@ static void panelWrite() {
     setEffect(effect);
   } else if ((action == "effect" || action == "reset") && effect >= 0) {
     if (action == "reset") {
+      if (effect == MC_GREEN_RADAR && !saveRadarSettings(defaultRadarSettings)) {
+        panelError(500, "Не удалось сохранить настройки радара");
+        return;
+      }
       resetPanelEffect(effect);
     } else {
       const int speed = panelNumber("speed", 255), contrast = panelNumber("contrast", 255);
@@ -932,6 +946,35 @@ static void panelWrite() {
       if (clockMode >= 0) {
         if (effect == thisMode && clockMode == 1 && clockEffectColorMode() != 1) loadingFlag = true;
         EEPROMwrite(CLOCK_EFFECT_MODE_ADDR, clockMode);
+      }
+      if (effect == MC_GREEN_RADAR) {
+        uint8_t options[sizeof(radarSettings)];
+        memcpy(options, radarSettings, sizeof(options));
+        const char* const keys[] = {"radarBrightness", "radarColorMode", "radarColor", "radarGrid", "radarGridBrightness"};
+        const long limits[] = {255, 2, 0xFFFFFF, 1, RADAR_GRID_MAX};
+        for (uint8_t i = 0; i < 5; ++i) {
+          if (!panelHttp.hasArg(keys[i])) continue;
+          long value;
+          if (!panelInteger(panelHttp.arg(keys[i]), value) || value < 0 || value > limits[i]) {
+            panelError(400, "Недопустимые настройки радара");
+            return;
+          }
+          switch (i) {
+            case 0: options[1] = value; break;
+            case 1: options[2] = value; break;
+            case 2:
+              options[3] = value >> 16;
+              options[4] = value >> 8;
+              options[5] = value;
+              break;
+            case 3: options[6] = (options[6] & ~RADAR_GRID_ENABLED) | (value ? RADAR_GRID_ENABLED : 0); break;
+            case 4: options[6] = (options[6] & RADAR_GRID_ENABLED) | value; break;
+          }
+        }
+        if (!saveRadarSettings(options)) {
+          panelError(500, "Не удалось сохранить настройки радара");
+          return;
+        }
       }
       for (uint8_t i = 0; i < 5; ++i) {
         if (clockSymbols[i] >= 0) saveClockSymbolColor(i, clockSymbols[i]);

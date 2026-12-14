@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.30")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.31")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -146,6 +146,8 @@ void callback(char* topic, uint8_t* payload, uint32_t length) {
 
 // ---------------------------------------------------------------
 
+void loadRadarSettings();
+
 void setup() {
   #if (DEBUG_SERIAL == 1)
     Serial.begin(115200);
@@ -243,6 +245,7 @@ void setup() {
 
   DEBUGLN(F("[BOOT] loading panel settings"));
   loadSettings();
+  loadRadarSettings();
 
   // -----------------------------------------  
   // Вывод основных возможностей: поддержка в прошивке - 

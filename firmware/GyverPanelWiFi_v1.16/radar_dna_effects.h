@@ -5,85 +5,136 @@
 // Opposing DNA strand phases inspired by ldirko's DNA Spiral, as seen in WLED:
 // https://editor.soulmatelights.com/gallery/512-dna-spiral-variation
 
+constexpr uint8_t RADAR_GRID_MAX = 26;
+constexpr uint8_t RADAR_GRID_ENABLED = 0x80;
+// Format version, contact brightness, color mode, RGB, grid enable and brightness.
+const uint8_t defaultRadarSettings[] = {1, 255, 0, 160, 255, 30, RADAR_GRID_ENABLED | 13};
+uint8_t radarSettings[sizeof(defaultRadarSettings)];
+
+void loadRadarSettings() {
+  memcpy(radarSettings, defaultRadarSettings, sizeof(radarSettings));
+  if (!spiffs_ok) return;
+  File file = LittleFS.open("/radar.cfg", "r");
+  uint8_t options[sizeof(radarSettings)];
+  if (file && file.size() == sizeof(options) && file.read(options, sizeof(options)) == sizeof(options) &&
+      options[0] == defaultRadarSettings[0] && options[2] <= 2 &&
+      (options[6] & ~RADAR_GRID_ENABLED) <= RADAR_GRID_MAX) {
+    memcpy(radarSettings, options, sizeof(options));
+  }
+}
+
+bool saveRadarSettings(const uint8_t* options) {
+  if (memcmp(radarSettings, options, sizeof(radarSettings)) == 0) return true;
+  if (!spiffs_ok) return false;
+  File file = LittleFS.open("/radar.tmp", "w");
+  if (!file) return false;
+  const bool written = file.write(options, sizeof(radarSettings)) == sizeof(radarSettings);
+  file.close();
+  if (!written || !LittleFS.rename("/radar.tmp", "/radar.cfg")) {
+    LittleFS.remove("/radar.tmp");
+    return false;
+  }
+  memcpy(radarSettings, options, sizeof(radarSettings));
+  return true;
+}
+
+uint8_t radarMarkCount(uint8_t density) {
+  return 1 + (uint16_t(density) * 4 + 127) / 255;
+}
+
+uint8_t pinwheelRayCount(uint8_t density) {
+  return 5 + min(4, density / 50);
+}
+
 static uint8_t radarAngle(int16_t x, int16_t y) {
-  return uint8_t(int16_t(atan2f(y, x) * (128.0f / PI)));
+  const uint16_t ax = abs(x), ay = abs(y);
+  if (!ax && !ay) return 0;
+  // Approximate atan in one octant, then reflect into the other octants.
+  const unsigned ratio = (unsigned(min(ax, ay)) * 256) / max(ax, ay);
+  const uint8_t octant = (ratio * (40 - (ratio >> 5))) >> 8;
+  const uint8_t angle = ay > ax ? 64 - octant : octant;
+  const uint8_t half = x < 0 ? 128 - angle : angle;
+  return y < 0 ? -half : half;
 }
 
 static void referencePlot(float x, float y, CRGB color) {
   if (x >= 0 && x < pWIDTH && y >= 0 && y < pHEIGHT) drawPixelXYF(x, y, color);
 }
 
-// A single moving contact keeps its bearing and reverses at varying distances.
-static void renderRadarContact(uint8_t phase, uint8_t brightness, uint8_t trail,
-                               float centerX, float centerY, int16_t radius, bool entering) {
-  static uint32_t legStarted;
-  static uint16_t legDuration;
-  static uint8_t bearing, from, to;
-  const uint32_t now = millis();
-  if (entering || !legDuration) {
-    bearing = random8();
-    from = random8(185, 241);
-    to = random8(34, 85);
-    legStarted = now;
-    legDuration = random16(1500, 3600);
-  } else if (now - legStarted >= legDuration) {
-    const bool approaching = to < from;
-    from = to;
-    to = approaching ? random8(185, 241) : random8(34, 85);
-    legStarted = now;
-    legDuration = random16(1500, 3600);
-  }
+struct RadarContact {
+  uint32_t legStarted;
+  uint16_t legDuration;
+  uint8_t bearing, from, to;
+};
 
-  const float progress = float(now - legStarted) / legDuration;
-  const float range = (from + (int16_t(to) - from) * progress) * radius / 510.0f;
-  const float x = centerX + (int16_t(cos8(bearing)) - 128) * range / 128.0f;
-  const float y = centerY + (int16_t(sin8(bearing)) - 128) * range / 128.0f;
-  const uint8_t age = phase - bearing;
-  const uint8_t flash = age < trail ? uint16_t(trail - age) * 195 / trail : 0;
-  const uint8_t intensity = scale8_video(60 + flash, brightness);
-  if (intensity) referencePlot(x, y, CRGB(intensity, intensity * 3 / 4, intensity / 12));
+static void renderRadarContacts(uint8_t phase, uint8_t brightness, uint8_t trail,
+                                float centerX, float centerY, int16_t radius, uint8_t count, bool entering) {
+  static RadarContact contacts[5];
+  static uint8_t previousCount;
+  static uint8_t randomHue;
+  const uint32_t now = millis();
+  constexpr uint8_t radarRange = 160;
+  if (entering) randomHue = random8();
+  for (uint8_t i = 0; i < count; ++i) {
+    RadarContact& contact = contacts[i];
+    if (entering || i >= previousCount || !contact.legDuration) {
+      contact = {now, random16(1800, 5500), random8(), random8(45, 154), random8(170, 241)};
+    } else if (now - contact.legStarted >= contact.legDuration) {
+      const bool approaching = contact.to < contact.from;
+      contact.from = contact.to;
+      contact.to = approaching ? random8(130, 241) : random8(30, 138);
+      if (contact.from > radarRange) {
+        contact.bearing = random8();
+      }
+      contact.legStarted = now;
+      contact.legDuration = random16(1800, 5500);
+    }
+    const float progress = float(now - contact.legStarted) / contact.legDuration;
+    const float distance = contact.from + (int16_t(contact.to) - contact.from) * progress;
+    if (distance > radarRange) continue;
+
+    const float range = distance * radius / (2.0f * radarRange);
+    const float x = centerX + (int16_t(cos8(contact.bearing)) - 128) * range / 128.0f;
+    const float y = centerY + (int16_t(sin8(contact.bearing)) - 128) * range / 128.0f;
+    const uint8_t age = phase - contact.bearing;
+    const uint8_t flash = age < trail ? uint16_t(trail - age) * 155 / trail : 0;
+    const uint8_t intensity = scale8_video(100 + flash, brightness);
+    CRGB color(radarSettings[3], radarSettings[4], radarSettings[5]);
+    if (radarSettings[2] == 1) color = CHSV(randomHue, 210, 255);
+    if (radarSettings[2] == 2) color = CHSV(i * 51, 210, 255);
+    color.nscale8_video(intensity);
+    if (intensity) referencePlot(x, y, color);
+  }
+  previousCount = count;
 }
 
-// 110/111 «Зелёный радар» (MC_GREEN_RADAR).
-// Зелёный сектор обегает отметки; янтарная цель меняет дистанцию и вспыхивает под лучом.
-// P1 — количество отметок. P2 — длина послесвечения сектора; скорость меняет вращение.
+// «Зелёный радар» (MC_GREEN_RADAR). Цели меняют дистанцию и выходят за пределы сектора.
+// P1 — 1–5 отметок. P2 — послесвечение. Отдельно регулируются цвет и яркость отметок и сетка.
 static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style, bool entering) {
   const int16_t radius = max(1, (min(pWIDTH, pHEIGHT) - 1) * 3 / 4);
+  const int32_t radiusSquared = int32_t(radius) * radius;
   const uint8_t trail = map8(style, 150, 252);
-  const uint8_t spacing = max(3, radius / 3);
+  const int16_t spacing = max(3, radius / 3);
+  const uint8_t gridLight = radarSettings[6] & RADAR_GRID_ENABLED ? radarSettings[6] & ~RADAR_GRID_ENABLED : 0;
   for (int16_t y = 0; y < pHEIGHT; ++y) {
     const int16_t dy = 2 * y - (pHEIGHT - 1);
     for (int16_t x = 0; x < pWIDTH; ++x) {
       const int16_t dx = 2 * x - (pWIDTH - 1);
-      const uint16_t distance = sqrtf(int32_t(dx) * dx + int32_t(dy) * dy);
-      const bool grid = distance % spacing == 0 || dx == (pWIDTH % 2 == 0) ||
-                        dy == (pHEIGHT % 2 == 0);
-      uint8_t sweep = 0;
-      if (distance <= radius) {
-        const uint8_t age = phase - radarAngle(dx, dy);
-        if (age < trail) {
-          const uint8_t fade = 255UL * (trail - age) / trail;
-          sweep = scale8_video(fade, fade);
-        }
+      const int32_t distance = int32_t(dx) * dx + int32_t(dy) * dy;
+      if (distance > radiusSquared) continue;
+      bool grid = gridLight && (dx == (pWIDTH % 2 == 0) || dy == (pHEIGHT % 2 == 0));
+      for (int16_t ring = spacing; gridLight && !grid && ring <= radius; ring += spacing) {
+        grid = distance >= int32_t(ring - 1) * (ring - 1) && distance <= int32_t(ring) * ring;
       }
-      const uint8_t green = scale8_video(qadd8(grid ? 34 : 0, sweep), brightness);
+      const uint8_t age = phase - radarAngle(dx, dy);
+      const uint8_t fade = age < trail ? 255U * (trail - age) / trail : 0;
+      const uint8_t green = scale8_video(qadd8(grid ? gridLight : 0, scale8_video(fade, fade)), brightness);
       drawPixelXY(x, y, CRGB(0, green, green >> 4));
     }
   }
 
-  static const int8_t echoes[][2] = {{47, 21}, {-26, 71}, {-61, -33}, {7, -50}, {66, -41}, {-52, 16}};
-  const uint8_t count = map8(density, 1, sizeof(echoes) / sizeof(echoes[0]));
-  const float centerX = (pWIDTH - 1) * 0.5f, centerY = (pHEIGHT - 1) * 0.5f;
-  for (uint8_t i = 0; i < count; ++i) {
-    const uint8_t age = phase - radarAngle(echoes[i][0], echoes[i][1]);
-    const uint8_t intensity = scale8_video(qsub8(255, uint16_t(age) * 255 / 256), brightness);
-    const float x = centerX + echoes[i][0] * radius / 200.0f;
-    const float y = centerY + echoes[i][1] * radius / 200.0f;
-    if (x >= 0 && x < pWIDTH && y >= 0 && y < pHEIGHT) {
-      drawPixelXYF(x, y, CRGB(intensity / 3, intensity, intensity / 6));
-    }
-  }
-  renderRadarContact(phase, brightness, trail, centerX, centerY, radius, entering);
+  renderRadarContacts(phase, scale8_video(brightness, radarSettings[1]), trail,
+                      (pWIDTH - 1) * 0.5f, (pHEIGHT - 1) * 0.5f, radius, radarMarkCount(density), entering);
 }
 
 // 111/112 «ДНК — двойная спираль» (MC_VERTICAL_DNA).
@@ -147,7 +198,7 @@ static void renderRainbowRibbon(uint8_t phase, uint8_t brightness, uint8_t densi
 static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const float radius = min(cx, cy);
-  const uint8_t count = 5 + min(4, density / 50);
+  const uint8_t count = pinwheelRayCount(density);
   const float width = 0.28f + style / 255.0f;
   for (uint8_t ray = 0; ray < count; ++ray) {
     const uint8_t angle = phase + 256U * ray / count;
