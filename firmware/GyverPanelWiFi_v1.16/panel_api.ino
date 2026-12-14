@@ -152,6 +152,7 @@ static void panelSettings(uint8_t effect) {
     doc["ecgRandom"] = bool(panelEffectFlags() & ECG_RANDOM);
     doc["ecgPulses"] = panelPulseMode(density);
     doc["ecgMaxPulses"] = panelMaxPulses();
+    doc["ecgGridLimit"] = ECG_GRID_MAX;
   }
   if (effect == MC_BALL) {
     doc["cubeMaxSize"] = cubeMaxSize();
@@ -282,8 +283,8 @@ void resetPanelEffect(uint8_t effect) {
   if (effect == MC_TRAIN) savePanelEffectFlags(panelEffectFlags() & ~TRAIN_RGB);
   if (effect == MC_CARDIOGRAM_LEGACY) EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   if (effect == MC_CARDIOGRAM_SWEEP) {
-    EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
-    savePanelEffectFlags(panelEffectFlags() & ~(ECG_GRID_RGB | ECG_GRID_OFF | ECG_RANDOM));
+    EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, ECG_PAUSE_DEFAULT + 1);
+    savePanelEffectFlags((panelEffectFlags() & ~ECG_GRID_RGB) | ECG_DEFAULT_FLAGS);
   }
   if (effect == MC_BALL) {
     EEPROMwrite(CUBE_COLOR_MODE_ADDR, 0);

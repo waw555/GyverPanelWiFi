@@ -11,7 +11,7 @@ bool validPanelHostname(const String &name) {
 
 uint8_t cardiogramPauseSeconds(uint16_t address) {
   const uint8_t stored = EEPROMread(address);
-  return stored && stored <= 31 ? stored - 1 : CARDIOGRAM_PAUSE_DEFAULT;
+  return stored && stored <= 31 ? stored - 1 : (address == CARDIOGRAM_PAUSE_ADDR ? ECG_PAUSE_DEFAULT : CARDIOGRAM_PAUSE_DEFAULT);
 }
 
 static bool wiringTestActive;

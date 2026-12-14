@@ -312,7 +312,7 @@ function show(s){
     effectColor('trainColor','Цвет состава',s.trainColor);
   }
   else if('ecgPulses' in s){
-    const pulses=effectChoice('Количество импульсов',[[1,'1'],[2,'2'],[0,'Авто — '+s.ecgMaxPulses]],s.ecgPulses,
+    const pulses=effectChoice('Количество импульсов',[[1,'1'],[2,'2'],[0,'Авто']],s.ecgPulses,
       value=>settings.density=value===0?255:value===2?128:0);
     if(s.ecgMaxPulses<2)pulses.options[1].disabled=true;
     effectChoice('Импульсы',[[0,'Фиксированные'],[1,'Случайные']],+s.ecgRandom,value=>{
@@ -323,7 +323,8 @@ function show(s){
       updateGrid();
     });
     const color=effectColor('ecgGridColor','Цвет сетки',s.ecgGridColor);
-    const light=numeric('style','Яркость сетки',0,255);
+    settings.style=Math.min(settings.style,s.ecgGridLimit);
+    const light=numeric('style','Яркость сетки',0,s.ecgGridLimit);
     function updateGrid(){color.hidden=light.hidden=grid.value!=='1';}
     updateGrid();
   }
@@ -362,11 +363,6 @@ function show(s){
       $('knobs').append(hint);
     }
   }
-  effectFlag('autoplay','Автоматический режим');
-  if(!clock){
-    effectFlag('textOverlay','Бегущая строка');
-    effectFlag('clockOverlay','Часы');
-  }
   if('pause' in s){
     const label=document.createElement('label'), title=document.createElement('span');
     const input=document.createElement('input'), output=document.createElement('output');
@@ -376,6 +372,11 @@ function show(s){
     const refresh=()=>{output.value=input.value+' с';input.setAttribute('aria-valuetext',output.value);};
     input.oninput=()=>{settings.pause=+input.value;refresh();};
     refresh();label.append(title,output,input);$('knobs').append(label);
+  }
+  effectFlag('autoplay','Автоматический режим');
+  if(!clock){
+    effectFlag('textOverlay','Бегущая строка');
+    effectFlag('clockOverlay','Часы');
   }
   if('wall' in s)wallEffectOption(s.wall);
 }

@@ -355,6 +355,7 @@ void loadSettings() {
     // Значения переменных по умолчанию определяются в месте их объявления - в файле a_def_soft.h
     // Здесь выполняются только инициализация массивов и некоторых специальных параметров
     clearEEPROM();
+    savePanelEffectFlags(ECG_DEFAULT_FLAGS);
     EEPROMwrite(REUSED_EFFECTS_MARKER_ADDR, REUSED_EFFECTS_MARKER);
     EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
 

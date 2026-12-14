@@ -535,7 +535,7 @@ uint8_t defaultEffectDensity(uint8_t mode) {
 
 uint8_t defaultEffectStyle(uint8_t mode) {
   if (mode == MC_ANALYZER) return 4;
-  if (mode == MC_CARDIOGRAM_SWEEP) return 48;
+  if (mode == MC_CARDIOGRAM_SWEEP) return ECG_GRID_DEFAULT;
   return mode == MC_PAINTBALL || mode == MC_SWIRL ? 1 : 0;
 }
 
