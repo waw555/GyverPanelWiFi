@@ -1,18 +1,15 @@
 #pragma once
 #include "earth_land.h"
 
-// Perspective projection of eight cube vertices. Depth dims the far edges.
-// 116/117 «Куб 3D» (MC_CUBE_3D).
-// Каркас вращающегося куба проецируется в перспективе, дальние рёбра темнее.
-// Размер пропорционален меньшей стороне матрицы, P2 — палитра.
-static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t palette) {
+// «Куб 3D»: исходная перспективная проекция из v1.16.3.
+static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t size, uint8_t palette) {
   struct Point { float x, y, depth; };
   Point points[8];
   const float angle = phase * (6.2831853f / 65536.0f);
   const float sa = sinf(angle), ca = cosf(angle);
   const float sb = sinf(angle - 0.6f) * 0.55f;
   const float cb = sqrtf(1.0f - sb * sb);
-  float left = 0, right = 0, bottom = 0, top = 0;
+  const float radius = (minDim - 1) * (0.25f + size / 1600.0f);
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   for (uint8_t vertex = 0; vertex < 8; ++vertex) {
     const float x = vertex & 1 ? 1 : -1;
@@ -22,42 +19,15 @@ static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t palette) {
     const float rz = x * sa + z * ca;
     const float ry = y * cb - rz * sb;
     const float depth = y * sb + rz * cb;
-    const float perspective = 3.8f / (3.8f + depth);
-    points[vertex] = {rx * perspective, ry * perspective, depth};
-    left = min(left, points[vertex].x);
-    right = max(right, points[vertex].x);
-    bottom = min(bottom, points[vertex].y);
-    top = max(top, points[vertex].y);
+    const float perspective = radius * 3.8f / (3.8f + depth);
+    points[vertex] = {cx + rx * perspective, cy + ry * perspective, depth};
   }
-  const float middleX = (left + right) * 0.5f, middleY = (bottom + top) * 0.5f;
-  // The original default radius (P1 = 50), centred on the projected bounds.
-  const float scale = (minDim - 1) * 0.28125f;
-  for (auto &point : points) {
-    point.x = cx + (point.x - middleX) * scale;
-    point.y = cy + (point.y - middleY) * scale;
-  }
-  const uint8_t colorMode = panelEffectFlags() & CUBE_3D_MODE_MASK;
-  const uint8_t choice = panelPaletteIndex(palette);
-  CRGBPalette16 colors;
-  switch (choice) {
-    case 1: colors = OceanColors_p; break;
-    case 2: colors = HeatColors_p; break;
-    case 3: colors = ForestColors_p; break;
-    case 4: colors = PartyColors_p; break;
-    case 5: colors = CloudColors_p; break;
-    default: colors = RainbowColors_p; break;
-  }
-  const CRGB solid = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
   for (uint8_t vertex = 0; vertex < 8; ++vertex) {
     for (uint8_t axis = 0; axis < 3; ++axis) {
-      const uint8_t bit = 1 << axis;
-      if (vertex & bit) continue;
-      const Point &a = points[vertex], &b = points[vertex | bit];
+      if (vertex & (1 << axis)) continue;
+      const Point &a = points[vertex], &b = points[vertex | (1 << axis)];
       const uint8_t light = scale8_video(brightness, uint8_t(176 - 22 * (a.depth + b.depth)));
-      CRGB color = colorMode == 1 ? solid :
-        (choice == 0 || colorMode == 2 ? CRGB(CHSV(axis * 42 + (colorMode == 2 ? phase >> 8 : 0), 205, 255)) :
-                                        ColorFromPalette(colors, axis * 62 + 20));
-      color.nscale8_video(light);
+      const CRGB color = CHSV(palette + axis * 42, 205, light);
       const uint16_t steps = 1 + uint16_t(2 * max(fabsf(b.x - a.x), fabsf(b.y - a.y)));
       for (uint16_t step = 0; step <= steps; ++step) {
         const float fraction = float(step) / steps;
@@ -107,8 +77,7 @@ static void renderProjection(uint8_t mode) {
   if (minDim < 2) return;
   phase += 72 + 3 * uint16_t(255 - getEffectSpeedValue(mode));
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
-  const uint8_t palette = getEffectScaleParamValue2(mode);
   FastLED.clear();
-  if (mode == MC_CUBE_3D) renderCube3D(phase, brightness, palette);
+  if (mode == MC_CUBE_3D) renderCube3D(phase, brightness, 50, 0);
   else renderPlanet3D(phase, brightness);
 }

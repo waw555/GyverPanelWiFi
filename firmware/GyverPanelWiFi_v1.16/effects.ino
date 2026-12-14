@@ -424,7 +424,7 @@ void ballRoutine() {
 
 uint8_t panelEffectFlags() {
   const uint8_t stored = EEPROMread(EXTRA_EFFECT_FLAGS_ADDR);
-  return (stored & 128) && (stored & CUBE_3D_MODE_MASK) != 3 ? stored & 127 : 0;
+  return stored & 128 ? stored & (ECG_GRID_RGB | ECG_GRID_OFF | ECG_RANDOM | TRAIN_RGB) : 0;
 }
 
 void savePanelEffectFlags(uint8_t flags) {
@@ -432,7 +432,6 @@ void savePanelEffectFlags(uint8_t flags) {
 }
 
 static uint16_t panelExtraColorAddress(uint8_t kind, uint8_t channel) {
-  if (kind == CUBE_3D_RGB) return 25 + channel;
   if (kind == TRAIN_RGB) return 397 + channel;
   return channel == 2 ? 249 : 241 + channel;
 }

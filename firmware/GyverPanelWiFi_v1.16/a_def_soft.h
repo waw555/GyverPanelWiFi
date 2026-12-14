@@ -61,8 +61,6 @@
 // ---------------------------------------------------------------
 
 constexpr uint16_t EXTRA_EFFECT_FLAGS_ADDR = 23;
-constexpr uint8_t CUBE_3D_MODE_MASK = 3;
-constexpr uint8_t CUBE_3D_RGB = 4;
 constexpr uint8_t TRAIN_RGB = 8;
 constexpr uint8_t ECG_GRID_RGB = 16;
 constexpr uint8_t ECG_GRID_OFF = 32;

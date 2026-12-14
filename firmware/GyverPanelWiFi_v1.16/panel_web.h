@@ -309,19 +309,6 @@ function show(s){
   else if('lampColor' in s)lampColorControls(s);
   else if('cubeSize' in s){cubeSizeControl();cubeColorControls(s);}
   else if('fireColor' in s)effectColor('fireColor','Цвет',s.fireColor);
-  else if('projectionColorMode' in s){
-    const mode=effectChoice('Цветовой режим',[[1,'Однотонный'],[0,'Палитра'],[2,'Авто']],s.projectionColorMode,value=>{
-      (settings.colorChange ||= {}).projectionColorMode=value;
-      update();
-    });
-    const color=effectColor('projectionColor','Цвет куба',s.projectionColor);
-    const palette=paletteChoice('Палитра',s.projectionPalette,['Радуга','Океан','Огонь','Лес','Праздник','Облака']);
-    function update(){
-      color.hidden=mode.value!=='1';
-      palette.closest('label').hidden=mode.value!=='0';
-    }
-    update();
-  }
   else if('aircraftSize' in s){
     const halfHeight=Math.floor((s.aircraftPanelHeight-1)/2);
     effectChoice('Размер самолёта',Array.from({length:5},(_,i)=>[i+11,(i+11)+' × '+(1+2*Math.min(halfHeight,3+(i>=2)))]),

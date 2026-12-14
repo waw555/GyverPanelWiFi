@@ -140,11 +140,6 @@ static void panelSettings(uint8_t effect) {
   const uint8_t density = getScaleForEffect(effect);
   doc["density"] = density;
   if (effect == MC_CARDIOGRAM_LEGACY) doc["pause"] = cardiogramPauseSeconds(CARDIOGRAM_LEGACY_PAUSE_ADDR);
-  if (effect == MC_CUBE_3D) {
-    doc["projectionColorMode"] = panelEffectFlags() & CUBE_3D_MODE_MASK;
-    doc["projectionColor"] = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
-    doc["projectionPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
-  }
   if (effect == MC_COLOR_PINWHEEL) {
     doc["pinwheelRays"] = referenceEffectOption(effect, 3) ? 0 : pinwheelRayCount(density);
   }
@@ -312,7 +307,6 @@ void resetPanelEffect(uint8_t effect) {
     EEPROMwrite(LAMP_AUTO_COLOR_ADDR, 0);
     EEPROMwrite(LAMP_COLOR_SPEED_ADDR, DEFAULT_LAMP_COLOR_SPEED + 1);
   }
-  if (effect == MC_CUBE_3D) savePanelEffectFlags(panelEffectFlags() & ~(CUBE_3D_RGB | CUBE_3D_MODE_MASK));
   if (effect == MC_AIRPLANE) setPanelAircraftDirection(0);
   if (effect == MC_COLOR_PINWHEEL || effect == MC_RAINBOW_RIBBON) setReferenceEffectOption(effect, 3, 0);
   if (effect == MC_RAINBOW_RIBBON) setReferenceEffectOption(effect, 5, 0);
@@ -924,10 +918,10 @@ static void panelWrite() {
         return;
       }
       struct ExtraColorField { const char *name; uint8_t effect; uint8_t kind; };
-      const ExtraColorField extraColors[] = {{"projectionColor", MC_CUBE_3D, CUBE_3D_RGB},
-        {"trainColor", MC_TRAIN, TRAIN_RGB}, {"ecgGridColor", MC_CARDIOGRAM_SWEEP, ECG_GRID_RGB}};
-      long colors[3] = {-1, -1, -1};
-      for (uint8_t i = 0; i < 3; ++i) {
+      const ExtraColorField extraColors[] = {{"trainColor", MC_TRAIN, TRAIN_RGB},
+        {"ecgGridColor", MC_CARDIOGRAM_SWEEP, ECG_GRID_RGB}};
+      long colors[sizeof(extraColors) / sizeof(extraColors[0])] = {-1, -1};
+      for (uint8_t i = 0; i < sizeof(colors) / sizeof(colors[0]); ++i) {
         const auto &field = extraColors[i];
         if (panelHttp.hasArg(field.name) && (effect != field.effect ||
             !panelInteger(panelHttp.arg(field.name), colors[i]) || colors[i] < 0 || colors[i] > 0xFFFFFF)) {
@@ -949,10 +943,8 @@ static void panelWrite() {
         panelError(400, "Недопустимое направление самолёта");
         return;
       }
-      const int projectionMode = panelNumber("projectionColorMode", 2);
       const int gridEnabled = panelNumber("ecgGrid", 1), ecgRandom = panelNumber("ecgRandom", 1);
-      if ((panelHttp.hasArg("projectionColorMode") && (effect != MC_CUBE_3D || projectionMode < 0)) ||
-          (panelHttp.hasArg("ecgGrid") && (effect != MC_CARDIOGRAM_SWEEP || gridEnabled < 0)) ||
+      if ((panelHttp.hasArg("ecgGrid") && (effect != MC_CARDIOGRAM_SWEEP || gridEnabled < 0)) ||
           (panelHttp.hasArg("ecgRandom") && (effect != MC_CARDIOGRAM_SWEEP || ecgRandom < 0))) {
         panelError(400, "Недопустимый режим эффекта");
         return;
@@ -1043,11 +1035,10 @@ static void panelWrite() {
         if (clockSymbols[i] >= 0) saveClockSymbolColor(i, clockSymbols[i]);
       }
       uint8_t flags = panelEffectFlags();
-      if (projectionMode >= 0) flags = (flags & ~CUBE_3D_MODE_MASK) | projectionMode;
       if (gridEnabled >= 0) flags = gridEnabled ? flags & ~ECG_GRID_OFF : flags | ECG_GRID_OFF;
       if (ecgRandom >= 0) flags = ecgRandom ? flags | ECG_RANDOM : flags & ~ECG_RANDOM;
       if (flags != panelEffectFlags()) savePanelEffectFlags(flags);
-      for (uint8_t i = 0; i < 3; ++i) {
+      for (uint8_t i = 0; i < sizeof(colors) / sizeof(colors[0]); ++i) {
         if (colors[i] >= 0) setPanelExtraColor(extraColors[i].kind, colors[i]);
       }
       if (lampColor >= 0) set_globalColor(lampColor);
