@@ -41,6 +41,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section><h2>Расписание</h2><div id="schedulePreferences"></div></section>
 </div>
 <div id="settingsView" hidden>
+<p id="panelMemory" hidden></p>
 <section><h2>Панель</h2><label class="percent-slider"><span>Яркость</span><output id="brightnessPercent" for="brightness">0%</output><input id="brightness" type="range" min="0" max="100" aria-label="Яркость панели"></label><div class="row"><button id="savePanel">Сохранить яркость</button><button id="togglePanel" disabled>Выключить матрицу</button><button id="restartPanel">Перезагрузить панель</button></div></section>
 <section><h2>Тест подключения</h2><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
 <div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
@@ -141,10 +142,32 @@ function openView(){
 window.addEventListener('hashchange',openView);
 openView();
 let settings=null, selection=0, gameActive=false, panelBrightness=0;
+let initializing=true, pendingRequests=0;
 async function request(path, data) {
-  const response=await fetch('/api/v1/'+path,data?{method:'POST',headers:{'X-Panel-Control':'1'},body:new URLSearchParams(data),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(6000):undefined}:{cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(6000):undefined});
-  if(!response.ok) throw Error(await response.text()||response.status);
-  return path==='effects'?response.text():response.json();
+  const post=data!==undefined;
+  const endpoint=path.split('?')[0];
+  pendingRequests++;
+  try {
+    for(let attempt=0;;attempt++){
+      const options=post?{method:'POST',headers:{'X-Panel-Control':'1'},body:new URLSearchParams(data)}:{cache:'no-store'};
+      const abort=new AbortController();
+      const timeout=setTimeout(()=>abort.abort(),6000);
+      let response, body;
+      try{
+        response=await fetch('/api/v1/'+path,{...options,signal:abort.signal});
+        body=await response.text();
+      }catch(error){
+        if(!post&&attempt===0){
+          await new Promise(resolve=>setTimeout(resolve,300));
+          continue;
+        }
+        throw Error('Панель не ответила ('+endpoint+').');
+      }finally{clearTimeout(timeout);}
+      if(!response.ok)throw Error(endpoint+' · HTTP '+response.status+(body?' · '+body:''));
+      if(path==='effects')return body;
+      try{return JSON.parse(body)}catch(error){throw Error('Неполный или неверный ответ панели ('+endpoint+').');}
+    }
+  }finally{pendingRequests--;}
 }
 function run(action){return async()=>{try{$('message').textContent='';await action()}catch(error){$('message').textContent=error.message}}}
 let panelOn=false;
@@ -502,7 +525,7 @@ effectSyncForm.onsubmit=event=>{
 };
 $('syncEffects').onclick=run(async()=>effectSyncState(await write({action:'effectSyncNow'})));
 setInterval(()=>{
-  if(activeView==='effects'&&!document.hidden)request('effect-sync').then(effectSyncState).catch(()=>{});
+  if(!initializing&&!pendingRequests&&activeView==='effects'&&!document.hidden)request('effect-sync').then(effectSyncState).catch(()=>{});
 },2000);
 const wallForm=$('wallForm'), wallFields=wallForm.elements;
 wallFields.role.onchange=()=>{
@@ -531,7 +554,7 @@ wallForm.onsubmit=event=>{
   })();
 };
 setInterval(()=>{
-  if(activeView==='settings'&&!document.hidden)request('wall').then(showWallStatus).catch(()=>{});
+  if(!initializing&&!pendingRequests&&activeView==='settings'&&!document.hidden)request('wall').then(showWallStatus).catch(()=>{});
 },2000);
 $('startWiringTest').onclick=run(async()=>{
   await write({action:'wiringTest'});
@@ -840,6 +863,42 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);names.split(',').forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});if(names.split(',')[state.effect])$('effects').value=state.effect;await effect();await Promise.all([loadPins(state.nodeMcu),loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>{showTimeSettings(p);renderPreferences(p,names.split(','));if('weather' in p)return loadWeather();})]);})();
+run(async()=>{
+  const errors=[];
+  const load=async(label,action)=>{
+    try{return await action()}catch(error){errors.push(label+' — '+error.message);}
+  };
+  try{
+    const state=await load('Панель',()=>request('status'));
+    if(state){
+      status(state);
+      if(Number.isFinite(state.freeHeap)){
+        const memory=$('panelMemory');
+        memory.textContent='Свободная ОЗУ '+Math.round(state.freeHeap/1024)+' КБ'
+          +(Number.isFinite(state.maxFreeBlock)?' · непрерывный блок '+Math.round(state.maxFreeBlock/1024)+' КБ':'');
+        memory.hidden=false;
+      }
+    }
+    const names=(await load('Список эффектов',()=>request('effects'))||'').split(',');
+    names.forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});
+    if(state&&names[state.effect])$('effects').value=state.effect;
+    if(names.some(Boolean))await load('Эффект',effect);
+    await load('Подключение выводов',()=>loadPins(state?.nodeMcu));
+    await load('Wi-Fi и точка доступа',loadNetwork);
+    await load('Настройки и расписание',async()=>{
+      const p=await request('preferences');
+      showTimeSettings(p);
+      renderPreferences(p,names);
+      if('weather' in p)await load('Погода',loadWeather);
+    });
+    await load('Общее полотно',loadWall);
+    await load('Синхронизация',loadEffectSync);
+    await load('Файлы эффектов',loadFrameEffects);
+    await load('Бегущая строка',loadText);
+    await load('Карты',loadMaps);
+    if(errors.length)$('message').textContent=errors.join(' ');
+  }finally{initializing=false;}
+})();
+
 </script></html>
 )PANEL";

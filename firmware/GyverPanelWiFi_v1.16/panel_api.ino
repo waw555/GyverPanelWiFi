@@ -16,6 +16,12 @@ static bool panelRestartPending;
 
 static void panelJson(const JsonDocument &doc) {
   String response;
+  if (doc.overflowed() || !response.reserve(measureJson(doc))) {
+    DEBUG(F("[HTTP] JSON unavailable, free heap="));
+    DEBUGLN(ESP.getFreeHeap());
+    panelHttp.send_P(503, PSTR("text/plain"), PSTR("JSON response unavailable"));
+    return;
+  }
   serializeJson(doc, response);
   panelHttp.sendHeader("Cache-Control", "no-store");
   panelHttp.send(200, "application/json", response);
@@ -253,7 +259,11 @@ static bool panelPinArguments(PanelPinConfig &config) {
 }
 
 static void panelStatus() {
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<640> doc;
+  doc["freeHeap"] = ESP.getFreeHeap();
+#if defined(ESP8266)
+  doc["maxFreeBlock"] = ESP.getMaxFreeBlockSize();
+#endif
   doc["version"] = FIRMWARE_VER;
   doc["effect"] = thisMode;
   doc["brightness"] = globalBrightness;
