@@ -329,6 +329,10 @@ function show(s){
     const halfHeight=Math.floor((s.aircraftPanelHeight-1)/2);
     effectChoice('Размер самолёта',Array.from({length:5},(_,i)=>[i+11,(i+11)+' × '+(1+2*Math.min(halfHeight,3+(i>=2)))]),
       s.aircraftSize,value=>settings.density=Math.round((value-11)*255/4));
+    effectChoice('Направление полёта',[
+      [0,'Справа налево'],[1,'Слева направо'],[2,'Снизу вверх'],[3,'Сверху вниз'],
+      [4,'По диагонали ↖'],[5,'По диагонали ↗'],[6,'По диагонали ↙'],[7,'По диагонали ↘'],[8,'Авто']
+    ],s.aircraftDirection,value=>(settings.colorChange ||= {}).aircraftDirection=value);
     paletteChoice('Цвет самолёта',s.aircraftPalette,['Синий','Красный','Зелёный','Золотой','Фиолетовый','Белый']);
   }
   else if('trainCars' in s){

@@ -153,6 +153,7 @@ static void panelSettings(uint8_t effect) {
     doc["radarGridLimit"] = RADAR_GRID_MAX;
   }
   if (effect == MC_AIRPLANE) {
+    doc["aircraftDirection"] = panelAircraftDirection();
     doc["aircraftPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
     doc["aircraftPanelHeight"] = pHEIGHT;
     doc["aircraftSize"] = 11 + (uint16_t(density) * 4 + 127) / 255;
@@ -301,6 +302,7 @@ void resetPanelEffect(uint8_t effect) {
     EEPROMwrite(LAMP_COLOR_SPEED_ADDR, DEFAULT_LAMP_COLOR_SPEED + 1);
   }
   if (effect == MC_CUBE_3D) savePanelEffectFlags(panelEffectFlags() & ~(CUBE_3D_RGB | CUBE_3D_MODE_MASK));
+  if (effect == MC_AIRPLANE) setPanelAircraftDirection(0);
   if (effect == MC_TRAIN) savePanelEffectFlags(panelEffectFlags() & ~TRAIN_RGB);
   if (effect == MC_CARDIOGRAM_LEGACY) EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   if (effect == MC_CARDIOGRAM_SWEEP) {
@@ -911,6 +913,11 @@ static void panelWrite() {
           return;
         }
       }
+      const int aircraftDirection = panelNumber("aircraftDirection", 8);
+      if (panelHttp.hasArg("aircraftDirection") && (effect != MC_AIRPLANE || aircraftDirection < 0)) {
+        panelError(400, "Недопустимое направление самолёта");
+        return;
+      }
       const int projectionMode = panelNumber("projectionColorMode", 2);
       const int gridEnabled = panelNumber("ecgGrid", 1), ecgRandom = panelNumber("ecgRandom", 1);
       if ((panelHttp.hasArg("projectionColorMode") && (effect != MC_CUBE_3D || projectionMode < 0)) ||
@@ -1026,6 +1033,7 @@ static void panelWrite() {
       if (use >= 0) set_EffectUsage(effect, use);
       if (textOverlay >= 0) set_EffectTextOverlayUsage(effect, textOverlay);
       if (clockOverlay >= 0) set_EffectClockOverlayUsage(effect, clockOverlay);
+      if (aircraftDirection >= 0) setPanelAircraftDirection(aircraftDirection);
       set_EffectSpeed(effect, 255 - speed);
       set_EffectContrast(effect, contrast);
       set_EffectScaleParam(effect, density);
