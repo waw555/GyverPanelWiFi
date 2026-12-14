@@ -14,6 +14,10 @@ import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import java.net.InetAddress;
+import java.io.IOException;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
@@ -23,13 +27,22 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.Spinner;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public final class PanelActivity extends Activity {
     private WebView web;
+    private LinearLayout quickEffects;
+    private Spinner effectPicker;
+    private Button activateEffect;
+    private Button openSettings;
+    private EffectClient effectClient;
+    private int effectRequest;
+    private final ExecutorService effectWorker = Executors.newSingleThreadExecutor();
     private EditText address;
     private TextView message;
     private String currentHost;
@@ -72,7 +85,32 @@ public final class PanelActivity extends Activity {
         message = new TextView(this);
         message.setText("Введите локальный IPv4-адрес панели с прошивкой v1.16");
         root.addView(message);
+
+        quickEffects = new LinearLayout(this);
+        quickEffects.setOrientation(LinearLayout.VERTICAL);
+        int padding = Math.round(16 * getResources().getDisplayMetrics().density);
+        quickEffects.setPadding(padding, padding, padding, padding);
+        TextView effectLabel = new TextView(this);
+        effectLabel.setText("Эффект");
+        effectPicker = new Spinner(this, Spinner.MODE_DIALOG);
+        effectPicker.setPrompt("Выберите эффект");
+        effectPicker.setId(View.generateViewId());
+        effectLabel.setLabelFor(effectPicker.getId());
+        quickEffects.addView(effectLabel);
+        quickEffects.addView(effectPicker);
+        activateEffect = new Button(this);
+        activateEffect.setText("Включить эффект");
+        activateEffect.setEnabled(false);
+        activateEffect.setOnClickListener(view -> activateSelectedEffect());
+        quickEffects.addView(activateEffect);
+        openSettings = new Button(this);
+        openSettings.setText("Параметры и настройки панели");
+        openSettings.setEnabled(false);
+        openSettings.setOnClickListener(view -> showPanelSettings());
+        quickEffects.addView(openSettings);
+        root.addView(quickEffects);
         web = new WebView(this);
+        web.setVisibility(View.GONE);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
@@ -132,9 +170,81 @@ public final class PanelActivity extends Activity {
         connectivity.bindProcessToNetwork(panelNetwork);
         currentHost = host;
         getPreferences(MODE_PRIVATE).edit().putString("panel_address", host).apply();
-        message.setText("Подключение…");
+        effectClient = new EffectClient(host);
+        showQuickEffects();
+    }
+
+    private void showQuickEffects() {
         web.stopLoading();
-        web.loadUrl("http://" + host + "/");
+        web.loadUrl("about:blank");
+        web.setVisibility(View.GONE);
+        quickEffects.setVisibility(View.VISIBLE);
+        openSettings.setEnabled(true);
+        activateEffect.setEnabled(false);
+        effectPicker.setAdapter(null);
+        message.setText("Загрузка списка эффектов…");
+        EffectClient client = effectClient;
+        int request = ++effectRequest;
+        effectWorker.execute(() -> {
+            try {
+                List<EffectClient.Effect> effects = client.loadCatalog();
+                runOnUiThread(() -> {
+                    if (request != effectRequest) return;
+                    ArrayAdapter<EffectClient.Effect> adapter = new ArrayAdapter<>(this,
+                        android.R.layout.simple_spinner_item, effects);
+                    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                    effectPicker.setAdapter(adapter);
+                    activateEffect.setEnabled(true);
+                    message.setText("");
+                });
+            } catch (IOException error) {
+                reportEffectError(request, "Список эффектов недоступен", error);
+            }
+        });
+    }
+
+    private void activateSelectedEffect() {
+        EffectClient.Effect selected = (EffectClient.Effect) effectPicker.getSelectedItem();
+        if (selected == null) return;
+        EffectClient client = effectClient;
+        int request = ++effectRequest;
+        activateEffect.setEnabled(false);
+        openSettings.setEnabled(false);
+        effectWorker.execute(() -> {
+            try {
+                client.activate(selected);
+                runOnUiThread(() -> {
+                    if (request != effectRequest) return;
+                    activateEffect.setEnabled(true);
+                    openSettings.setEnabled(true);
+                    message.setText("Включён эффект «" + selected.name + "»");
+                });
+            } catch (IOException error) {
+                reportEffectError(request, "Не удалось включить эффект", error);
+            }
+        });
+    }
+
+    private void reportEffectError(int request, String title, IOException error) {
+        runOnUiThread(() -> {
+            if (request != effectRequest) return;
+            activateEffect.setEnabled(effectPicker.getSelectedItem() != null);
+            openSettings.setEnabled(true);
+            message.setText(title + ". " + error.getLocalizedMessage());
+        });
+    }
+
+    private void showPanelSettings() {
+        ++effectRequest;
+        quickEffects.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        message.setText("Подключение…");
+        web.loadUrl("http://" + currentHost + "/");
+    }
+
+    @Override public void onBackPressed() {
+        if (web.getVisibility() == View.VISIBLE && effectClient != null) showQuickEffects();
+        else super.onBackPressed();
     }
 
     private Network findPanelNetwork(String host) {
@@ -192,6 +302,8 @@ public final class PanelActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        ++effectRequest;
+        effectWorker.shutdownNow();
         if (fileSelection != null) fileSelection.onReceiveValue(null);
         if (panelNetwork != null) connectivity.bindProcessToNetwork(null);
         if (web != null) {

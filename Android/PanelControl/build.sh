@@ -9,11 +9,15 @@ output=${1:-"$PWD/GyverPanelControl-v1.16.apk"}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/classes" "$work/dex"
-source="$app/src/ru/gyver/panelcontrol/PanelActivity.java"
+sources=("$app"/src/ru/gyver/panelcontrol/*.java)
 if [[ -n ${PANEL_ECJ_JAR:-} ]]; then
-    java -jar "$PANEL_ECJ_JAR" -1.8 -nowarn -bootclasspath "$platform" -d "$work/classes" "$source"
+    bootclass="$platform"
+    if [[ -f "$tools/core-lambda-stubs.jar" ]]; then
+        bootclass="$bootclass:$tools/core-lambda-stubs.jar"
+    fi
+    java -jar "$PANEL_ECJ_JAR" -1.8 -nowarn -bootclasspath "$bootclass" -d "$work/classes" "${sources[@]}"
 else
-    javac --release 8 -classpath "$platform" -d "$work/classes" "$source"
+    javac --release 8 -classpath "$platform" -d "$work/classes" "${sources[@]}"
 fi
 "$tools/d8" --min-api 26 --lib "$platform" --output "$work/dex" "$work"/classes/ru/gyver/panelcontrol/*.class
 "$tools/aapt2" link -I "$platform" --manifest "$app/AndroidManifest.xml" -o "$work/base.apk"
