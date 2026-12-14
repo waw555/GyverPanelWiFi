@@ -41,7 +41,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section><h2>Расписание</h2><div id="schedulePreferences"></div></section>
 </div>
 <div id="settingsView" hidden>
-<section><h2>Панель</h2><label class="percent-slider"><span>Яркость</span><output id="brightnessPercent" for="brightness">0%</output><input id="brightness" type="range" min="0" max="100" aria-label="Яркость панели"></label><label><input id="on" type="checkbox"> Питание панели</label><button id="savePanel">Сохранить панель</button></section>
+<section><h2>Панель</h2><label class="percent-slider"><span>Яркость</span><output id="brightnessPercent" for="brightness">0%</output><input id="brightness" type="range" min="0" max="100" aria-label="Яркость панели"></label><div class="row"><button id="savePanel">Сохранить яркость</button><button id="togglePanel" disabled>Выключить матрицу</button><button id="restartPanel">Перезагрузить панель</button></div></section>
 <section><h2>Тест подключения</h2><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
 <div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
 <section><h2>Размер и разводка</h2><div class="row"><label>Ширина сегмента <input id="width" type="number" min="4" max="64"></label><label>Высота сегмента <input id="height" type="number" min="4" max="64"></label></div>
@@ -114,7 +114,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section><h2>Настройки панели</h2><div id="preferences"></div></section>
 <section><h2>Обновление прошивки</h2><form id="firmwareUpload">
 <label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
-</form><progress id="firmwareProgress" max="100" value="0" hidden></progress><p id="firmwareStatus" role="status"></p></section>
+</form><div id="firmwareTransfer" class="row" hidden><progress id="firmwareProgress" max="100" value="0" aria-label="Передача файла прошивки"></progress><output id="firmwarePercent">0%</output></div><p id="firmwareStatus" role="status"></p></section>
 <section><h2>Резервная копия настроек</h2><label>Хранилище <select id="backupStorage"><option value="FS">Память панели</option></select></label>
 <div class="row"><button id="backup">Сохранить копию</button><button id="restore">Восстановить копию</button></div></section>
 </div>
@@ -147,7 +147,8 @@ async function request(path, data) {
   return path==='effects'?response.text():response.json();
 }
 function run(action){return async()=>{try{$('message').textContent='';await action()}catch(error){$('message').textContent=error.message}}}
-function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;panelBrightness=s.brightness;showPercent($('brightness'),$('brightnessPercent'),panelBrightness,0,255);$('on').checked=s.on;
+let panelOn=false;
+function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;panelBrightness=s.brightness;showPercent($('brightness'),$('brightnessPercent'),panelBrightness,0,255);panelOn=Boolean(s.on);$('togglePanel').textContent=panelOn?'Выключить матрицу':'Включить матрицу';$('togglePanel').disabled=false;
 $('width').value=s.segmentWidth;$('height').value=s.segmentHeight;
 for(const field of ['columns','rows'])$(field).value=s[field];
 for(const field of ['angle','direction','layout','segmentAngle','segmentDirection','segmentLayout'])$(field).selectedIndex=s[field];}
@@ -368,14 +369,17 @@ function show(s){
 }
 async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
 const write=data=>request('control',data);
-function uploadFile(path,file,progress){
+function uploadFile(path,file,onProgress){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest(), form=new FormData();
     form.append('file',file);
     xhr.open('POST','/api/v1/'+path);
     xhr.setRequestHeader('X-Panel-Control','1');
     xhr.timeout=120000;
-    xhr.upload.onprogress=event=>{if(progress&&event.lengthComputable)progress.value=100*event.loaded/event.total};
+    if(onProgress){
+      xhr.upload.onprogress=event=>onProgress(event.lengthComputable&&event.total?100*event.loaded/event.total:null);
+      xhr.upload.onload=()=>onProgress(100);
+    }
     xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error(xhr.responseText||xhr.status));
     xhr.onerror=xhr.ontimeout=()=>reject(Error('Связь с панелью прервалась'));
     xhr.send(form);
@@ -407,11 +411,30 @@ $('firmwareUpload').onsubmit=event=>{
   event.preventDefault();
   const file=event.target.querySelector('input').files[0];
   if(!file||!confirm('Установить выбранную прошивку и перезапустить панель?'))return;
-  const button=event.target.querySelector('button'), progress=$('firmwareProgress'), status=$('firmwareStatus');
-  button.disabled=true;progress.hidden=false;progress.value=0;status.textContent='Загрузка прошивки…';
-  uploadFile('firmware?size='+file.size,file,progress).then(()=>{
-    status.textContent='Прошивка записана. Панель перезапускается.';
-  }).catch(error=>{status.textContent=error.message;button.disabled=false;});
+  const button=event.target.querySelector('button'), progress=$('firmwareProgress');
+  const label=$('firmwarePercent'), info=$('firmwareStatus');
+  let reported=false;
+  const showProgress=value=>{
+    if(value===null){
+      if(!reported){progress.removeAttribute('value');label.textContent='Размер передачи неизвестен';}
+      return;
+    }
+    reported=true;
+    progress.value=Math.min(100,Math.max(0,Math.floor(value)));
+    label.textContent=progress.value+'%';
+    if(progress.value===100)info.textContent='Файл передан. Ожидается ответ панели…';
+  };
+  button.disabled=true;
+  $('restartPanel').disabled=$('togglePanel').disabled=true;
+  $('firmwareTransfer').hidden=false;
+  progress.value=0;label.textContent='0%';info.textContent='Передача прошивки…';
+  uploadFile('firmware?size='+file.size,file,showProgress).then(()=>{
+    showProgress(100);
+    info.textContent='Прошивка записана. Панель перезапускается.';
+  }).catch(error=>{
+    info.textContent=error.message;
+    button.disabled=$('restartPanel').disabled=$('togglePanel').disabled=false;
+  });
 };
 
 const effectSyncForm=$('effectSyncForm');
@@ -763,7 +786,24 @@ $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
 $('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
-$('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+$('on').checked})));
+$('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+panelOn})));
+$('togglePanel').onclick=run(async()=>{
+  const button=$('togglePanel');
+  button.disabled=true;
+  try{
+    status(await write({action:'power',on:+!panelOn}));
+    $('message').textContent=panelOn?'Матрица включена.':'Матрица выключена.';
+  }finally{button.disabled=false;}
+});
+$('restartPanel').onclick=run(async()=>{
+  if(!confirm('Перезагрузить панель?'))return;
+  const button=$('restartPanel');
+  button.disabled=true;
+  try{
+    await write({action:'reboot'});
+    $('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.';
+  }catch(error){button.disabled=false;throw error;}
+});
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});
 $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').selectedIndex});gameActive=true;$('message').textContent='Игра выбрана. Нажмите ОК или стрелку.'});
 const key=k=>run(()=>write({action:'key',key:k}))();

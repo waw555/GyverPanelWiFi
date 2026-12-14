@@ -969,6 +969,14 @@ static void panelWrite() {
     saveSettings();
     panelSettings(effect);
     return;
+  } else if (action == "reboot") {
+    panelRestart();
+    return;
+  } else if (action == "power") {
+    const int on = panelNumber("on", 1);
+    if (on < 0) { panelError(400, "Недопустимое состояние матрицы."); return; }
+    if (on) turnOn();
+    else turnOff();
   } else if (action == "panel") {
     const int brightness = panelNumber("brightness", 255), on = panelNumber("on", 1);
     if (brightness < 0 || on < 0) {
@@ -1069,21 +1077,40 @@ static bool panelUploadAllowed() {
 
 static bool firmwareUploadOpen, firmwareUploadOk;
 static uint32_t firmwareUploadExpected, firmwareUploadWritten;
+static const char *firmwareUploadError;
+static uint8_t firmwareUpdaterError;
 
 static void receivePanelFirmware() {
   HTTPUpload &upload = panelHttp.upload();
   if (upload.status == UPLOAD_FILE_START) {
     firmwareUploadOk = false;
     firmwareUploadWritten = 0;
-    firmwareUploadExpected = uint32_t(panelHttp.arg("size").toInt());
-    firmwareUploadOpen = panelUploadAllowed() && firmwareUploadExpected >= 4096 &&
+    firmwareUploadOpen = false;
+    firmwareUploadError = nullptr;
+    firmwareUpdaterError = 0;
+    if (!panelUploadAllowed()) return;
+    long size;
+    if (!panelInteger(panelHttp.arg("size"), size) || size < 4096) {
+      firmwareUploadError = "Недопустимый размер файла прошивки";
+      return;
+    }
+    firmwareUploadExpected = size;
 #if defined(ESP8266)
-                         firmwareUploadExpected <= ESP.getFreeSketchSpace() &&
+    if (firmwareUploadExpected > ESP.getFreeSketchSpace()) {
+      firmwareUploadError = "Недостаточно места для OTA";
+      return;
+    }
 #endif
-                         Update.begin(firmwareUploadExpected);
+    firmwareUploadOpen = Update.begin(firmwareUploadExpected);
+    if (!firmwareUploadOpen) {
+      firmwareUploadError = "Не удалось начать запись прошивки";
+      firmwareUpdaterError = Update.getError();
+    }
   } else if (upload.status == UPLOAD_FILE_WRITE && firmwareUploadOpen) {
     if (upload.currentSize > firmwareUploadExpected - firmwareUploadWritten ||
         Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      firmwareUpdaterError = Update.getError();
+      firmwareUploadError = "Ошибка при приёме или записи блока прошивки";
       Update.end(false);
       firmwareUploadOpen = false;
     } else {
@@ -1092,6 +1119,10 @@ static void receivePanelFirmware() {
   } else if (upload.status == UPLOAD_FILE_END && firmwareUploadOpen) {
     const bool complete = firmwareUploadWritten == firmwareUploadExpected;
     firmwareUploadOk = Update.end(false) && complete;
+    if (!firmwareUploadOk) {
+      firmwareUploadError = complete ? "Проверка записанной прошивки не прошла" : "Файл прошивки получен не полностью";
+      firmwareUpdaterError = Update.getError();
+    }
     firmwareUploadOpen = false;
   } else if (upload.status == UPLOAD_FILE_ABORTED && firmwareUploadOpen) {
     Update.end(false);
@@ -1102,7 +1133,21 @@ static void receivePanelFirmware() {
 
 static void finishPanelFirmware() {
   if (!panelUploadAllowed()) { panelError(403, "Обновление запрещено"); return; }
-  if (!firmwareUploadOk) { panelError(400, "Не удалось записать .bin. Проверьте файл и место для OTA."); return; }
+  if (!firmwareUploadOk) {
+    String message = firmwareUploadError ? firmwareUploadError : "Файл прошивки не получен";
+    message += F(". Записано байт: ");
+    message += firmwareUploadWritten;
+    if (firmwareUpdaterError) {
+      message += F(". Код Update: ");
+      message += firmwareUpdaterError;
+    }
+#if defined(ESP8266)
+    message += F(". Доступно для OTA: ");
+    message += ESP.getFreeSketchSpace();
+#endif
+    panelError(400, message.c_str());
+    return;
+  }
   firmwareUploadOk = false;
   panelRestart();
 }
