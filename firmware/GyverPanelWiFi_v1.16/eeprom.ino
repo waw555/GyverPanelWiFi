@@ -159,7 +159,7 @@ void loadSettings() {
     // Older builds stored demos in these slots. Give the new effects fresh
     // settings and detach any legacy schedule selections before loading them.
     if (EEPROMread(REUSED_EFFECTS_MARKER_ADDR) != REUSED_EFFECTS_MARKER) {
-      for (uint8_t effect : {MC_CHRISTMAS_TREE, MC_TENNIS_DEMO, MC_NEON_TORUS, MC_CRYSTAL_3D}) {
+      for (uint8_t effect : {MC_CHRISTMAS_TREE, MC_TENNIS_DEMO, MC_NEON_TORUS}) {
         putEffectParams(effect, defaultEffectSpeed(effect), defaultEffectUsage(effect), false, false,
                         defaultEffectDensity(effect), defaultEffectStyle(effect), defaultEffectContrast(effect));
       }

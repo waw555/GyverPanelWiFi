@@ -107,7 +107,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 // Пустые позиции сохраняют номера удалённых эффектов в EEPROM и протоколе.
 #define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,Ёлочка,Теннис,Диско-стробоскоп," \
   "Салют,Карта мерцания,Сегментная вывеска,Пульс палитр,Переход палитр," \
-  "Неоновый тор 3D,Кристалл 3D,Кардиограмма 3,Салют 3,Аплодисменты"
+  "Неоновый тор 3D,,Кардиограмма 3,Салют 3,Аплодисменты"
 
 #define MATRIX_EFFECT_NAMES "Стая с притяжением,Взрыв стаи,Орбита искр,Прыгающие шарики," \
   "Фонтан стаи,Искажение волн,Два центра притяжения,Стая в движущемся окне," \
@@ -296,18 +296,17 @@ constexpr uint16_t effectSettingsAddress(uint8_t effect) {
 
 void mapTwinkleRoutineRelease();
 
+inline bool removedEffect(int effect) {
+  return effect == MC_CRYSTAL_3D;
+}
+
 inline bool isImportedEffect(uint8_t effect) {
-  return effect >= MC_CIRCUS_MARQUEE && effect < MAX_EFFECT && effect != MC_MATRIX_LEGACY;
+  return effect >= MC_CIRCUS_MARQUEE && effect < MAX_EFFECT && effect != MC_MATRIX_LEGACY && !removedEffect(effect);
 }
 
 inline bool isNewPanelEffect(int effect) {
   return effect == MC_CHRISTMAS_TREE || effect == MC_TENNIS_DEMO ||
-         effect == MC_NEON_TORUS || effect == MC_CRYSTAL_3D;
-}
-
-inline bool removedEffect(int effect) {
-  (void)effect;
-  return false;
+         effect == MC_NEON_TORUS;
 }
 
 inline bool defaultEffectUsage(uint8_t effect) {

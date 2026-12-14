@@ -462,7 +462,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE:
     case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_STARS: case MC_STARS2: case MC_TRAFFIC:
     case MC_DAWN_ALARM: case MC_LIGHTERS2: case MC_LIGHTERS3: case MC_TWINKLE:
-    case MC_CHRISTMAS_TREE: case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_CRYSTAL_3D:
+    case MC_CHRISTMAS_TREE: case MC_TENNIS_DEMO: case MC_NEON_TORUS:
     case MC_RAINBOW2: case MC_RAINBOW3: case MC_CIRCUS_MARQUEE: case MC_COLOR_WAVES:
     case MC_DISCO_STROBE: case MC_FIREWORKS_XY: case MC_MAP_TWINKLE:
     case MC_CUBE_3D: case MC_PLANET_3D: case MC_TRAIN: case MC_AIRPLANE:
@@ -514,7 +514,7 @@ uint8_t defaultEffectDensity(uint8_t mode) {
       return range ? (255 + range / 2) / range : 0;
     }
     case MC_CHRISTMAS_TREE: return effectPercent(65);
-    case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_CRYSTAL_3D: return effectPercent(50);
+    case MC_TENNIS_DEMO: case MC_NEON_TORUS: return effectPercent(50);
     case MC_RAINBOW: return effectPercent(70);
     case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_ANALYZER: case MC_RUBIK: return effectPercent(50);
     case MC_STARFALL: return 255 - effectPercent(50);

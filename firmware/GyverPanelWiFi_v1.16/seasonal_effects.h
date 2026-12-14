@@ -126,44 +126,6 @@ static void renderNeonTorus(uint16_t phase, uint8_t light, uint8_t thickness, ui
   }
 }
 
-// Кристалл 3D. Две пирамиды с общим основанием и затенёнными гранями.
-static void renderCrystal(uint16_t phase, uint8_t light, uint8_t size, uint8_t palette) {
-  const float angle = phase * (6.2831853f / 65536.0f);
-  const float sa = sinf(angle), ca = cosf(angle);
-  const float sb = 0.5f * sinf(angle * 2), cb = sqrtf(1 - sb * sb);
-  const float radius = (minDim - 1) * (0.25f + size / 1800.0f);
-  const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
-  const SceneVector vertices[] = {{1,0,0},{0,0,1},{-1,0,0},{0,0,-1},{0,1.35f,0},{0,-1.35f,0}};
-  SceneVector p[6];
-  for (uint8_t i = 0; i < 6; ++i) {
-    p[i] = rotateScene(vertices[i], sa, ca, sb, cb);
-    const float scale = radius * 4 / (4 + p[i].z);
-    p[i].x = cx + p[i].x * scale;
-    p[i].y = cy + p[i].y * scale;
-  }
-  auto edge = [](SceneVector a, SceneVector b, float x, float y) {
-    return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
-  };
-  for (uint8_t i = 0; i < 8; ++i) {
-    const SceneVector a = p[i < 4 ? 4 : 5], b = p[(i + (i < 4 ? 0 : 1)) & 3], c = p[(i + (i < 4 ? 1 : 0)) & 3];
-    const float area = edge(a, b, c.x, c.y);
-    if (area <= 0.04f) continue;
-    const CRGB color = CHSV(palette + 116 + i * 10, 225, scale8_video(light, min(228, 70 + int(area * 2))));
-    const CRGB rim = CHSV(palette + 145 + i * 8, 155, light);
-    const int left = max(0, int(floorf(min(a.x, min(b.x, c.x)))));
-    const int right = min(int(pWIDTH) - 1, int(ceilf(max(a.x, max(b.x, c.x)))));
-    const int bottom = max(0, int(floorf(min(a.y, min(b.y, c.y)))));
-    const int top = min(int(pHEIGHT) - 1, int(ceilf(max(a.y, max(b.y, c.y)))));
-    for (int y = bottom; y <= top; ++y) {
-      for (int x = left; x <= right; ++x) {
-        const float u = edge(a, b, x, y), v = edge(b, c, x, y), w = edge(c, a, x, y);
-        if (u < 0 || v < 0 || w < 0) continue;
-        drawPixelXY(x, y, min(u, min(v, w)) < area * 0.10f ? rim : color);
-      }
-    }
-  }
-}
-
 static void renderNewPanelEffect(uint8_t mode) {
   static uint16_t phase;
   const uint8_t speed = getEffectSpeedValue(mode);
@@ -176,7 +138,6 @@ static void renderNewPanelEffect(uint8_t mode) {
     case MC_CHRISTMAS_TREE: renderChristmasTree(phase, light, shape, hue); break;
     case MC_TENNIS_DEMO: renderTennis(light, shape, hue, speed); break;
     case MC_NEON_TORUS: renderNeonTorus(phase, light, shape, hue); break;
-    case MC_CRYSTAL_3D: renderCrystal(phase, light, shape, hue); break;
   }
   loadingFlag = false;
 }
