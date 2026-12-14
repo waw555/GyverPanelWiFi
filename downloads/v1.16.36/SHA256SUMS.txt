@@ -1,0 +1,3 @@
+cd560286b6dda0f1a976a749222c8b742e139cd6cca4757a05a76064e2ae125a  GyverPanelWiFi-v1.16.36-ESP8266-D2-OTA.bin
+e9a15dd3b6952cc7719dea7c366a2a3fb596a727df57aa366eebb765fa3f8df7  GyverPanelWiFi-v1.16.36-ESP8266-D2.bin
+8891203877296331c5f5fbb3119cac9b6d86be935ddf7df6aaee1c350b7b5d45  GyverPanelWiFi-v1.16.36-sketch.zip

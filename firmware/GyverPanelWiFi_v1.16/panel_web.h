@@ -312,7 +312,6 @@ function show(s){
   else if('cubeSize' in s){cubeSizeControl();cubeColorControls(s);}
   else if('fireColor' in s)effectColor('fireColor','Цвет',s.fireColor);
   else if('projectionColorMode' in s){
-    numeric('density','Размер куба',0,255);
     const mode=effectChoice('Цветовой режим',[[1,'Однотонный'],[0,'Палитра'],[2,'Авто']],s.projectionColorMode,value=>{
       (settings.colorChange ||= {}).projectionColorMode=value;
       update();
@@ -419,8 +418,9 @@ function show(s){
     input.oninput=()=>{settings.pause=+input.value;refresh();};
     refresh();label.append(title,output,input);$('knobs').append(label);
   }
+  if('trainCars' in s&&'wall' in s)wallEffectOption(s.wall);
   effectFlag('autoplay','Автоматический режим');
-  if('wall' in s)wallEffectOption(s.wall);
+  if(!('trainCars' in s)&&'wall' in s)wallEffectOption(s.wall);
 }
 async function effect(){
   const selected=$('effects').value, current=++selection;

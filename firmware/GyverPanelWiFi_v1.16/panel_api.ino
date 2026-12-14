@@ -65,7 +65,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_CRYSTAL_3D: return second ? F("Смещение оттенка") : F("Размер кристалла");
     case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: return F("X");
-    case MC_CUBE_3D: return second ? F("X") : F("Размер куба");
+    case MC_CUBE_3D: return F("X");
     case MC_GREEN_RADAR: return second ? F("Длина послесвечения") : F("Количество отметок");
     case MC_VERTICAL_DNA: return second ? F("Шаг перемычек") : F("Частота витков");
     case MC_RAINBOW_RIBBON: return second ? F("Ширина ленты") : F("Длина ленты");

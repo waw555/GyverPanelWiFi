@@ -4,8 +4,8 @@
 // Perspective projection of eight cube vertices. Depth dims the far edges.
 // 116/117 «Куб 3D» (MC_CUBE_3D).
 // Каркас вращающегося куба проецируется в перспективе, дальние рёбра темнее.
-// P1 — размер между минимальным каркасом и полным вписыванием, P2 — палитра.
-static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t size, uint8_t palette) {
+// Размер пропорционален меньшей стороне матрицы, P2 — палитра.
+static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t palette) {
   struct Point { float x, y, depth; };
   Point points[8];
   const float angle = phase * (6.2831853f / 65536.0f);
@@ -30,13 +30,11 @@ static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t size, uint8
     top = max(top, points[vertex].y);
   }
   const float middleX = (left + right) * 0.5f, middleY = (bottom + top) * 0.5f;
-  const float extentX = (right - left) * 0.5f, extentY = (top - bottom) * 0.5f;
-  const float fit = min(cx / extentX, cy / extentY);
-  const float minimum = min(fit, 2.5f / max(extentX, extentY));
-  const float scale = minimum + (fit - minimum) * size / 255.0f;
+  // The original default radius (P1 = 50), centred on the projected bounds.
+  const float scale = (minDim - 1) * 0.28125f;
   for (auto &point : points) {
-    point.x = constrain(cx + (point.x - middleX) * scale, 0.0f, 2 * cx);
-    point.y = constrain(cy + (point.y - middleY) * scale, 0.0f, 2 * cy);
+    point.x = cx + (point.x - middleX) * scale;
+    point.y = cy + (point.y - middleY) * scale;
   }
   const uint8_t colorMode = panelEffectFlags() & CUBE_3D_MODE_MASK;
   const uint8_t choice = panelPaletteIndex(palette);
@@ -50,33 +48,22 @@ static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t size, uint8
     default: colors = RainbowColors_p; break;
   }
   const CRGB solid = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
-  struct Edge { uint8_t from, to, axis; float depth; };
-  Edge edges[12];
-  uint8_t count = 0;
   for (uint8_t vertex = 0; vertex < 8; ++vertex) {
     for (uint8_t axis = 0; axis < 3; ++axis) {
       const uint8_t bit = 1 << axis;
       if (vertex & bit) continue;
-      const uint8_t next = vertex | bit;
-      const Edge edge = {vertex, next, axis, points[vertex].depth + points[next].depth};
-      // Draw the far edges first so nearer edges stay distinct at intersections.
-      uint8_t pos = count++;
-      while (pos && edges[pos - 1].depth < edge.depth) {
-        edges[pos] = edges[pos - 1];
-        --pos;
+      const Point &a = points[vertex], &b = points[vertex | bit];
+      const uint8_t light = scale8_video(brightness, uint8_t(176 - 22 * (a.depth + b.depth)));
+      CRGB color = colorMode == 1 ? solid :
+        (choice == 0 || colorMode == 2 ? CRGB(CHSV(axis * 42 + (colorMode == 2 ? phase >> 8 : 0), 205, 255)) :
+                                        ColorFromPalette(colors, axis * 62 + 20));
+      color.nscale8_video(light);
+      const uint16_t steps = 1 + uint16_t(2 * max(fabsf(b.x - a.x), fabsf(b.y - a.y)));
+      for (uint16_t step = 0; step <= steps; ++step) {
+        const float fraction = float(step) / steps;
+        drawPixelXYF(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction, color);
       }
-      edges[pos] = edge;
     }
-  }
-  for (const auto &edge : edges) {
-    const Point &a = points[edge.from], &b = points[edge.to];
-    const uint8_t depthLight = constrain(int(153 - 46 * edge.depth), 35, 255);
-    const uint8_t light = scale8_video(brightness, depthLight);
-    CRGB color = colorMode == 1 ? solid :
-      (choice == 0 || colorMode == 2 ? CRGB(CHSV(edge.axis * 42 + (colorMode == 2 ? phase >> 8 : 0), 205, 255)) :
-                                      ColorFromPalette(colors, edge.axis * 62 + 20));
-    color.nscale8_video(light);
-    drawLine(lroundf(a.x), lroundf(a.y), lroundf(b.x), lroundf(b.y), color);
   }
 }
 
@@ -120,9 +107,8 @@ static void renderProjection(uint8_t mode) {
   if (minDim < 2) return;
   phase += 72 + 3 * uint16_t(255 - getEffectSpeedValue(mode));
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
-  const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t palette = getEffectScaleParamValue2(mode);
   FastLED.clear();
-  if (mode == MC_CUBE_3D) renderCube3D(phase, brightness, density, palette);
+  if (mode == MC_CUBE_3D) renderCube3D(phase, brightness, palette);
   else renderPlanet3D(phase, brightness);
 }
