@@ -338,16 +338,22 @@ static void matrixFireball(uint32_t elapsed, MatrixPoint center) {
     }
   }
   fadeToBlackBy(leds, NUM_LEDS, 64);
-  const bool exploding = progress >= 0.55f;
-  const float stage = exploding ? (progress - 0.55f) / 0.45f : progress / 0.55f;
-  const float spread = exploding ? 0.06f + stage * (2.35f - stage) : 1.0f - 0.94f * stage;
+  const auto ease = [](float t) {
+    t = constrain(t, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+  };
+  const float gather = ease(progress / 0.55f);
+  const float burst = max(0.0f, (progress - 0.55f) / 0.45f);
+  const float spread = 1.0f - 0.94f * gather + 1.35f * ease(burst);
+  const float envelope = ease(progress / 0.12f) * (1.0f - ease(burst));
+  const uint8_t light = uint8_t((170 + 85 * gather) * envelope);
+  const uint8_t heat = 25 + uint8_t(45 * ease(burst / 0.22f));
   for (const auto &particle : matrixParticles) {
     const MatrixPoint spark = center + MatrixPoint{particle.velocity.x * center.x, particle.velocity.y * center.y} * spread;
-    const uint8_t light = exploding ? uint8_t(255 * (1.0f - stage)) : uint8_t(170 + 85 * stage);
-    matrixPlot(spark, ColorFromPalette(HeatColors_p, particle.hue + (exploding ? 70 : 25), light));
+    matrixPlot(spark, ColorFromPalette(HeatColors_p, particle.hue + heat, light));
   }
-  if (exploding && stage < 0.16f) {
-    const uint8_t flash = uint8_t(255 * (1.0f - stage / 0.16f));
+  if (burst > 0 && burst < 0.22f) {
+    const uint8_t flash = uint8_t(255 * ease(burst / 0.06f) * (1.0f - ease((burst - 0.06f) / 0.16f)));
     matrixPlot(center, CRGB(flash, flash * 3 / 4, flash / 3));
   }
 }

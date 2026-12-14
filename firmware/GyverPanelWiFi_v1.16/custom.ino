@@ -621,7 +621,9 @@ void nextModeHandler() {
   }
 
   uint8_t aCnt = 0;
-  int8_t curMode = thisMode, newMode = thisMode;
+  const bool afterText = thisMode == MC_TEXT && standaloneText;
+  const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
+  int8_t newMode = curMode;
 
   while (aCnt < MAX_EFFECT) {
     // Берем следующий режим по циклу режимов
@@ -637,7 +639,6 @@ void nextModeHandler() {
       } else {
         aCnt++;
         newMode++;
-        if (newMode >= MAX_EFFECT) newMode = 0;  
         if (newMode == MC_SDCARD && getEffectUsage(newMode) && getEffectScaleParamValue2(MC_SDCARD) == 1) {
           if (sf_file_idx == -2 || sf_file_idx >= countFiles) sf_file_idx = 0;
           else sf_file_idx++;
@@ -648,18 +649,25 @@ void nextModeHandler() {
       aCnt++;
       newMode++;
     #endif
-    if (newMode >= MAX_EFFECT) newMode = 0;    
+    if (newMode >= MAX_EFFECT) {
+      if (!afterText && !manualMode && standaloneTextAutoplay() && startStandaloneText("", standaloneTextSource())) return;
+      newMode = 0;
+    }
     // Если новый режим отмечен флагом "использовать" - используем его, иначе берем следующий (и проверяем его)
     if (getEffectUsage(newMode)) break;    
     // Если перебрали все и ни у одного нет флага "использовать" - не обращаем внимание на флаг, используем следующий
     if (aCnt >= MAX_EFFECT) {
-      newMode = curMode++;
-      if (newMode >= MAX_EFFECT) newMode = 0;
+      newMode = curMode >= 0 && curMode < MAX_EFFECT && !removedEffect(curMode) ? curMode : MC_CLOCK;
       break;
     }
   }
 
-  set_thisMode(newMode);  
+  set_thisMode(newMode);
+  if (afterText) {
+    standaloneText = false;
+    randomStandaloneText = false;
+    if (manualMode) putCurrentManualMode(thisMode);
+  }
   
   loadingFlag = true;
   autoplayTimer = millis();
@@ -677,7 +685,9 @@ void prevModeHandler() {
   }
 
   uint8_t aCnt = 0;
-  int8_t curMode = thisMode, newMode = thisMode;
+  const bool afterText = thisMode == MC_TEXT && standaloneText;
+  const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
+  int8_t newMode = curMode;
 
   while (aCnt < MAX_EFFECT) {
     // Берем предыдущий режим по циклу режимов
@@ -694,7 +704,6 @@ void prevModeHandler() {
       } else {
         aCnt++;
         newMode--;
-        if (newMode < 0) newMode = MAX_EFFECT - 1;
         if (newMode == MC_SDCARD && getEffectUsage(newMode) && getEffectScaleParamValue2(MC_SDCARD) == 1) {
           if (sf_file_idx == -2 || sf_file_idx >= countFiles) sf_file_idx = countFiles - 1;
           else sf_file_idx--;
@@ -705,18 +714,25 @@ void prevModeHandler() {
       aCnt++;
       newMode--;
     #endif
-    if (newMode < 0) newMode = MAX_EFFECT - 1;
+    if (newMode < 0) {
+      if (!afterText && !manualMode && standaloneTextAutoplay() && startStandaloneText("", standaloneTextSource())) return;
+      newMode = MAX_EFFECT - 1;
+    }
     // Если новый режим отмечен флагом "использовать" - используем его, иначе берем следующий (и проверяем его)
     if (getEffectUsage(newMode)) break;    
     // Если перебрали все и ни у одного нет флага "использовать" - не обращаем внимание на флаг, используем предыдущий
     if (aCnt >= MAX_EFFECT) {
-      newMode = curMode--;
-      if (newMode < 0) newMode = MAX_EFFECT - 1;
+      newMode = curMode >= 0 && curMode < MAX_EFFECT && !removedEffect(curMode) ? curMode : MC_CLOCK;
       break;
     }
   }
   
-  set_thisMode(newMode);  
+  set_thisMode(newMode);
+  if (afterText) {
+    standaloneText = false;
+    randomStandaloneText = false;
+    if (manualMode) putCurrentManualMode(thisMode);
+  }
 
   loadingFlag = true;
   autoplayTimer = millis();
@@ -850,6 +866,11 @@ void checkIdleState() {
   modeFader();
 #endif
   
+  if (thisMode == MC_TEXT && standaloneText && !specialMode) {
+    if (fullTextFlag && !e131_wait_command) nextModeHandler();
+    return;
+  }
+
   if (!(manualMode || specialMode)) {
     uint32_t ms = millis();
   //if ((ms - autoplayTimer > autoplayTime) && !(manualMode || e131_wait_command)) {    // таймер смены режима

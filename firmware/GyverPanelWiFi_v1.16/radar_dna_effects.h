@@ -137,13 +137,17 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
     for (int16_t x = 0; x < pWIDTH; ++x) {
       const int16_t dx = 2 * x - (pWIDTH - 1);
       const int32_t distance = int32_t(dx) * dx + int32_t(dy) * dy;
-      if (distance > radiusSquared) continue;
       bool grid = gridLight && (dx == (pWIDTH % 2 == 0) || dy == (pHEIGHT % 2 == 0));
-      for (int16_t ring = spacing; gridLight && !grid && ring <= radius; ring += spacing) {
-        grid = distance >= int32_t(ring - 1) * (ring - 1) && distance <= int32_t(ring) * ring;
+      for (int16_t ring = spacing; gridLight && !grid && int32_t(ring - 1) * (ring - 1) <= distance; ring += spacing) {
+        grid = distance <= int32_t(ring) * ring;
       }
-      const uint8_t age = phase - radarAngle(dx, dy);
-      const uint8_t fade = age < trail ? 255U * (trail - age) / trail : 0;
+      uint8_t fade = 0;
+      if (distance <= radiusSquared) {
+        const uint8_t age = phase - radarAngle(dx, dy);
+        fade = age < trail ? 255U * (trail - age) / trail : 0;
+      } else if (!grid) {
+        continue;
+      }
       const uint8_t green = scale8_video(qadd8(grid ? gridLight : 0, scale8_video(fade, fade)), brightness);
       drawPixelXY(x, y, CRGB(0, green, grid ? scale8_video(gridLight >> 1, brightness) : green >> 4));
     }

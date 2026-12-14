@@ -20,13 +20,36 @@ size_t standaloneTextBytes(const String &line) {
   return end;
 }
 
-bool nextStandaloneText(bool restart) {
+static bool configuredStandaloneText() {
+  return EEPROMread(STANDALONE_TEXT_CONFIG_ADDR) == 0xD6 &&
+         EEPROMread(STANDALONE_TEXT_CONFIG_ADDR + 1) <= 1 &&
+         EEPROMread(STANDALONE_TEXT_CONFIG_ADDR + 2) <= STANDALONE_TEXT_LINES;
+}
+
+bool standaloneTextAutoplay() {
+  return configuredStandaloneText() && EEPROMread(STANDALONE_TEXT_CONFIG_ADDR + 1) == 1;
+}
+
+uint8_t standaloneTextSource() {
+  return configuredStandaloneText() ? EEPROMread(STANDALONE_TEXT_CONFIG_ADDR + 2) : STANDALONE_TEXT_LINES;
+}
+
+void saveStandaloneTextConfig(bool enabled, uint8_t source) {
+  EEPROMwrite(STANDALONE_TEXT_CONFIG_ADDR, 0xD6);
+  EEPROMwrite(STANDALONE_TEXT_CONFIG_ADDR + 1, enabled);
+  EEPROMwrite(STANDALONE_TEXT_CONFIG_ADDR + 2, source);
+}
+
+static bool playableStandaloneLine(uint8_t i) {
+  const String &line = textLines[i];
+  return line.length() && !(i == 0 && line[0] == '#');
+}
+
+static bool nextStandaloneText() {
   static int8_t previous = -1;
-  if (restart) previous = -1;
   uint16_t remaining = 0;
   for (uint8_t i = 0; i < STANDALONE_TEXT_LINES; ++i) {
-    const String &line = textLines[i];
-    if (line.length() && !(i == 0 && line[0] == '#')) remaining |= 1U << i;
+    if (playableStandaloneLine(i)) remaining |= 1U << i;
   }
   while (remaining) {
     const uint16_t last = previous >= 0 ? 1U << previous : 0;
@@ -47,11 +70,30 @@ bool nextStandaloneText(bool restart) {
   return false;
 }
 
+bool startStandaloneText(const String &input, int8_t source) {
+  const bool random = source == STANDALONE_TEXT_LINES;
+  if (random) {
+    if (!nextStandaloneText()) return false;
+  } else {
+    if (source >= 0 && !playableStandaloneLine(source)) return false;
+    String line = source >= 0 ? textLines[source].substring(0, standaloneTextBytes(textLines[source])) : input;
+    line.trim();
+    if (!line.length() || !prepareNextText(line)) return false;
+  }
+  if (thisMode >= 0 && thisMode < MAX_EFFECT) standaloneReturnMode = thisMode;
+  setEffect(MC_TEXT);
+  standaloneText = true;
+  randomStandaloneText = random;
+  fullTextFlag = false;
+  showTextNow = false;
+  return true;
+}
+
 void runningText() {
   String text = "";
   if (thisMode == MC_TEXT) {
     FastLED.clear();
-    if (standaloneText && randomStandaloneText && fullTextFlag && !nextStandaloneText(false)) return;
+    if (standaloneText && fullTextFlag) return;
   }
   if (thisMode == MC_TEXT && !standaloneText) {
     // Включен режим (не оверлей!) бегущей строки

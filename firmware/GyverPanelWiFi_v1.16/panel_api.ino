@@ -633,8 +633,10 @@ static bool panelSavePreference() {
 
 static void panelReadText() {
   if (!panelHttp.hasArg("index")) {
-    StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_ARRAY_SIZE(STANDALONE_TEXT_LINES)> doc;
+    StaticJsonDocument<JSON_OBJECT_SIZE(4) + JSON_ARRAY_SIZE(STANDALONE_TEXT_LINES)> doc;
     doc["limit"] = STANDALONE_TEXT_LENGTH;
+    doc["autoplay"] = standaloneTextAutoplay();
+    doc["source"] = standaloneTextSource();
     JsonArray lines = doc.createNestedArray("lines");
     for (uint8_t i = 0; i < STANDALONE_TEXT_LINES; ++i) lines.add(textLines[i].c_str());
     panelJson(doc);
@@ -816,25 +818,35 @@ static void panelWrite() {
     stopAlarm();
     panelHttp.send(200, "application/json", "{}");
     return;
+  } else if (action == "textSettings") {
+    const bool hasAutoplay = panelHttp.hasArg("autoplay"), hasSource = panelHttp.hasArg("source");
+    const int enabled = hasAutoplay ? panelNumber("autoplay", 1) : standaloneTextAutoplay();
+    const int source = hasSource ? panelNumber("source", STANDALONE_TEXT_LINES) : standaloneTextSource();
+    if ((!hasAutoplay && !hasSource) || enabled < 0 || source < 0) {
+      panelError(400, "Недопустимые настройки бегущей строки");
+      return;
+    }
+    saveStandaloneTextConfig(enabled, source);
+    saveSettings();
+    StaticJsonDocument<JSON_OBJECT_SIZE(2)> doc;
+    doc["autoplay"] = bool(enabled);
+    doc["source"] = source;
+    panelJson(doc);
+    return;
   } else if (action == "scrollText") {
     String input = panelHttp.arg("text");
     input.trim();
-    const bool random = panelHttp.arg("random") == "1";
-    if (!random && (!input.length() || standaloneTextBytes(input) != input.length())) {
+    const int8_t source = panelHttp.arg("configured") == "1" ? standaloneTextSource() :
+                          panelHttp.arg("random") == "1" ? STANDALONE_TEXT_LINES : -1;
+    if (source < 0 && (!input.length() || standaloneTextBytes(input) != input.length())) {
       panelError(400, "Введите от 1 до 48 символов");
       return;
     }
-    if (!(random ? nextStandaloneText(true) : prepareNextText(input))) {
+    if (!startStandaloneText(input, source)) {
       panelError(400, "Нет строк с текстом для показа");
       return;
     }
-    set_isTurnedOff(false);
     setManualModeTo(true);
-    setEffect(MC_TEXT);
-    standaloneText = true;
-    randomStandaloneText = random;
-    fullTextFlag = false;
-    showTextNow = false;
   } else if (action == "previewText") {
     const String input = panelHttp.arg("text");
     if (!input.length() || input.length() > 512) { panelError(400, "Введите до 512 байт текста"); return; }

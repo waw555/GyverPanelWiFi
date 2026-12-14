@@ -4159,18 +4159,23 @@ void setRandomMode() {
   #endif
 
   // выборку делать только из эффектов, разрешенных к использованию
-  uint8_t *arr = new uint8_t[MAX_EFFECT];
+  uint8_t arr[MAX_EFFECT + 1];
   for (uint8_t i=0; i<MAX_EFFECT; i++) {
     if (getEffectUsage(i)) {
       arr[cnt++] = i;
     }
   }
 
-  for (uint8_t i=0; i<MAX_EFFECT; i++) {
-    newMode = cnt == 0 ? 0 : arr[random16(0, cnt)];
+  if (!manualMode && thisMode != MC_TEXT && standaloneTextAutoplay()) arr[cnt++] = MC_TEXT;
+  for (uint8_t i = 0; i < MAX_EFFECT; ++i) {
+    newMode = cnt == 0 ? MC_CLOCK : arr[random16(0, cnt)];
     if (cnt < 2 || newMode != thisMode) break;
   }
-  delete[] arr;
+  if (newMode == MC_TEXT) {
+    if (startStandaloneText("", standaloneTextSource())) return;
+    --cnt;
+    newMode = cnt ? arr[random16(0, cnt)] : MC_CLOCK;
+  }
 
   #if (USE_SD == 1)  
   if (newMode == MC_SDCARD && isSdCardReady) {

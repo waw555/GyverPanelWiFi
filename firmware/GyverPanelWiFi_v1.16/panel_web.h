@@ -26,8 +26,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <main>
 <div id="effectsView">
 <section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><button id="activate" class="primary">Включить</button></div>
-<div id="textControls" hidden><label>Воспроизведение <select id="textSource"></select></label>
-<p id="textLimit"></p><div id="textLines"></div></div>
+<label id="textAutoControl" hidden><input id="textAuto" type="checkbox"> Автоматический режим</label>
 <div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div></section>
 <section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
 <button id="syncEffects">Синхронизировать настройки эффектов</button>
@@ -111,7 +110,9 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <label><input name="nightColor" type="checkbox"> Цвет температуры ночью</label>
 <div class="row"><button class="primary">Сохранить погоду</button><button type="button" id="weatherRefresh">Обновить погоду</button></div>
 </form><p id="weatherStatus" role="status"></p></section>
-<section><h2>Настройки панели</h2><div id="preferences"></div></section>
+<section><h2>Настройки панели</h2><div id="preferences"></div>
+<div id="textControls"><h3>Бегущая строка</h3><label>Воспроизведение <select id="textSource"></select></label>
+<p id="textLimit"></p><div id="textLines"></div></div></section>
 <section><h2>Обновление прошивки</h2><form id="firmwareUpload">
 <label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
 </form><div id="firmwareTransfer" class="row" hidden><progress id="firmwareProgress" max="100" value="0" aria-label="Передача файла прошивки"></progress><output id="firmwarePercent">0%</output></div><p id="firmwareStatus" role="status"></p></section>
@@ -424,9 +425,9 @@ async function effect(){
   const text=selected==='text';
   settings=null;
   $('knobs').replaceChildren();
-  $('textControls').hidden=!text;
+  $('textAutoControl').hidden=!text;
   $('effectActions').hidden=text;
-  if(text){await loadText();return;}
+  if(text)return;
   if(!selected)return;
   const s=await request('effect?id='+selected);
   if(current===selection)show(s);
@@ -795,10 +796,12 @@ function renderPreferences(state,names){
   }
 }
 async function loadText(){
-  const {limit,lines}=await request('text');
-  const source=$('textSource'), previous=source.value, container=$('textLines');
-  source.replaceChildren(...lines.map((_,i)=>new Option('Строка '+(i+1),i)),new Option('Случайный режим (сохранённые строки)','random'));
-  if(previous)source.value=previous;
+  const {limit,lines,autoplay,source:selected}=await request('text');
+  const source=$('textSource'), container=$('textLines');
+  source.replaceChildren(...lines.map((_,i)=>new Option('Строка '+(i+1),i)),new Option('Случайный режим (сохранённые строки)',lines.length));
+  source.value=selected;
+  source.dataset.saved=source.value;
+  $('textAuto').checked=autoplay;
   container.replaceChildren();
   $('textLimit').textContent='До '+limit+' символов на строку';
   lines.forEach((value,i)=>{
@@ -816,6 +819,18 @@ async function loadText(){
     label.append(input);row.append(label,save);container.append(row);
   });
 }
+$('textAuto').onchange=run(async()=>{
+  const input=$('textAuto'), enabled=input.checked;
+  try {const saved=await write({action:'textSettings',autoplay:+enabled});input.checked=saved.autoplay;}
+  catch(error){input.checked=!enabled;throw error;}
+});
+$('textSource').onchange=run(async()=>{
+  const source=$('textSource');
+  source.disabled=true;
+  try {const saved=await write({action:'textSettings',source:source.value});source.value=saved.source;source.dataset.saved=source.value;}
+  catch(error){source.value=source.dataset.saved;throw error;}
+  finally{source.disabled=false;}
+});
 $('backup').onclick=run(async()=>{await write({action:'backup',storage:$('backupStorage').value});$('message').textContent='Копия сохранена';});
 $('restore').onclick=run(async()=>{
   if(!confirm('Заменить текущие настройки сохранённой копией?'))return;
@@ -838,9 +853,7 @@ async function loadMaps(){
 $('effects').onchange=run(effect);
 $('activate').onclick=run(async()=>{
   const id=$('effects').value;
-  const source=$('textSource').value;
-  const text=source==='random'?{action:'scrollText',random:1}:{action:'scrollText',text:$('textLine'+source)?.value||''};
-  status(await write(id==='text'?text:{action:'select',id}));
+  status(await write(id==='text'?{action:'scrollText',configured:1}:{action:'select',id}));
   gameActive=false;
 });
 $('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,...(settings.colorChange||{}),...('radarMarks' in settings?{radarBrightness:settings.radarBrightness,radarGridBrightness:settings.radarGridBrightness}:{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
@@ -891,7 +904,6 @@ run(async()=>{
     if(state?.scrollingText)$('effects').value='text';
     else if(state&&names[state.effect])$('effects').value=state.effect;
     await load('Эффект',effect);
-    if(state?.scrollingText&&state.randomText)$('textSource').value='random';
     await load('Подключение выводов',()=>loadPins(state?.nodeMcu));
     await load('Wi-Fi и точка доступа',loadNetwork);
     await load('Настройки и расписание',async()=>{
@@ -900,6 +912,7 @@ run(async()=>{
       renderPreferences(p,names);
       if('weather' in p)await load('Погода',loadWeather);
     });
+    await load('Бегущая строка',loadText);
     await load('Общее полотно',loadWall);
     await load('Синхронизация',loadEffectSync);
     await load('Карты',loadMaps);
