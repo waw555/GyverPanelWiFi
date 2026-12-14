@@ -138,6 +138,7 @@ static void panelSettings(uint8_t effect) {
   }
   if (effect == MC_AIRPLANE) {
     doc["aircraftPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
+    doc["aircraftPanelHeight"] = pHEIGHT;
     doc["aircraftSize"] = 11 + (uint16_t(density) * 4 + 127) / 255;
   }
   if (effect == MC_TRAIN) {

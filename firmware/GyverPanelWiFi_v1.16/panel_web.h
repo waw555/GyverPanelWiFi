@@ -302,7 +302,8 @@ function show(s){
     update();
   }
   else if('aircraftSize' in s){
-    effectChoice('Размер самолёта',Array.from({length:5},(_,i)=>[i+11,(i+11)+' × '+(7+Math.floor(i/2))]),
+    const halfHeight=Math.floor((s.aircraftPanelHeight-1)/2);
+    effectChoice('Размер самолёта',Array.from({length:5},(_,i)=>[i+11,(i+11)+' × '+(1+2*Math.min(halfHeight,3+(i>=2)))]),
       s.aircraftSize,value=>settings.density=Math.round((value-11)*255/4));
     paletteChoice('Цвет самолёта',s.aircraftPalette,['Синий','Красный','Зелёный','Золотой','Фиолетовый','Белый']);
   }
