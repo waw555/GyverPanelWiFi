@@ -5,7 +5,7 @@ static bool activeFlashEffect;
 static uint8_t frameEffectWidth, frameEffectHeight, frameEffectCount, frameEffectFps;
 static uint32_t frameEffectStart;
 static int16_t previousFrameEffect = -1;
-static uint8_t frameEffectPixels[32 * 32 * 3];
+static uint8_t *frameEffectPixels;
 
 static String frameEffectPath(uint8_t slot) { return "/effects/" + String(slot) + ".gpf"; }
 
@@ -33,6 +33,8 @@ void stopFrameEffect() {
   if (!activeFrameEffect && !activeFlashEffect) return;
   activeFrameEffect.close();
   activeFlashEffect = false;
+  free(frameEffectPixels);
+  frameEffectPixels = nullptr;
   loadingFlag = true;
 }
 
@@ -46,10 +48,16 @@ bool startFrameEffect(uint8_t slot) {
     file = LittleFS.open(frameEffectPath(slot), "r");
     if (!frameEffectHeader(file, header)) return false;
   }
+  uint8_t *pixels = nullptr;
+  if (!flash) {
+    pixels = static_cast<uint8_t *>(malloc(uint16_t(header[4]) * header[5] * 3));
+    if (!pixels) return false;
+  }
   turnOn();
   setManualModeTo(true);
   stopFrameEffect();
   overlayDelayed = false;
+  frameEffectPixels = pixels;
   activeFrameEffect = file;
   activeFlashEffect = flash;
   frameEffectWidth = header[4];
@@ -67,10 +75,8 @@ bool renderFrameEffect() {
   if (frame == previousFrameEffect) return true;
   const uint16_t bytes = uint16_t(frameEffectWidth) * frameEffectHeight * 3;
   const uint32_t offset = FRAME_EFFECT_HEADER + uint32_t(frame) * bytes;
-  if (activeFlashEffect) {
-    memcpy_P(frameEffectPixels, NEON_WAVE_GPF + offset, bytes);
-  } else if (!activeFrameEffect.seek(offset) ||
-      activeFrameEffect.read(frameEffectPixels, bytes) != bytes) {
+  if (!activeFlashEffect && (!activeFrameEffect.seek(offset) ||
+      activeFrameEffect.read(frameEffectPixels, bytes) != bytes)) {
     stopFrameEffect();
     return false;
   }
@@ -78,8 +84,14 @@ bool renderFrameEffect() {
     const uint16_t row = uint16_t(pHEIGHT - 1 - y) * frameEffectHeight / pHEIGHT;
     for (uint8_t x = 0; x < pWIDTH; ++x) {
       const uint16_t column = uint16_t(x) * frameEffectWidth / pWIDTH;
-      const uint8_t *rgb = frameEffectPixels + (row * frameEffectWidth + column) * 3;
-      drawPixelXY(x, y, CRGB(rgb[0], rgb[1], rgb[2]));
+      const uint16_t index = (row * frameEffectWidth + column) * 3;
+      if (activeFlashEffect) {
+        const uint8_t *rgb = NEON_WAVE_GPF + offset + index;
+        drawPixelXY(x, y, CRGB(pgm_read_byte(rgb), pgm_read_byte(rgb + 1), pgm_read_byte(rgb + 2)));
+      } else {
+        const uint8_t *rgb = frameEffectPixels + index;
+        drawPixelXY(x, y, CRGB(rgb[0], rgb[1], rgb[2]));
+      }
     }
   }
   previousFrameEffect = frame;

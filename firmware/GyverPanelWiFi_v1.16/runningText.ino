@@ -4,8 +4,8 @@ int16_t offset;
 
 void runningText() {
   String text = "";
-  if (thisMode == MC_TEXT) {
-    FastLED.clear();    
+  if (thisMode == MC_TEXT) FastLED.clear();
+  if (thisMode == MC_TEXT && !standaloneText) {
     // Включен режим (не оверлей!) бегущей строки
     if (wifi_print_ip_text) 
       text = wifi_current_ip;
@@ -48,7 +48,8 @@ void fillString(String text) {
   // Задан ли специальный цвет отображения строки?
   // Если режим цвета - монохром (0) или задан неверно (>2) - использовать глобальный или специальный цвет
   
-  uint8_t i = 0, j = 0, pos = 0, modif = 0;
+  uint16_t i = 0, j = 0;
+  uint8_t pos = 0, modif = 0;
   
   while (text[i] != '\0') {
 

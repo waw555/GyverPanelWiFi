@@ -266,6 +266,7 @@ static void panelStatus() {
 #endif
   doc["version"] = FIRMWARE_VER;
   doc["effect"] = thisMode;
+  doc["scrollingText"] = thisMode == MC_TEXT && standaloneText;
   doc["brightness"] = globalBrightness;
   doc["on"] = !isTurnedOff;
   doc["width"] = pWIDTH;
@@ -807,6 +808,16 @@ static void panelWrite() {
     stopAlarm();
     panelHttp.send(200, "application/json", "{}");
     return;
+  } else if (action == "scrollText") {
+    String input = panelHttp.arg("text");
+    input.trim();
+    if (!input.length() || input.length() > 512) { panelError(400, "Введите до 512 байт текста"); return; }
+    if (!prepareNextText(input)) { panelError(400, "В строке нет текста для показа"); return; }
+    set_isTurnedOff(false);
+    setManualModeTo(true);
+    setEffect(MC_TEXT);
+    standaloneText = true;
+    showTextNow = false;
   } else if (action == "previewText") {
     const String input = panelHttp.arg("text");
     if (!input.length() || input.length() > 512) { panelError(400, "Введите до 512 байт текста"); return; }
@@ -841,6 +852,10 @@ static void panelWrite() {
     set_isTurnedOff(false);
     setManualModeTo(true);
     setEffect(effect);
+    DEBUG(F("[HTTP] effect="));
+    DEBUG(thisMode);
+    DEBUG(F(", heap="));
+    DEBUGLN(ESP.getFreeHeap());
   } else if ((action == "effect" || action == "reset") && effect >= 0) {
     if (action == "reset") {
       if (effect == MC_GREEN_RADAR && !saveRadarSettings(defaultRadarSettings)) {

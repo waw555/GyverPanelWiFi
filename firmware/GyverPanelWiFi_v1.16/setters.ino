@@ -196,10 +196,10 @@ void set_thisMode(int8_t value) {
 
   valid = (value >= 0 && value < MAX_EFFECT);
 
-  bool old_UE;
+  bool old_UE = false;
   String keySE = "SE", keyBE = "BE", keyUT = "UT", keyUC = "UC", old_SQ, old_SS, old_SE, old_BE, old_UT, old_UC;
 
-  if (valid) {
+  if (valid && thisMode >= 0 && thisMode < MAX_EFFECT) {
     old_UE = getEffectUsage(thisMode); 
     old_UT = getStateValue(keyUT, thisMode);
     old_UC = getStateValue(keyUC, thisMode);

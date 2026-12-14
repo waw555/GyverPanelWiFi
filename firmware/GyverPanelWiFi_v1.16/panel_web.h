@@ -26,7 +26,9 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <main>
 <div id="effectsView">
 <section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><button id="activate" class="primary">Включить</button></div>
-<div id="knobs"></div><div class="row"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div></section>
+<div id="textControls" hidden><label>Номер строки <select id="textIndex"></select></label>
+<label>Текст <input id="lineText" type="text"></label><button id="saveText">Сохранить строку</button></div>
+<div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div></section>
 <section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
 <button id="syncEffects">Синхронизировать настройки эффектов</button>
 <p id="effectSyncStatus" role="status"></p></section>
@@ -34,8 +36,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <form id="frameUpload"><label>Эффект GPF1 <input type="file" accept=".gpf" required></label><button>Загрузить эффект</button></form></section>
 <section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option></select><button id="startGame">Выбрать игру</button></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
-<section><h2>Бегущие строки</h2><label>Номер строки <select id="textIndex"></select></label>
-<label>Текст <input id="lineText" type="text"></label><div class="row"><button id="saveText">Сохранить строку</button><button id="previewText">Показать на матрице</button></div></section>
+
 </div>
 <div id="scheduleView" hidden>
 <section><h2>Расписание</h2><div id="schedulePreferences"></div></section>
@@ -415,13 +416,20 @@ function show(s){
     refresh();label.append(title,output,input);$('knobs').append(label);
   }
   effectFlag('autoplay','Автоматический режим');
-  if(!clock){
-    effectFlag('textOverlay','Бегущая строка');
-    effectFlag('clockOverlay','Часы');
-  }
   if('wall' in s)wallEffectOption(s.wall);
 }
-async function effect(){const id=+$('effects').value, current=++selection;settings=null;$('knobs').replaceChildren();const s=await request('effect?id='+id);if(current===selection)show(s)}
+async function effect(){
+  const selected=$('effects').value, current=++selection;
+  const text=selected==='text';
+  settings=null;
+  $('knobs').replaceChildren();
+  $('textControls').hidden=!text;
+  $('effectActions').hidden=text;
+  if(text){await loadText();return;}
+  if(!selected)return;
+  const s=await request('effect?id='+selected);
+  if(current===selection)show(s);
+}
 const write=data=>request('control',data);
 function uploadFile(path,file,onProgress){
   return new Promise((resolve,reject)=>{
@@ -814,7 +822,6 @@ async function loadText(){
   if($('textIndex').value===index)$('lineText').value=text;
 }
 $('textIndex').onchange=run(loadText);
-$('previewText').onclick=run(()=>write({action:'previewText',text:$('lineText').value}));
 $('backup').onclick=run(async()=>{await write({action:'backup',storage:$('backupStorage').value});$('message').textContent='Копия сохранена';});
 $('restore').onclick=run(async()=>{
   if(!confirm('Заменить текущие настройки сохранённой копией?'))return;
@@ -837,8 +844,12 @@ async function loadMaps(){
 $('saveText').onclick=run(async()=>{await write({action:'text',index:$('textIndex').value,text:$('lineText').value});$('message').textContent='Строка сохранена';});
 
 $('effects').onchange=run(effect);
-$('activate').onclick=run(async()=>{status(await write({action:'select',id:$('effects').value}));gameActive=false;});
-$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,textOverlay:+settings.textOverlay,clockOverlay:+settings.clockOverlay,...(settings.colorChange||{}),...('radarMarks' in settings?{radarBrightness:settings.radarBrightness,radarGridBrightness:settings.radarGridBrightness}:{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
+$('activate').onclick=run(async()=>{
+  const id=$('effects').value;
+  status(await write(id==='text'?{action:'scrollText',text:$('lineText').value}:{action:'select',id}));
+  gameActive=false;
+});
+$('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,...(settings.colorChange||{}),...('radarMarks' in settings?{radarBrightness:settings.radarBrightness,radarGridBrightness:settings.radarGridBrightness}:{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+panelOn})));
 $('togglePanel').onclick=run(async()=>{
@@ -881,8 +892,11 @@ run(async()=>{
     }
     const names=(await load('Список эффектов',()=>request('effects'))||'').split(',');
     names.forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});
-    if(state&&names[state.effect])$('effects').value=state.effect;
-    if(names.some(Boolean))await load('Эффект',effect);
+    const text=new Option('Бегущая строка','text');
+    $('effects').add(text,names[0]?1:0);
+    if(state?.scrollingText)$('effects').value='text';
+    else if(state&&names[state.effect])$('effects').value=state.effect;
+    await load('Эффект',effect);
     await load('Подключение выводов',()=>loadPins(state?.nodeMcu));
     await load('Wi-Fi и точка доступа',loadNetwork);
     await load('Настройки и расписание',async()=>{
@@ -894,7 +908,6 @@ run(async()=>{
     await load('Общее полотно',loadWall);
     await load('Синхронизация',loadEffectSync);
     await load('Файлы эффектов',loadFrameEffects);
-    await load('Бегущая строка',loadText);
     await load('Карты',loadMaps);
     if(errors.length)$('message').textContent=errors.join(' ');
   }finally{initializing=false;}

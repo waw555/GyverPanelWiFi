@@ -4078,6 +4078,7 @@ void resetModes() {
   loadingFlag = false;
   wifi_print_ip = false;
   wifi_print_ip_text = false;
+  standaloneText = false;
   #if (USE_SD == 1)  
     play_file_finished = false;
   #endif
