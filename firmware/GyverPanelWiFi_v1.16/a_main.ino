@@ -167,48 +167,19 @@ void process() {
       }
 
       #if (USE_WEATHER == 1)  
-        if (useWeather > 0) {   
-          // Если настройки программы предполагают получение сведений о текущей погоде - выполнить обновление данных с погодного сервера
-          if ((weather_t > 0) && getWeatherInProgress && (millis() - weather_t > 5000)) {
-            DEBUGLN(F("Таймаут запроса погоды!"));
-            getWeatherInProgress = false;
-            weather_cnt++;
-            refresh_weather = true; weather_t = 0;
-            if (init_weather && weather_cnt >= 10) {
-              DEBUGLN(F("Не удалось установить соединение с сервером погоды."));  
-              refresh_weather = false;
-              
-              #if (USE_MQTT == 1)
-              DynamicJsonDocument doc(256);
-              String out;
-              doc["act"]    = F("WEATHER");
-              doc["region"] = useWeather == 1 ? regionID : regionID2;
-              doc["result"] = F("TIMEOUT");
-              serializeJson(doc, out);      
-              SendMQTT(out, TOPIC_WTR);
-              #endif
-            }
-          }
-          
-          bool timeToGetWeather = weatherTimer.isReady(); 
-          if (timeToGetWeather) { weather_cnt = 0; weather_t = 0; refresh_weather = true; }
-          // weather_t - время последней отправки запроса. Запрашивать погоду если weather_t обнулено или если последний (неудачный) запрос произошел не менее чем минуту назад
-          // иначе слишком частые запросы нарушают коммуникацию с приложением - устройство все время блокирующе запрашивает данные с сервера погоды
-          if (timeToGetWeather || (refresh_weather && (weather_t == 0 || (millis() - weather_t > 60000)) && (weather_cnt < 10 || !init_weather))) {            
-            weather_t = millis();
-            getWeatherInProgress = true;
-            getWeather();
-            if (weather_cnt >= 10) {
-              if (init_weather) {
-                udp.flush();
-              } else {
-                weather_cnt = 0;
-              }
-            }        
-          }
-          if (init_weather && (millis() - weather_time > weatherActualityDuration * 3600L * 1000L)) {
-            init_weather = false;
+        if (useWeather > 0 && init_time) {
+          if (weatherTimer.isReady()) {
+            weather_cnt = 0;
+            weather_t = 0;
             refresh_weather = true;
+          }
+          if (refresh_weather && weather_cnt < 10 &&
+              (weather_t == 0 || millis() - weather_t >= 60000UL)) {
+            weather_t = millis();
+            if (!getWeather()) ++weather_cnt;
+          }
+          if (init_weather && millis() - weather_time > weatherActualityDuration * 3600000UL) {
+            init_weather = false;
           }
         }
       #endif
@@ -2328,7 +2299,12 @@ void parsing() {
 
     // NTP packet from time server
     if (haveIncomeData && udp.remotePort() == 123) {
-      parseNTP();
+      if (getNtpInProgress && packetSize >= NTP_PACKET_SIZE && udp.remoteIP() == timeServerIP &&
+          (incomeBuffer[0] & 7) == 4 && (incomeBuffer[0] & 0xC0) != 0xC0 &&
+          uint8_t(incomeBuffer[1]) >= 1 && uint8_t(incomeBuffer[1]) <= 15 &&
+          memcmp(incomeBuffer + 24, packetBuffer + 40, 8) == 0) {
+        parseNTP();
+      }
       haveIncomeData = false;
       bufIdx = 0;      
     }

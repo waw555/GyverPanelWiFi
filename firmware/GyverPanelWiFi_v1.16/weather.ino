@@ -1,28 +1,88 @@
 
 #if (USE_WEATHER == 1)     
 
+#if defined(ESP8266)
+#include <ESP8266HTTPClient.h>
+#include <WiFiClientSecureBearSSL.h>
+#else
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <sys/time.h>
+#endif
+#include "weather_roots.h"
+
+bool validWeatherKey(const String &key) {
+  if (key.length() != 32) return false;
+  for (size_t i = 0; i < key.length(); ++i) {
+    const char c = key[i];
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+  }
+  return true;
+}
+
+bool saveWeatherKey(const String &key) {
+  constexpr char target[] = "/weather.key", temporary[] = "/weather.tmp";
+  if (!spiffs_ok) return false;
+  if (!key.length()) return !LittleFS.exists(target) || LittleFS.remove(target);
+  File file = LittleFS.open(temporary, "w");
+  if (!file) return false;
+  const bool written = file.print(key) == key.length();
+  file.close();
+  if (written && LittleFS.rename(temporary, target)) return true;
+  LittleFS.remove(temporary);
+  return false;
+}
+
+static String weatherApiKey() {
+  File file = LittleFS.open("/weather.key", "r");
+  if (file && file.size() == 32) {
+    const String key = file.readString();
+    if (validWeatherKey(key)) return key;
+  }
+  return String(F(WEATHER_API_KEY));
+}
+
 bool getWeather() {
-  
-  // Yandex.ru:          https://yandex.ru/time/sync.json?geo=62
-  // OpenWeatherMap.com: http://api.openweathermap.org/data/2.5/weather?id=1502026&lang=ru&units=metric&appid=6a4ba421859c9f4166697758b68d889b
-
-  // Пока включена отладка позиционирования часов - запросы на температуру не выполнять
   if (debug_hours >= 0 && debug_mins >= 0) return true;
-  
-  if (!wifi_connected || useWeather == 0) return false;  
-  
-  DEBUGLN();
-  DEBUGLN(F("Запрос текущей погоды"));
+  if (!wifi_connected || !useWeather || !init_time) return false;
 
-  if (useWeather == 1) {
-    if (!w_client.connect("yandex.com",443)) return false;                    // Устанавливаем соединение с указанным хостом (Порт 443 для https)
-    // Отправляем запрос
-    w_client.println(String(F("GET /time/sync.json?geo=")) + String(regionID) + String(F(" HTTP/1.1\r\nHost: yandex.com\r\n\r\n"))); 
-  } else if (useWeather == 2) {
-    if (!w_client.connect("api.openweathermap.org",80)) return false;         // Устанавливаем соединение с указанным хостом (Порт 80 для http)
-    // Отправляем запрос    
-    w_client.println(String(F("GET /data/2.5/weather?id=")) + String(regionID2) + String(F("&units=metric&lang=ru&appid=")) + String(WEATHER_API_KEY) + String(F(" HTTP/1.1\r\nHost: api.openweathermap.org\r\n\r\n")));     
-  }  
+  const time_t utc = now() - int32_t(timeZoneOffset) * 3600;
+#if defined(ESP8266)
+  BearSSL::X509List roots(WEATHER_ROOTS);
+  BearSSL::WiFiClientSecure client;
+  client.setTrustAnchors(&roots);
+  client.setX509Time(utc);
+  client.setBufferSizes(4608, 512);
+#else
+  timeval clockValue = {utc, 0};
+  settimeofday(&clockValue, nullptr);
+  WiFiClientSecure client;
+  client.setCACert(WEATHER_ROOTS);
+  client.setHandshakeTimeout(5);
+#endif
+
+  HTTPClient request;
+  request.setTimeout(3500);
+  request.useHTTP10(true); // Stream the JSON without buffering a chunked body.
+  const String url = useWeather == 1
+    ? String(F("https://yandex.ru/time/sync.json?geo=")) + String(regionID)
+    : String(F("https://api.openweathermap.org/data/2.5/weather?id=")) + String(regionID2) +
+      F("&units=metric&lang=ru&appid=") + weatherApiKey();
+  weatherRequestStatus = request.begin(client, url) ? request.GET() : -1;
+  if (weatherRequestStatus != HTTP_CODE_OK) {
+    DEBUG(F("Ошибка сервера погоды: "));
+    DEBUGLN(weatherRequestStatus);
+    return false;
+  }
+  DynamicJsonDocument jsn(2048);
+  const DeserializationError error = deserializeJson(jsn, request.getStream());
+  request.end();
+  if (error) {
+    weatherRequestStatus = -100;
+    DEBUG(F("JSON погоды не разобран: "));
+    DEBUGLN(error.c_str());
+    return false;
+  }
 
   #if (USE_MQTT == 1)
   DynamicJsonDocument doc(384);
@@ -30,62 +90,14 @@ bool getWeather() {
   doc["act"] = F("WEATHER");
   doc["region"] = useWeather == 1 ? regionID : regionID2;
   #endif
-  
-  // Проверяем статус запроса
-  char status[32] = {0};
-  w_client.readBytesUntil('\r', status, sizeof(status));
-  // It should be "HTTP/1.0 200 OK" or "HTTP/1.1 200 OK"
-  if (strcmp(status + 9, "200 OK") != 0) {
-    DEBUG(F("Ошибка сервера погоды: "));
-    DEBUGLN(status);
-    
-    #if (USE_MQTT == 1)
-    doc["result"] = F("ERROR");
-    doc["status"] = status;
-    serializeJson(doc, out);      
-    SendMQTT(out, TOPIC_WTR);
-    #endif    
-
-    return false;
-  } 
-
-    // Пропускаем заголовки                                                                
-  char endOfHeaders[] = "\r\n\r\n";                                       // Системные заголовки ответа сервера отделяются от остального содержимого двойным переводом строки
-  if (!w_client.find(endOfHeaders)) {                                       // Отбрасываем системные заголовки ответа сервера
-    DEBUGLN(F("Нераспознанный ответ сервера погоды"));             // Если ответ сервера не содержит системных заголовков, значит что-то пошло не так
-
-    #if (USE_MQTT == 1)
-    doc["result"] = F("ERROR");
-    doc["status"] = F("unexpected answer");
-    serializeJson(doc, out);      
-    SendMQTT(out, TOPIC_WTR);
-    #endif
-
-    return false;                                                         // и пора прекращать всё это дело
-  }
-
-  // Parse JSON object
-  DynamicJsonDocument jsn(1500);
-  DeserializationError error = deserializeJson(jsn, w_client);
-
-  if (error) {
-    DEBUG(F("JSON не разобран: "));
-    DEBUGLN(error.c_str());
-    
-    #if (USE_MQTT == 1)
-    doc["result"] = F("ERROR");
-    doc["status"] = F("json error");
-    serializeJson(doc, out);      
-    SendMQTT(out, TOPIC_WTR);
-    #endif
-    
-    return false;
-  }
-
-  w_client.stop();
 
   String regId = useWeather == 1 ? String(regionID) : String(regionID2);
   String town, sunrise, sunset;
+  const JsonVariant temp = useWeather == 1 ? jsn["clocks"][regId]["weather"]["temp"].as<JsonVariant>() : jsn["main"]["temp"].as<JsonVariant>();
+  if (temp.isNull() || !(temp.is<float>() || temp.is<int>())) {
+    weatherRequestStatus = -100;
+    return false;
+  }
   
   if (useWeather == 1) {
     /*
@@ -186,6 +198,7 @@ bool getWeather() {
   }
   
   if (!weather_ok) {
+    weatherRequestStatus = -100;
     DEBUG(F("JSON не содержит данных о погоде"));  
     #if (USE_MQTT == 1)
     doc["result"] = F("ERROR");

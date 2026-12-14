@@ -360,11 +360,23 @@ static void panelNetwork() {
   panelJson(doc);
 }
 
-static void panelSaveNetwork() {
+static bool panelAccessPointValid() {
+  const String name = panelHttp.arg("apName"), password = panelHttp.arg("apPassword");
+  return name.length() && name.length() <= 10 && panelNumber("keepAp", 1) >= 0 &&
+         (!password.length() || (password.length() >= 8 && password.length() <= 16));
+}
+
+static void panelApplyAccessPoint() {
+  set_SoftAPName(panelHttp.arg("apName"));
+  const String password = panelHttp.arg("apPassword");
+  if (password.length()) set_SoftAPPass(password);
+  putUseSoftAP(panelNumber("keepAp", 1) == 1);
+}
+
+static void panelSaveNetwork(bool combined) {
   const String name = panelHttp.arg("ssid"), password = panelHttp.arg("password");
-  const String accessPoint = panelHttp.arg("apName"), apPassword = panelHttp.arg("apPassword");
-  const bool open = panelNumber("openNetwork", 1) == 1;
-  const int keepAp = panelNumber("keepAp", 1);
+  const int security = panelNumber("openNetwork", 1);
+  const bool open = security == 1;
   IPAddress address(0, 0, 0, 0);
   const String ip = panelHttp.arg("ip");
   const String hostname = panelHttp.hasArg("hostname") ? panelHttp.arg("hostname") : host_name;
@@ -372,10 +384,9 @@ static void panelSaveNetwork() {
     (address == IPAddress(0, 0, 0, 0) || address[0] == 10 ||
      (address[0] == 172 && address[1] >= 16 && address[1] <= 31) ||
      (address[0] == 192 && address[1] == 168));
-  if (!name.length() || name.length() > 32 || keepAp < 0 || !validAddress || !validPanelHostname(hostname) ||
+  if (!name.length() || name.length() > 32 || security < 0 || !validAddress || !validPanelHostname(hostname) ||
       (password.length() && (password.length() < 8 || password.length() > 63)) ||
-      !accessPoint.length() || accessPoint.length() > 10 ||
-      (apPassword.length() && (apPassword.length() < 8 || apPassword.length() > 16))) {
+      (combined && !panelAccessPointValid())) {
     panelError(400, "Недопустимое имя сети, пароль или IP");
     return;
   }
@@ -408,9 +419,7 @@ static void panelSaveNetwork() {
   pass = nextPassword;
   EEPROM_string_write(PANEL_HOST_ADDR, hostname, PANEL_HOST_MAX);
   set_StaticIP(address[0], address[1], address[2], address[3]);
-  set_SoftAPName(accessPoint);
-  if (apPassword.length()) set_SoftAPPass(apPassword);
-  putUseSoftAP(keepAp == 1);
+  if (combined) panelApplyAccessPoint();
   panelRestart();
 }
 
@@ -422,12 +431,102 @@ static bool panelInteger(const String &input, long &value) {
   return errno == 0 && end != input.c_str() && *end == '\0';
 }
 
+static void panelRefreshTime() {
+  ntpSyncTimer.setInterval(60000UL * SYNC_TIME_PERIOD);
+  refresh_time = true;
+  getNtpInProgress = false;
+  allowNtpCorrection = true;
+  ntp_t = 0;
+  ntp_cnt = 0;
+}
+
+static bool panelNtpNameValid(const String &name) {
+  if (!name.length() || name.length() >= sizeof(ntpServerName)) return false;
+  bool first = true;
+  char previous = 0;
+  for (size_t i = 0; i < name.length(); ++i) {
+    const char c = name[i];
+    const bool alphanumeric = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    if (!alphanumeric && (first || (c != '-' && c != '.'))) return false;
+    if (c == '.' && previous == '-') return false;
+    first = c == '.';
+    previous = c;
+  }
+  return !first && previous != '-';
+}
+
+#if USE_WEATHER == 1
+static void panelRefreshWeather(bool invalidate) {
+  if (invalidate) init_weather = false;
+  weatherTimer.setInterval(60000UL * SYNC_WEATHER_PERIOD);
+  weather_t = 0;
+  weather_cnt = 0;
+  weatherRequestStatus = 0;
+  refresh_weather = useWeather > 0;
+  if (thisMode == MC_WEATHER) loadingFlag = true;
+}
+
+static void panelWeather() {
+  StaticJsonDocument<512> doc;
+  doc["provider"] = useWeather;
+  doc["period"] = SYNC_WEATHER_PERIOD;
+  doc["yandexRegion"] = regionID;
+  doc["openWeatherCity"] = regionID2;
+  doc["showInClock"] = showWeatherInClock;
+  doc["dayColor"] = useTemperatureColor;
+  doc["nightColor"] = useTemperatureColorNight;
+  doc["hasCustomKey"] = LittleFS.exists("/weather.key");
+  doc["online"] = wifi_connected;
+  doc["timeReady"] = init_time;
+  doc["status"] = weatherRequestStatus;
+  if (init_weather) {
+    doc["temperature"] = temperature;
+    doc["description"] = weather;
+    doc["ageSeconds"] = (millis() - weather_time) / 1000;
+  }
+  panelJson(doc);
+}
+
+static void panelSaveWeather() {
+  const int provider = panelNumber("provider", 2), period = panelNumber("period", 255);
+  const int showInClock = panelNumber("showInClock", 1), dayColor = panelNumber("dayColor", 1);
+  const int nightColor = panelNumber("nightColor", 1), resetKey = panelNumber("resetKey", 1);
+  long yandex, openWeather;
+  const String key = panelHttp.arg("key");
+  if (provider < 0 || period < 1 || showInClock < 0 || dayColor < 0 || nightColor < 0 || resetKey < 0 ||
+      !panelInteger(panelHttp.arg("yandexRegion"), yandex) || yandex < 0 ||
+      !panelInteger(panelHttp.arg("openWeatherCity"), openWeather) || openWeather < 0 ||
+      (provider == 1 && yandex == 0) || (provider == 2 && openWeather == 0) ||
+      (key.length() && (!validWeatherKey(key) || resetKey))) {
+    panelError(400, "Проверьте код города, интервал или ключ OpenWeatherMap.");
+    return;
+  }
+  if ((key.length() || resetKey) && !saveWeatherKey(key)) {
+    panelError(500, "Ошибка сохранения ключа погоды.");
+    return;
+  }
+  const bool invalidate = useWeather != provider || regionID != uint32_t(yandex) ||
+                          regionID2 != uint32_t(openWeather) || key.length() || resetKey;
+  set_useWeather(provider);
+  set_SYNC_WEATHER_PERIOD(period);
+  set_regionID(yandex);
+  set_regionID2(openWeather);
+  set_showWeatherInClock(showInClock);
+  set_useTemperatureColor(dayColor);
+  set_useTemperatureColorNight(nightColor);
+  panelRefreshWeather(invalidate);
+  saveSettings();
+  panelWeather();
+}
+#endif
+
 static void panelPreferences() {
   DynamicJsonDocument doc(3072);
 #define PANEL_READ(key, current, write, low, high) doc[key] = current;
   PANEL_PREFERENCES(PANEL_READ)
 #undef PANEL_READ
   doc["ntpServer"] = ntpServerName;
+  doc["ntpDefault"] = F(DEFAULT_NTP_SERVER);
   JsonArray times = doc["alarmTimes"].to<JsonArray>();
   for (int day = 0; day < 7; ++day) times.add(60 * alarmHour[day] + alarmMinute[day]);
 #if USE_MQTT == 1
@@ -444,11 +543,9 @@ static bool panelSavePreference() {
   const String field = panelHttp.arg("field"), input = panelHttp.arg("value");
   long value;
   if (field == "ntpServer") {
-    if (!input.length() || input.length() >= sizeof(ntpServerName)) return false;
-    set_ntpServerName(input);
-    refresh_time = true;
-    ntp_t = 0;
-    ntp_cnt = 0;
+    if (input.length() && !panelNtpNameValid(input)) return false;
+    set_ntpServerName(input.length() ? input : String(F(DEFAULT_NTP_SERVER)));
+    panelRefreshTime();
     return true;
   }
 #if USE_MQTT == 1
@@ -554,9 +651,56 @@ static void panelWrite() {
   } else if (action == "wall") {
     panelSaveWall();
     return;
-  } else if (action == "network") {
-    panelSaveNetwork();
+  } else if (action == "network" || action == "wifi") {
+    panelSaveNetwork(action == "network");
     return;
+  } else if (action == "accessPoint") {
+    if (!panelAccessPointValid()) {
+      panelError(400, "Проверьте имя и пароль точки доступа.");
+      return;
+    }
+    panelApplyAccessPoint();
+    panelRestart();
+    return;
+  } else if (action == "timeSettings") {
+    const int enabled = panelNumber("ntp", 1), period = panelNumber("period", 255);
+    const String server = panelHttp.arg("server");
+    long timezone;
+    if (enabled < 0 || period < 1 || (server.length() && !panelNtpNameValid(server)) ||
+        !panelInteger(panelHttp.arg("timezone"), timezone) || timezone < -12 || timezone > 14) {
+      panelError(400, "Проверьте NTP-сервер, интервал и часовой пояс.");
+      return;
+    }
+    set_useNtp(enabled);
+    set_ntpServerName(server.length() ? server : String(F(DEFAULT_NTP_SERVER)));
+    set_SYNC_TIME_PERIOD(period);
+    set_timeZoneOffset(timezone);
+    panelRefreshTime();
+    calculateDawnTime();
+    saveSettings();
+    panelPreferences();
+    return;
+  } else if (action == "ntpRefresh") {
+    if (!useNtp || !wifi_connected) {
+      panelError(409, "Включите автоматическую синхронизацию и подключите панель к роутеру.");
+      return;
+    }
+    panelRefreshTime();
+    panelHttp.send(202, "application/json", "{}");
+    return;
+#if USE_WEATHER == 1
+  } else if (action == "weatherSettings") {
+    panelSaveWeather();
+    return;
+  } else if (action == "weatherRefresh") {
+    if (!useWeather || !wifi_connected || !init_time) {
+      panelError(409, "Выберите сервис погоды, подключите панель к роутеру и установите время.");
+      return;
+    }
+    panelRefreshWeather(false);
+    panelHttp.send(202, "application/json", "{}");
+    return;
+#endif
   } else if (action == "preference") {
     if (!panelSavePreference()) {
       panelError(400, "Недопустимое значение настройки");
@@ -569,11 +713,13 @@ static void panelWrite() {
       if (field == "clockOrientation" || field == "clockSize") checkClockOrigin();
       if (field == "clockSpeed" || field == "textSpeed") setTimersForMode(thisMode);
       if (field == "ntp" || field == "timezone" || field == "ntpPeriod") {
-        ntpSyncTimer.setInterval(60000UL * SYNC_TIME_PERIOD);
-        refresh_time = true;
-        ntp_t = 0;
-        ntp_cnt = 0;
+        panelRefreshTime();
       }
+#if USE_WEATHER == 1
+      if (field == "weather" || field == "weatherRegion" || field == "weatherRegion2" || field == "weatherPeriod") {
+        panelRefreshWeather(field != "weatherPeriod");
+      }
+#endif
       if (field == "nightBrightness" && isNightClock) {
         set_specialBrightness(nightClockBrightness);
         FastLED.setBrightness(specialBrightness);
@@ -974,6 +1120,9 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/effect-sync", HTTP_GET, effectSyncStatus);
   panelHttp.on("/api/v1/wall", HTTP_GET, panelWallStatus);
   panelHttp.on("/api/v1/network", HTTP_GET, panelNetwork);
+#if USE_WEATHER == 1
+  panelHttp.on("/api/v1/weather", HTTP_GET, panelWeather);
+#endif
   panelHttp.on("/api/v1/firmware", HTTP_POST, finishPanelFirmware, receivePanelFirmware);
   panelHttp.on("/api/v1/frame-effects", HTTP_GET, listPanelFrameEffects);
   panelHttp.on("/api/v1/frame-effects", HTTP_POST, finishPanelFrameEffect, receivePanelFrameEffect);

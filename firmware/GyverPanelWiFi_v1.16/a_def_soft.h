@@ -574,6 +574,7 @@ int8_t   timeZoneOffset = TIME_ZONE;        // смещение часового
 uint32_t ntp_t = 0;                         // Время, прошедшее с запроса данных с NTP-сервера (таймаут)
 uint8_t  ntp_cnt = 0;                       // Счетчик попыток получить данные от сервера
 bool     init_time = false;                 // Флаг false - время не инициализировано; true - время инициализировано
+bool     allowNtpCorrection = false;
 bool     refresh_time = true;               // Флаг true - пришло время выполнить синхронизацию часов с сервером NTP
 bool     useNtp = true;                     // Использовать синхронизацию времени с NTP-сервером
 bool     getNtpInProgress = false;          // Запрос времени с NTP сервера в процессе выполнения
@@ -581,11 +582,10 @@ char     ntpServerName[31] = "";            // Используемый серв
 
 // *************************** Yandex.Погода *****************************
 
-WiFiClient w_client;                        // Объект для работы с удалёнными хостами - соединение с сервером погоды
 bool     init_weather = false;              // Флаг: true - погода получена; false - погода не получена / не актуальна
 
 #if (USE_WEATHER == 1)
-uint8_t  useWeather = 1;                    // Использовать получение текущей погоды с погодного сервера 0 - не использовать; 1 - Yandex; 2 - OpenWeatherMap
+uint8_t  useWeather = 0;                    // Использовать получение текущей погоды с погодного сервера 0 - не использовать; 1 - Yandex; 2 - OpenWeatherMap
 uint32_t regionID = WEATHER_REGION_YDX;     // Код региона по Yandex
 uint32_t regionID2 = WEATHER_REGION_OWTH;   // Код региона по OpenWeatherMap
 String   skyColor;                          // Рекомендованный цвет фона погоды
@@ -602,7 +602,7 @@ uint32_t weather_time;                      // Время последнего �
 uint8_t  weatherActualityDuration = 3;      // Какой период времени в часах после получения погоды считать ее актуальной (на случай, если сервер перестал отвечать)
 uint16_t SYNC_WEATHER_PERIOD = 15;          // Период обновления информации о текущей погоде в минутах по умолчанию
 uint8_t  refresh_weather = true;            // Флаг: пришло время очередного получения погоды с сервера
-bool     getWeatherInProgress = false;      // Запрос погоды сервера в процессе выполнения
+int16_t  weatherRequestStatus = 0;         // Последний HTTP-статус или отрицательный код ошибки
 bool     weather_ok = true;                 // Погода получена
 
 // API-идентификатор сервиса получения погоды - смотрите раздел Wiki - Настройка получения информации о погоде

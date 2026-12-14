@@ -50,6 +50,8 @@ void sendNTPpacket(IPAddress& address) {
   packetBuffer[13]  = 0x4E;
   packetBuffer[14]  = 49;
   packetBuffer[15]  = 52;
+  // A reply must echo this request's transmit field in its originate field.
+  for (uint8_t i = 40; i < NTP_PACKET_SIZE; ++i) packetBuffer[i] = random(256);
 
   // all NTP fields have been given values, now
   // you can send a packet requesting a timestamp:
@@ -83,7 +85,7 @@ void parseNTP() {
   // И остаются в таком состоянии до следующей корректировки.
   // Если время полученное отличается от текущего более чем на 10 минут - считаем корректировку недостоверной
   // Часы не могут так быстро уходить вперед или отставать за период между корректировками
-  if (init_time && abs(now() - t) > 600) {
+  if (init_time && !allowNtpCorrection && abs(now() - t) > 600) {
     DEBUG(F("Текущее время: ")); 
     DEBUGLN(getDateTimeString(now()));
     DEBUGLN(F("Полученное время слишком отличается от текущего.")); 
@@ -91,6 +93,7 @@ void parseNTP() {
     return;
   }
 
+  allowNtpCorrection = false;
   setTime(t);  
   // этот вызов нужен, чтобы отработали сопутствующие установке времени процедуры
   setCurrentTime(hour(),minute(),second(),day(),month(),year());
@@ -118,18 +121,13 @@ void parseNTP() {
 
 void getNTP() {
   if (!wifi_connected) return;
-  WiFi.hostByName(ntpServerName, timeServerIP);
-  IPAddress ip1, ip2;
-  ip1.fromString(F("0.0.0.0"));
-  ip2.fromString(F("255.255.255.255"));
-  if (timeServerIP == ip1 || timeServerIP == ip2) {
-    DEBUG(F("Не удалось получить IP aдрес сервера NTP -> "));
-    DEBUG(ntpServerName);
-    DEBUG(F(" -> "));
-    DEBUGLN(timeServerIP);
-    timeServerIP.fromString(F("85.21.78.91"));  // Один из ru.pool.ntp.org  // 91.207.136.55, 91.207.136.50, 46.17.46.226
-    DEBUG(F("Используем сервер по умолчанию: "));
-    DEBUGLN(timeServerIP);
+  timeServerIP = IPAddress();
+  if (!WiFi.hostByName(ntpServerName, timeServerIP) || timeServerIP == IPAddress(0, 0, 0, 0) ||
+      timeServerIP == IPAddress(255, 255, 255, 255)) {
+    DEBUG(F("Не удалось определить адрес NTP-сервера: "));
+    DEBUGLN(ntpServerName);
+    ++ntp_cnt;
+    return;
   }
   getNtpInProgress = true;
   printNtpServerName();  

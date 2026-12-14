@@ -81,12 +81,37 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <label><input name="openNetwork" type="checkbox"> Открытая сеть без пароля</label>
 <label>Имя панели в роутере <input name="hostname" required maxlength="31" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" autocomplete="off"></label>
 <label>Статический IP <input name="ip" inputmode="decimal" placeholder="Автоматически (DHCP)"></label>
+<button class="primary">Сохранить Wi‑Fi и перезапустить</button></form></section>
+<section><h2>Точка доступа</h2><form id="apForm">
 <label>Имя точки доступа панели <input name="apName" required maxlength="10"></label>
 <label>Пароль точки доступа <input name="apPassword" type="password" minlength="8" maxlength="16" autocomplete="new-password" placeholder="Оставить текущий"></label>
 <label><input name="keepAp" type="checkbox"> Оставлять точку доступа включённой после подключения к роутеру</label>
-<button class="primary">Сохранить Wi‑Fi и перезапустить</button></form></section>
-<section><h2>Настройки панели</h2><div id="preferences"></div>
-<form id="manualTime"><label>Дата и время панели <input type="datetime-local" required></label><button>Установить время</button></form></section>
+<button class="primary">Сохранить точку доступа и перезапустить</button></form></section>
+<section><h2>Дата и время</h2>
+<form id="timeSettings">
+<label><input name="ntp" type="checkbox"> Получать дату и время автоматически (NTP)</label>
+<label>Сервер NTP <input name="server" maxlength="30" autocomplete="off"></label>
+<label>Интервал синхронизации, мин <input name="period" type="number" min="1" max="255" required></label>
+<label>Смещение от UTC, ч <input name="timezone" type="number" min="-12" max="14" required></label>
+<div class="row"><button class="primary">Сохранить настройки времени</button><button type="button" id="ntpRefresh">Синхронизировать сейчас</button></div>
+</form>
+<form id="manualTime"><label>Дата и время вручную <input type="datetime-local" required></label><button>Установить время</button></form></section>
+<section id="weatherSection" hidden><h2>Погода</h2>
+<form id="weatherForm">
+<label>Сервис погоды <select name="provider"><option value="0">Выключен</option><option value="1">Яндекс</option><option value="2">OpenWeatherMap</option></select></label>
+<label id="yandexSettings">Код региона Яндекса <input name="yandexRegion" type="number" min="0" max="2147483647" required></label>
+<div id="openWeatherSettings">
+<label>ID города OpenWeatherMap <input name="openWeatherCity" type="number" min="0" max="2147483647" required></label>
+<label>Ключ OpenWeatherMap <input name="key" type="password" maxlength="32" autocomplete="new-password"></label>
+<label><input name="resetKey" type="checkbox"> Удалить личный ключ и использовать ключ прошивки</label>
+</div>
+<label>Интервал обновления, мин <input name="period" type="number" min="1" max="255" required></label>
+<label><input name="showInClock" type="checkbox"> Показывать температуру в часах</label>
+<label><input name="dayColor" type="checkbox"> Цвет температуры днём</label>
+<label><input name="nightColor" type="checkbox"> Цвет температуры ночью</label>
+<div class="row"><button class="primary">Сохранить погоду</button><button type="button" id="weatherRefresh">Обновить погоду</button></div>
+</form><p id="weatherStatus" role="status"></p></section>
+<section><h2>Настройки панели</h2><div id="preferences"></div></section>
 <section><h2>Обновление прошивки</h2><form id="firmwareUpload">
 <label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
 </form><progress id="firmwareProgress" max="100" value="0" hidden></progress><p id="firmwareStatus" role="status"></p></section>
@@ -431,10 +456,12 @@ $('manualTime').onsubmit=event=>{
 };
 const restartMessage = 'Панель перезапускается. После смены Wi‑Fi подключись к роутеру и найди IP панели. Если подключение не удалось, снова открой точку доступа панели.';
 async function loadNetwork(){
-  const network=await request('network'), fields=$('networkForm').elements;
-  for(const name of ['ssid','ip','apName','hostname']) fields[name].value=network[name];
-  fields.openNetwork.checked=!network.hasPassword;
-  fields.keepAp.checked=network.keepAp;
+  const network=await request('network');
+  const wifi=$('networkForm').elements, ap=$('apForm').elements;
+  for(const name of ['ssid','ip','hostname'])wifi[name].value=network[name];
+  wifi.openNetwork.checked=!network.hasPassword;
+  ap.apName.value=network.apName;
+  ap.keepAp.checked=network.keepAp;
 }
 $('networkForm').onsubmit=event=>{
   event.preventDefault();
@@ -442,11 +469,110 @@ $('networkForm').onsubmit=event=>{
     const fields=event.target.elements;
     if(fields.password.value) fields.openNetwork.checked=false;
     const data=Object.fromEntries(new FormData(event.target));
-    await write({...data,action:'network',openNetwork:+fields.openNetwork.checked,keepAp:+fields.keepAp.checked});
-    fields.password.value=fields.apPassword.value='';
+    await write({...data,action:'wifi',openNetwork:+fields.openNetwork.checked});
+    fields.password.value='';
     $('message').textContent=restartMessage;
   })();
 };
+$('apForm').onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const fields=event.target.elements;
+    await write({action:'accessPoint',apName:fields.apName.value,apPassword:fields.apPassword.value,keepAp:+fields.keepAp.checked});
+    fields.apPassword.value='';
+    $('message').textContent='Точка доступа сохранена. Панель перезапускается.';
+  })();
+};
+function showTimeSettings(state){
+  const fields=$('timeSettings').elements;
+  fields.ntp.checked=Boolean(state.ntp);
+  fields.server.value=state.ntpServer;
+  fields.server.placeholder=state.ntpDefault;
+  fields.period.value=state.ntpPeriod;
+  fields.timezone.value=state.timezone;
+  $('ntpRefresh').disabled=!fields.ntp.checked;
+}
+$('timeSettings').onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const f=event.target.elements;
+    const response=await write({action:'timeSettings',ntp:+f.ntp.checked,server:f.server.value,period:f.period.value,timezone:f.timezone.value});
+    showTimeSettings(response);
+    $('message').textContent='Настройки времени сохранены';
+  })();
+};
+$('ntpRefresh').onclick=run(async()=>{
+  await write({action:'ntpRefresh'});
+  $('message').textContent='Панель запросит время у NTP-сервера';
+});
+function showWeatherStatus(state){
+  let text='Ожидается обновление';
+  if(!state.provider)text='Погода выключена';
+  else if(!state.online)text='Подключите панель к роутеру';
+  else if(!state.timeReady)text='Установите дату и время для HTTPS';
+  else if(state.provider===2&&state.status===401)text='OpenWeatherMap отклонил API-ключ';
+  else if(state.status!==200&&state.status!==0)text=state.status>0?'Сервер погоды ответил HTTP '+state.status:
+    state.status===-100?'Ответ сервера не содержит данных о погоде':'Не удалось подключиться к серверу погоды по HTTPS';
+  if('temperature' in state){
+    const value=state.temperature+' °C'+(state.description?' · '+state.description:'');
+    text=state.status===200?value:value+' · '+text;
+  }
+  $('weatherStatus').textContent=text;
+  $('weatherRefresh').disabled=!state.provider||!state.online||!state.timeReady;
+}
+function updateWeatherFields(){
+  const fields=$('weatherForm').elements, provider=fields.provider.value;
+  $('yandexSettings').hidden=provider!=='1';
+  $('openWeatherSettings').hidden=provider!=='2';
+  fields.yandexRegion.disabled=provider!=='1';
+  fields.openWeatherCity.disabled=provider!=='2';
+}
+function showWeatherSettings(state){
+  const f=$('weatherForm').elements;
+  for(const name of ['provider','period','yandexRegion','openWeatherCity'])f[name].value=state[name];
+  for(const name of ['showInClock','dayColor','nightColor'])f[name].checked=state[name];
+  f.key.placeholder=state.hasCustomKey?'Личный ключ сохранён':'Ключ из прошивки';
+  f.key.value='';
+  f.resetKey.checked=false;
+  updateWeatherFields();
+  showWeatherStatus(state);
+}
+async function loadWeather(){
+  showWeatherSettings(await request('weather'));
+  $('weatherSection').hidden=false;
+}
+let weatherPoll=0;
+function pollWeatherStatus(){
+  const poll=++weatherPoll;
+  for(const delay of [1000,3500,8000]){
+    setTimeout(async()=>{
+      if(poll!==weatherPoll)return;
+      try{
+        const state=await request('weather');
+        if(poll===weatherPoll)showWeatherStatus(state);
+      }catch{}
+    },delay);
+  }
+}
+$('weatherForm').elements.provider.onchange=updateWeatherFields;
+$('weatherForm').onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const f=event.target.elements, open=f.provider.value==='2';
+    const state=await write({action:'weatherSettings',provider:f.provider.value,period:f.period.value,
+      yandexRegion:f.yandexRegion.value,openWeatherCity:f.openWeatherCity.value,
+      showInClock:+f.showInClock.checked,dayColor:+f.dayColor.checked,nightColor:+f.nightColor.checked,
+      key:open?f.key.value:'',resetKey:+(open&&f.resetKey.checked)});
+    showWeatherSettings(state);
+    $('message').textContent='Настройки погоды сохранены';
+    if(state.provider&&state.online&&state.timeReady)pollWeatherStatus();
+  })();
+};
+$('weatherRefresh').onclick=run(async()=>{
+  await write({action:'weatherRefresh'});
+  $('weatherStatus').textContent='Запрошено обновление погоды';
+  pollWeatherStatus();
+});
 async function loadPins(nodeMcu){
   const state=await request('pins');
   const form=$('pinForm'), topology=$('dataTopology'), hint=$('dataPinHint');
@@ -509,11 +635,10 @@ async function loadPins(nodeMcu){
 }
 const preferenceGroups={
   'Питание и автосмена':{current:'Лимит тока, мА (0 — без ограничения)',manual:'Ручной выбор эффекта',random:'Случайный порядок',autoplay:'Длительность эффекта, с',idle:'Возврат к автосмене, мин',color:'Цвет лампы'},
-  'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',ntp:'Синхронизация через NTP',ntpServer:'Сервер NTP',ntpPeriod:'Интервал NTP, мин',timezone:'Смещение от UTC, ч',displayOff:'Гасить TM1637 вместе с панелью'},
+  'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',displayOff:'Гасить TM1637 вместе с панелью'},
   'Бегущая строка':{textOverlay:'Строка поверх эффектов',textPeriod:'Интервал показа, с',textColorMode:'Режим цвета (0–2)',textColor:'Цвет строки',textSpeed:'Скорость прокрутки'},
   'Будильник и расписание':{alarmDays:'Маска дней (пн = 1, вт = 2, ср = 4, чт = 8, пт = 16, сб = 32, вс = 64)',dawnDuration:'Длительность рассвета, мин',alarmDuration:'Длительность будильника, мин',alarmEffect:'Эффект рассвета',sunriseEffect:'Режим на рассвете',sunsetEffect:'Режим на закате'},
   'Синхронизация E1.31':{syncMode:'Режим работы (0 — отдельно, 1 — ведущая, 2 — ведомая)',syncData:'Данные (0 — физический порядок, 1 — координаты, 2 — команды)',syncGroup:'Группа'},
-  'Погода':{weather:'Сервис (0 — выкл., 1 — Яндекс, 2 — OpenWeatherMap)',weatherPeriod:'Интервал запроса, мин',weatherRegion:'Регион Яндекса',weatherRegion2:'Регион OpenWeatherMap',weatherClock:'Температура в часах',temperatureColor:'Цвет температуры днём',temperatureNight:'Цвет температуры ночью'},
   'MQTT':{mqttEnabled:'MQTT включён',mqttServer:'Сервер',mqttPort:'Порт',mqttUser:'Пользователь',mqttPassword:'Пароль',mqttPrefix:'Префикс темы'}
 };
 function renderPreferences(state,names){
@@ -603,6 +728,6 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);names.split(',').forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});if(names.split(',')[state.effect])$('effects').value=state.effect;await effect();await Promise.all([loadPins(state.nodeMcu),loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
+run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);names.split(',').forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});if(names.split(',')[state.effect])$('effects').value=state.effect;await effect();await Promise.all([loadPins(state.nodeMcu),loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>{showTimeSettings(p);renderPreferences(p,names.split(','));if('weather' in p)return loadWeather();})]);})();
 </script></html>
 )PANEL";
