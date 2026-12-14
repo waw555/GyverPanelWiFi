@@ -158,6 +158,67 @@ static void panelSettings(uint8_t effect) {
   panelJson(doc);
 }
 
+static void panelPinsStatus() {
+  StaticJsonDocument<1280> doc;
+  const auto &config = panelPinConfig();
+  const uint16_t modules = panelDataModules();
+  doc["modules"] = modules;
+  if (modules > 1 && modules <= PANEL_MAX_DATA_PINS) {
+    uint8_t positions[PANEL_MAX_DATA_PINS] = {};
+    for (uint8_t row = 0; row < mHEIGHT; ++row) {
+      for (uint8_t column = 0; column < mWIDTH; ++column) {
+        const int index = getPixelNumber(column * sWIDTH, row * sHEIGHT);
+        if (index >= 0) {
+          const uint16_t module = index / (uint16_t(sWIDTH) * sHEIGHT);
+          if (module < modules) positions[module] = (mHEIGHT - 1 - row) * mWIDTH + column + 1;
+        }
+      }
+    }
+    auto positionsJson = doc["positions"].to<JsonArray>();
+    for (uint8_t module = 0; module < modules; ++module) positionsJson.add(positions[module]);
+    doc["columns"] = mWIDTH;
+  }
+  doc["power"] = config.power;
+  doc["powerActiveLow"] = config.powerActiveLow;
+  doc["powerButtonActiveHigh"] = config.powerButtonActiveHigh;
+  auto data = doc["data"].to<JsonArray>();
+  for (uint8_t i = 0; i < config.dataCount; ++i) data.add(config.data[i]);
+  auto buttons = doc["buttons"].to<JsonArray>();
+  for (int gpio : config.button) buttons.add(gpio);
+  auto dataChoices = doc["dataChoices"].to<JsonArray>();
+  auto powerChoices = doc["powerChoices"].to<JsonArray>();
+  auto buttonChoices = doc["buttonChoices"].to<JsonArray>();
+  for (int gpio = 0; gpio <= 39; ++gpio) {
+    if (panelGpioAllowed(gpio)) dataChoices.add(gpio);
+    if (panelPowerGpioAllowed(gpio)) powerChoices.add(gpio);
+    if (panelButtonGpioAllowed(gpio)) buttonChoices.add(gpio);
+  }
+  panelJson(doc);
+}
+
+static bool panelPinArguments(PanelPinConfig &config) {
+  const int count = panelNumber("dataCount", PANEL_MAX_DATA_PINS);
+  const int power = panelNumber("powerPin", 40);
+  const int powerActiveLow = panelNumber("powerActiveLow", 1);
+  const int powerButtonActiveHigh = panelNumber("powerButtonActiveHigh", 1);
+  if (count < 1 || power < 0 || powerActiveLow < 0 || powerButtonActiveHigh < 0) return false;
+  config.dataCount = count;
+  config.power = power - 1;
+  config.powerActiveLow = powerActiveLow;
+  config.powerButtonActiveHigh = powerButtonActiveHigh;
+  for (uint8_t i = 0; i < config.dataCount; ++i) {
+    const int pin = panelNumber((String("data") + i).c_str(), 40);
+    if (pin < 1) return false;
+    config.data[i] = pin - 1;
+  }
+  for (uint8_t i = 0; i < PANEL_BUTTON_COUNT; ++i) {
+    const int pin = panelNumber((String("button") + i).c_str(), 40);
+    if (pin < 0) return false;
+    config.button[i] = pin - 1;
+  }
+  return checkPanelPins(config);
+}
+
 static void panelStatus() {
   StaticJsonDocument<512> doc;
   doc["version"] = FIRMWARE_VER;
@@ -565,13 +626,20 @@ static void panelWrite() {
     saveSettings();
     panelHttp.send(200, "application/json", "{}");
     return;
-  } else if (action == "gpio") {
-    const int gpio = panelNumber("gpio", 39);
-    if (!panelGpioAllowed(gpio)) {
-      panelError(400, "GPIO недоступен");
+  } else if (action == "gpio" || action == "pins") {
+    PanelPinConfig config = panelPinConfig();
+    bool valid;
+    if (action == "gpio") {
+      config.data[0] = panelNumber("gpio", 39);
+      valid = checkPanelPins(config);
+    } else {
+      valid = panelPinArguments(config);
+    }
+    if (!valid) {
+      panelError(400, "Проверьте назначение GPIO: выводы должны быть доступны и не повторяться, а число DATA должно соответствовать геометрии.");
       return;
     }
-    savePanelLedGpio(gpio);
+    savePanelPins(config);
     panelRestart();
     return;
   } else if (action == "select" && effect >= 0) {
@@ -723,6 +791,10 @@ static void panelWrite() {
       panelError(400, "Недопустимый размер карты индексов");
       return;
     }
+    if (panelPinConfig().dataCount > 1) {
+      panelError(409, "Выберите общий DATA-выход перед включением карты индексов.");
+      return;
+    }
     putMatrixMapWidth(width);
     putMatrixMapHeight(height);
     putMatrixSegmentType(2);
@@ -744,6 +816,10 @@ static void panelWrite() {
         segmentAngle < 0 || segmentDirection < 0 || segmentLayout < 0 ||
         !(directions[segmentAngle] & (1 << segmentDirection))) {
       panelError(400, "Invalid geometry (4..64 per side, up to 1024 pixels)");
+      return;
+    }
+    if (panelPinConfig().dataCount > 1 && panelPinConfig().dataCount != columns * rows) {
+      panelError(409, "Сначала переключитесь на общий DATA-выход, затем измените число модулей.");
       return;
     }
     putMatrixSegmentWidth(w);
@@ -902,6 +978,7 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/frame-effects", HTTP_GET, listPanelFrameEffects);
   panelHttp.on("/api/v1/frame-effects", HTTP_POST, finishPanelFrameEffect, receivePanelFrameEffect);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
+  panelHttp.on("/api/v1/pins", HTTP_GET, panelPinsStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {
     panelHttp.send(200, "text/plain; charset=utf-8", String(EFFECT_LIST));
   });

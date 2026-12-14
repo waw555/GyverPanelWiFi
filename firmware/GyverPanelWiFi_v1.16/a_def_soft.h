@@ -649,11 +649,7 @@ uint8_t  alarmEffect = MC_DAWN_ALARM;       // Какой эффект испо�
 
 // ************************* КНОПКА УПРАВЛЕНИЯ *************************
 
-#if (BUTTON_TYPE == 0)
-  GButton butt(PIN_BTN, LOW_PULL, NORM_OPEN);    // Для сенсорной кнопки
-#else
-  GButton butt(PIN_BTN, HIGH_PULL, NORM_OPEN);   // Для обычной кнопки
-#endif
+GButton butt; // GPIO задаётся при загрузке настроек.
 
 bool     isButtonHold = false;              // Кнопка нажата и удерживается
 uint8_t  bCounter = 0;                      // Счетчик нажатия на кнопку

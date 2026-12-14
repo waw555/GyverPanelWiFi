@@ -19,9 +19,7 @@ static uint32_t wiringTestStarted;
 static uint32_t wiringTestPixel;
 
 void startPanelWiringTest() {
-#if USE_POWER == 1
-  digitalWrite(POWER_PIN, POWER_ON);
-#endif
+  setPanelPower(true);
   wiringTestActive = true;
   wiringTestStarted = millis();
   wiringTestPixel = NUM_LEDS;
@@ -31,9 +29,7 @@ void stopPanelWiringTest() {
   if (!wiringTestActive) return;
   wiringTestActive = false;
   FastLED.clear(true);
-#if USE_POWER == 1
-  digitalWrite(POWER_PIN, isTurnedOff ? POWER_OFF : POWER_ON);
-#endif
+  setPanelPower(panelWallRole() != WALL_FOLLOWER && (!isTurnedOff || isAlarming));
   loadingFlag = true;
 }
 

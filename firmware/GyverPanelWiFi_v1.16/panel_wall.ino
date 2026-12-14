@@ -93,9 +93,7 @@ void pollPanelWall() {
   if (role == WALL_FOLLOWER && wallSeen && millis() - wallReceivedAt >= 2000) {
     wallSeen = false;
     FastLED.clear(true);
-#if USE_POWER == 1
-    digitalWrite(POWER_PIN, POWER_OFF);
-#endif
+    setPanelPower(false);
   }
   if (!wallSocket) return;
   for (uint8_t attempt = 0; attempt < 4; ++attempt) {
@@ -134,9 +132,7 @@ void pollPanelWall() {
     wallReceivedAt = now;
     wallSeen = true;
     wallDisplay = true;
-#if USE_POWER == 1
-    digitalWrite(POWER_PIN, header.kind == wallwire::frame ? POWER_ON : POWER_OFF);
-#endif
+    setPanelPower(header.kind == wallwire::frame);
     if (header.kind == wallwire::frame) {
       const uint8_t *rgb = wallRx + wallwire::headerSize;
       for (uint8_t y = 0; y < header.height; ++y) {

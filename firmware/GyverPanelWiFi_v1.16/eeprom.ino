@@ -71,7 +71,8 @@ void loadSettings() {
   //   92 - группа синхронизации
   //   94 - полная ширина матрицы при использовании карты индексов
   //   95 - полная высота матрицы при использовании карты индексов
-  //**96-119  - не используется
+  //   96-118 - конфигурация DATA, питания и кнопок (panel_leds.ino)
+  //  119     - зарезервировано
   //  120-149 - имя NTP сервера      - 30 байт                                                               // getNtpServer().toCharArray(ntpServerName, 31) // putNtpServer(String(ntpServerName)) // char ntpServerName[31] = ""
   //  150,151 - лимит по току в миллиамперах                                                                 // getPowerLimit()                // putPowerLimit(CURRENT_LIMIT)
   //  152 - globalClockColor.r -  цвет часов в режиме MC_COLOR, режим цвета "Монохром"                       // getGlobalClockColor()          // putGlobalClockColor(globalClockColor)              // uint32_t globalClockColor

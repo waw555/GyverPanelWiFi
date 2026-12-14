@@ -327,7 +327,7 @@ void process() {
     checkAutoMode6Time();
     #endif  
 
-    butt.tick();  // обязательная функция отработки. Должна постоянно опрашиваться
+    tickPanelPowerButton();
     uint8_t clicks = 0;
 
     // Один клик
@@ -383,14 +383,6 @@ void process() {
     
     // Прочие клики работают только если не выключено
     if (isTurnedOff) {
-      // Выключить питание матрицы
-      #if (USE_POWER == 1)
-        if (!isAlarming) {
-          digitalWrite(POWER_PIN, POWER_OFF);
-        } else {
-          digitalWrite(POWER_PIN, POWER_ON);
-        }
-      #endif      
       //  - длительное нажатие кнопки включает яркий белый свет
       #if (DEVICE_TYPE == 0)
         if (isButtonHold) {
@@ -411,10 +403,6 @@ void process() {
       
     } else {
       
-      // Включить питание матрицы
-      #if (USE_POWER == 1)
-        digitalWrite(POWER_PIN, POWER_ON);
-      #endif
       
       // Был двойной клик - следующий эффект, сброс автоматического переключения
       if (clicks == 2) {

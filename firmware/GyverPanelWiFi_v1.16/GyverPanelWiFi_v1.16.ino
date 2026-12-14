@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.21")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.22")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -93,6 +93,7 @@
 // ************************ WIFI ПАНЕЛЬ *************************
 
 #include "a_def_hard.h"     // Определение параметров матрицы, пинов подключения и т.п
+#include "panel_pins.h"
 #include "a_def_soft.h"     // Определение параметров эффектов, переменных программы и т.п.
 
 #if (USE_MQTT == 1)
@@ -355,12 +356,14 @@ void setup() {
 
   // Создать массив для карты индексов адресации светодиодов в ленте
   bool ok = loadIndexMap();
-  if (!ok || mapListLen == 0) {
+  if (sMATRIX_TYPE == 2 && (!ok || mapListLen == 0)) {
     sMATRIX_TYPE = 0;
     putMatrixSegmentType(sMATRIX_TYPE);
   }
 
   DEBUGLN(F("[BOOT] initializing LED output"));
+  loadPanelPins();
+  startPanelPinControls();
   startPanelLeds();
 
   /*
@@ -402,9 +405,6 @@ void setup() {
   // Поиск картинок, пригодных для эффекта "Слайды"
   initialisePictures();
   
-  #if (USE_POWER == 1)
-    pinMode(POWER_PIN, OUTPUT);
-  #endif
      
   // Первый этап инициализации плеера - подключение и основные настройки
 
@@ -583,7 +583,11 @@ void loop() {
   
   if (!runPanelWiringTest()) {
     pollPanelWall();
-    if (!panelWallOwnsDisplay()) process();
+    if (!panelWallOwnsDisplay()) {
+      setPanelPower(!isTurnedOff || isAlarming);
+      pollPanelDirections();
+      process();
+    }
     sendPanelWall();
   }
 }
@@ -670,7 +674,7 @@ void startWiFi(uint32_t waitTime) {
       }
       delay(0);
       // Опрос состояния кнопки
-      butt.tick();
+      tickPanelPowerButton();
       if (butt.hasClicks()) {
         butt.getClicks();
         DEBUGLN();

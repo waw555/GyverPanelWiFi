@@ -63,7 +63,18 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <div id="effectSyncPeers"></div>
 <label><input name="automatic" type="checkbox"> Автоматически отправлять изменения</label>
 <button>Сохранить синхронизацию и перезапустить</button></form></section>
-<section><h2>Вывод матрицы</h2><label>DATA <select id="gpio"></select></label><button id="saveGpio">Сохранить GPIO и перезапустить</button></section>
+<section><h2>Подключение выводов</h2>
+<form id="pinForm">
+<label>Выход на матрицу <select id="dataTopology"><option value="1">Один DATA, модули цепочкой</option><option value="separate">Свой DATA на каждый модуль</option></select></label>
+<div id="dataPins"></div><small id="dataPinHint"></small>
+<label>Питание матрицы MOSFET <select id="powerPin" name="powerPin"></select></label>
+<label>Активный уровень MOSFET <select name="powerActiveLow"><option value="0">Высокий (HIGH)</option><option value="1">Низкий (LOW)</option></select></label>
+<div id="buttonPins"></div>
+<label>Активный уровень кнопки Вкл/Выкл <select name="powerButtonActiveHigh"><option value="0">Низкий, кнопка на GND</option><option value="1">Высокий, активный модуль</option></select></label>
+<small id="pinHint"></small>
+<button class="primary">Сохранить выводы и перезапустить</button>
+</form>
+</section>
 <section><h2>Wi‑Fi</h2><form id="networkForm">
 <label>Имя сети роутера <input name="ssid" required maxlength="32" autocomplete="off"></label>
 <label>Пароль роутера <input name="password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="Оставить текущий"></label>
@@ -436,16 +447,66 @@ $('networkForm').onsubmit=event=>{
     $('message').textContent=restartMessage;
   })();
 };
-function gpioOptions(state){
-  const aliases={2:'D4',4:'D2',5:'D1',12:'D6',13:'D7',14:'D5'};
-  const pins=[...new Set([state.gpio,...state.gpioChoices])];
-  $('gpio').replaceChildren(...pins.map(gpio=>new Option(state.nodeMcu&&aliases[gpio]?aliases[gpio]+' (GPIO'+gpio+')':'GPIO'+gpio,gpio)));
-  $('gpio').value=state.gpio;
+async function loadPins(nodeMcu){
+  const state=await request('pins');
+  const form=$('pinForm'), topology=$('dataTopology'), hint=$('dataPinHint');
+  const aliases={0:'D3',2:'D4',4:'D2',5:'D1',12:'D6',13:'D7',14:'D5',16:'D0'};
+  const gpioName=gpio=>nodeMcu&&aliases[gpio]?aliases[gpio]+' (GPIO'+gpio+')':'GPIO'+gpio;
+  function choices(select,pins,value,empty){
+    select.replaceChildren(new Option(empty?'Не подключено':'Выберите GPIO',0));
+    pins.forEach(pin=>select.append(new Option(gpioName(pin),pin+1)));
+    select.value=value>=0?value+1:0;
+    select.required=!empty;
+  }
+  function field(name,title,pins,value,empty){
+    const label=document.createElement('label'),select=document.createElement('select');
+    select.name=name;
+    choices(select,pins,value,empty);
+    label.append(title+' ',select);
+    return label;
+  }
+  const splitPossible=state.modules>1&&state.modules<=state.dataChoices.length;
+  topology.options[1].disabled=!splitPossible;
+  topology.value=state.data.length>1?'separate':'1';
+  topology.disabled=!splitPossible;
+  const data=state.data.slice();
+  function renderData(){
+    const count=topology.value==='separate'?state.modules:1;
+    const labels=Array.from({length:count},(_,i)=>{
+      const position=state.positions?.[i]-1;
+      const title=count===1?'DATA':'DATA модуля '+(i+1)+
+        (position>=0?' (ряд '+(1+Math.floor(position/state.columns))+', столбец '+(1+position%state.columns)+')':'');
+      return field('data'+i,title,state.dataChoices,data[i],false);
+    });
+    $('dataPins').replaceChildren(...labels);
+    for(const [i,label] of labels.entries())label.querySelector('select').onchange=e=>data[i]=+e.target.value-1;
+    hint.textContent=count>1?'Номера модулей идут по порядку подключения. Ряды считаются сверху, столбцы — слева.':
+      state.modules>1&&!splitPossible?'Для отдельного DATA каждого модуля не хватает доступных GPIO.':'';
+  }
+  topology.onchange=renderData;
+  renderData();
+  choices($('powerPin'),state.powerChoices,state.power,true);
+  form.elements.powerActiveLow.value=+state.powerActiveLow;
+  form.elements.powerButtonActiveHigh.value=+state.powerButtonActiveHigh;
+  const buttonNames=['Вкл/Выкл','Вверх','Вправо','Вниз','Влево'];
+  $('buttonPins').replaceChildren(...[0,1,3,4,2].map(i=>field('button'+i,'Кнопка '+buttonNames[i],state.buttonChoices,state.buttons[i],true)));
+  $('pinHint').textContent='В играх кнопки управляют движением. В эффектах ↑/↓ меняют яркость, ←/→ переключают эффекты.'+
+    (nodeMcu?' Для кнопки на D0 нужен внешний резистор 10 кОм к 3,3 В. Не держите кнопку D3 нажатой при включении питания.':'');
+  form.onsubmit=event=>{
+    event.preventDefault();
+    run(async()=>{
+      const values=Object.fromEntries(new FormData(form));
+      const dataCount=topology.value==='separate'?state.modules:1;
+      const outputs=Object.entries(values).filter(([name,pin])=>/^(data\d+|button\d+|powerPin)$/.test(name)&&+pin>0);
+      if(Array.from({length:dataCount},(_,i)=>+values['data'+i]).some(pin=>!pin)){
+        throw Error('Выберите DATA для каждого модуля.');
+      }
+      if(new Set(outputs.map(([,pin])=>pin)).size<outputs.length)throw Error('Каждому устройству нужен отдельный GPIO.');
+      await write({...values,action:'pins',dataCount});
+      $('message').textContent='Выводы сохранены. Панель перезапускается.';
+    })();
+  };
 }
-$('saveGpio').onclick=run(async()=>{
-  await write({action:'gpio',gpio:$('gpio').value});
-  $('message').textContent='GPIO сохранён. Панель перезапускается.';
-});
 const preferenceGroups={
   'Питание и автосмена':{current:'Лимит тока, мА (0 — без ограничения)',manual:'Ручной выбор эффекта',random:'Случайный порядок',autoplay:'Длительность эффекта, с',idle:'Возврат к автосмене, мин',color:'Цвет лампы'},
   'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',ntp:'Синхронизация через NTP',ntpServer:'Сервер NTP',ntpPeriod:'Интервал NTP, мин',timezone:'Смещение от UTC, ч',displayOff:'Гасить TM1637 вместе с панелью'},
@@ -542,6 +603,6 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);gpioOptions(state);names.split(',').forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});if(names.split(',')[state.effect])$('effects').value=state.effect;await effect();await Promise.all([loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
+run(async()=>{const [state,names]=await Promise.all([request('status'),request('effects')]);status(state);names.split(',').forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});if(names.split(',')[state.effect])$('effects').value=state.effect;await effect();await Promise.all([loadPins(state.nodeMcu),loadNetwork(),loadWall(),loadEffectSync(),loadFrameEffects(),loadText(),loadMaps(),request('preferences').then(p=>renderPreferences(p,names.split(',')))]);})();
 </script></html>
 )PANEL";
