@@ -1,0 +1,2 @@
+6ad9d28ef3682fef7a34b45131d5cc1a545b776c0ef25cb0aeca830fe09f012e  GyverPanelWiFi-v1.16.41-legacy.aia
+57dc970e2cbbfbd8ff6e154d4c9fdcbe6d8de6137b15ba0b0cf4999033160326  GyverPanelWiFi-v1.16.41-legacy.apk
