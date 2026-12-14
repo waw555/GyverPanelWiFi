@@ -229,6 +229,10 @@ function effectChoice(title,choices,selected,change){
   label.append(title+' ',select);$('knobs').append(label);
   return select;
 }
+function paletteChoice(title,selected,names){
+  return effectChoice(title,names.map((name,i)=>[i,name]),selected,
+    value=>settings.style=Math.round(value*255/(names.length-1)));
+}
 function effectCount(title,min,max,selected,encode,suffix=''){
   const choices=Array.from({length:max-min+1},(_,i)=>[i+min,suffix?(i+min)+suffix+(i+min):i+min]);
   effectChoice(title,choices,selected,value=>settings.density=encode(value));
@@ -282,6 +286,43 @@ function show(s){
   else if('lampColor' in s)lampColorControls(s);
   else if('cubeSize' in s){cubeSizeControl();cubeColorControls(s);}
   else if('fireColor' in s)effectColor('fireColor','Цвет',s.fireColor);
+  else if('projectionColorMode' in s){
+    numeric('density','Размер куба',0,255);
+    const mode=effectChoice('Цветовой режим',[[1,'Однотонный'],[0,'Палитра'],[2,'Авто']],s.projectionColorMode,value=>{
+      (settings.colorChange ||= {}).projectionColorMode=value;
+      update();
+    });
+    const color=effectColor('projectionColor','Цвет куба',s.projectionColor);
+    const palette=paletteChoice('Палитра',s.projectionPalette,['Радуга','Океан','Огонь','Лес','Праздник','Облака']);
+    function update(){
+      color.hidden=mode.value!=='1';
+      palette.closest('label').hidden=mode.value!=='0';
+    }
+    update();
+  }
+  else if('aircraftSize' in s){
+    effectChoice('Размер самолёта',Array.from({length:5},(_,i)=>[i+11,(i+11)+' × '+(7+Math.floor(i/2))]),
+      s.aircraftSize,value=>settings.density=Math.round((value-11)*255/4));
+    paletteChoice('Цвет самолёта',s.aircraftPalette,['Синий','Красный','Зелёный','Золотой','Фиолетовый','Белый']);
+  }
+  else if('trainCars' in s){
+    effectCount('Количество вагонов',1,5,s.trainCars,n=>Math.round((n-1)*255/4));
+    effectColor('trainColor','Цвет состава',s.trainColor);
+  }
+  else if('ecgPulses' in s){
+    effectCount('Количество импульсов',1,s.ecgMaxPulses,s.ecgPulses,n=>Math.round((n-1)*255/2));
+    effectChoice('Импульсы',[[0,'Фиксированные'],[1,'Случайные']],+s.ecgRandom,value=>{
+      (settings.colorChange ||= {}).ecgRandom=value;
+    });
+    const grid=effectChoice('Сетка',[[1,'Включена'],[0,'Выключена']],+s.ecgGrid,value=>{
+      (settings.colorChange ||= {}).ecgGrid=value;
+      updateGrid();
+    });
+    const color=effectColor('ecgGridColor','Цвет сетки',s.ecgGridColor);
+    const light=numeric('style','Яркость сетки',0,255);
+    function updateGrid(){color.hidden=light.hidden=grid.value!=='1';}
+    updateGrid();
+  }
   else {
     if('paintballs' in s)effectCount('Количество шариков',1,4,s.paintballs,n=>32+64*(n-1));
     else if('spectrumBars' in s)effectCount('Количество полос снизу',2,5,s.spectrumBars,n=>32+64*(n-2));

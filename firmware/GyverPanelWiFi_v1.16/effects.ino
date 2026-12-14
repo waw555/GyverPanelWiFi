@@ -423,6 +423,37 @@ void ballRoutine() {
   }
 }
 
+uint8_t panelEffectFlags() {
+  const uint8_t stored = EEPROMread(EXTRA_EFFECT_FLAGS_ADDR);
+  return (stored & 128) && (stored & CUBE_3D_MODE_MASK) != 3 ? stored & 127 : 0;
+}
+
+void savePanelEffectFlags(uint8_t flags) {
+  EEPROMwrite(EXTRA_EFFECT_FLAGS_ADDR, flags | 128);
+}
+
+static uint16_t panelExtraColorAddress(uint8_t kind, uint8_t channel) {
+  if (kind == CUBE_3D_RGB) return 25 + channel;
+  if (kind == TRAIN_RGB) return 397 + channel;
+  return channel == 2 ? 249 : 241 + channel;
+}
+
+uint32_t panelExtraColor(uint8_t kind, uint32_t fallback) {
+  if (!(panelEffectFlags() & kind)) return fallback;
+  uint32_t rgb = 0;
+  for (uint8_t i = 0; i < 3; ++i) rgb = (rgb << 8) | EEPROMread(panelExtraColorAddress(kind, i));
+  return rgb;
+}
+
+void setPanelExtraColor(uint8_t kind, uint32_t rgb) {
+  for (uint8_t i = 0; i < 3; ++i) EEPROMwrite(panelExtraColorAddress(kind, i), rgb >> (16 - 8 * i));
+  savePanelEffectFlags(panelEffectFlags() | kind);
+}
+
+uint8_t panelPaletteIndex(uint8_t slider) {
+  return (uint16_t(slider) * 5 + 127) / 255;
+}
+
 static uint8_t effectPercent(uint8_t percent) {
   return (uint16_t(percent) * 255 + 50) / 100;
 }
@@ -435,7 +466,8 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_DAWN_ALARM: case MC_LIGHTERS2: case MC_LIGHTERS3: case MC_TWINKLE:
     case MC_CHRISTMAS_TREE: case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_CRYSTAL_3D:
     case MC_RAINBOW2: case MC_RAINBOW3: case MC_CIRCUS_MARQUEE: case MC_COLOR_WAVES:
-    case MC_DISCO_STROBE: case MC_FIREWORKS_XY: case MC_FIREWORKS_GLITTER: case MC_MAP_TWINKLE:
+    case MC_DISCO_STROBE: case MC_FIREWORKS_XY: case MC_MAP_TWINKLE:
+    case MC_CUBE_3D: case MC_PLANET_3D: case MC_TRAIN: case MC_AIRPLANE:
     case MC_MARQUEE_OVERLAY: case MC_PALETTE_BEAT: case MC_PALETTE_CROSSFADE: case MC_FIREWORKS_2025:
     case MC_APPLAUSE: case MC_MATRIX_ATTRACT: case MC_MATRIX_EXPLOSION: case MC_MATRIX_GRAVITY_SPARKS:
     case MC_MATRIX_GRAVITY_BALLS: case MC_MATRIX_BOID_FOUNTAIN: case MC_MATRIX_DISTORTION:
@@ -444,6 +476,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_MATRIX_ROTATING_DUAL: case MC_MATRIX_SWIRLING: case MC_MATRIX_MAGMA:
     case MC_MATRIX_AURORA_WAVE: case MC_MATRIX_CARDIOGRAM:
       return 255 - effectPercent(50);
+    case MC_FIREWORKS_GLITTER: return 255 - effectPercent(30);
     case MC_MATRIX_COLOR_WAVE: return 255 - effectPercent(60);
     case MC_MATRIX_DUAL_ATTRACT: return 255 - effectPercent(20);
     case MC_MATRIX_GRAVITY_FIREBALL: case MC_MATRIX_BUBBLES: return 255 - effectPercent(10);
@@ -467,7 +500,7 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_FILL_COLOR) return DEFAULT_LAMP_CONTRAST;
   if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
   if (mode == MC_CIRCUS_MARQUEE) return 108;
-  if (isNewPanelEffect(mode)) return 133;
+  if (isNewPanelEffect(mode) || (mode >= MC_CUBE_3D && mode <= MC_AIRPLANE)) return 133;
   if (mode == MC_STARS2) return 157;
   if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER) return 255;
   if ((mode >= MC_BALL && mode <= MC_TRAFFIC) ||
@@ -493,13 +526,15 @@ uint8_t defaultEffectDensity(uint8_t mode) {
     case MC_NOISE_LAVA: case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW:
     case MC_NOISE_RAINBOW_STRIP: case MC_NOISE_ZEBRA: case MC_NOISE_FOREST:
     case MC_NOISE_OCEAN: case MC_LIGHTERS: return effectPercent(20);
-    case MC_FIRE: return 0;
+    case MC_FIRE: case MC_AIRPLANE: return 0;
+    case MC_TRAIN: case MC_CARDIOGRAM_SWEEP: return 128;
     default: return 50;
   }
 }
 
 uint8_t defaultEffectStyle(uint8_t mode) {
   if (mode == MC_ANALYZER) return 4;
+  if (mode == MC_CARDIOGRAM_SWEEP) return 48;
   return mode == MC_PAINTBALL || mode == MC_SWIRL ? 1 : 0;
 }
 

@@ -60,6 +60,13 @@
 
 // ---------------------------------------------------------------
 
+constexpr uint16_t EXTRA_EFFECT_FLAGS_ADDR = 23;
+constexpr uint8_t CUBE_3D_MODE_MASK = 3;
+constexpr uint8_t CUBE_3D_RGB = 4;
+constexpr uint8_t TRAIN_RGB = 8;
+constexpr uint8_t ECG_GRID_RGB = 16;
+constexpr uint8_t ECG_GRID_OFF = 32;
+constexpr uint8_t ECG_RANDOM = 64;
 constexpr uint16_t CARDIOGRAM_PAUSE_ADDR = 283;
 constexpr uint16_t EXPLICIT_IP_ADDR = 284;
 constexpr uint16_t PANEL_HOST_ADDR = 285;

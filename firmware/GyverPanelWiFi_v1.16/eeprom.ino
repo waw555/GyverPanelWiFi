@@ -23,11 +23,9 @@ void loadSettings() {
   //   20 - Будильник, дни недели                                                                            // getAlarmWeekDay()             // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
   //   21 - Будильник, продолжительность "рассвета"                                                          // getDawnDuration()             // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
   //   22 - Будильник, эффект "рассвета"                                                                     // getAlarmEffect()              // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
-  //   23 - зарезервировано
+  //   23 - режим куба 3D, флаги цветов и кардиограммы
   //   24 - Будильник, играть звук N минут после срабатывания                                                // getAlarmDuration()            // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
-  //   25 - зарезервировано
-  //   26 - зарезервировано
-  //   27 - зарезервировано
+  //   25-27 - RGB куба 3D
   //   28 - Номер последнего активного спец-режима или -1, если были включены обычные эффекты                // getCurrentSpecMode()          // putCurrentSpecMode(xxx)                     
   //   29 - Номер последнего активированного вручную режима                                                  // getCurrentManualMode()        // putCurrentManualMode(xxx)
   //   30 - Отображать часы оверлеем в режимах                                                               // getClockOverlayEnabled()      // putClockOverlayEnabled(clockOverlayEnabled)
@@ -71,8 +69,7 @@ void loadSettings() {
   //   92 - группа синхронизации
   //   94 - полная ширина матрицы при использовании карты индексов
   //   95 - полная высота матрицы при использовании карты индексов
-  //   96-118 - конфигурация DATA, питания и кнопок (panel_leds.ino)
-  //  119     - зарезервировано
+  //   96-119 - конфигурация DATA, питания и кнопок (panel_leds.ino)
   //  120-149 - имя NTP сервера      - 30 байт                                                               // getNtpServer().toCharArray(ntpServerName, 31) // putNtpServer(String(ntpServerName)) // char ntpServerName[31] = ""
   //  150,151 - лимит по току в миллиамперах                                                                 // getPowerLimit()                // putPowerLimit(CURRENT_LIMIT)
   //  152 - globalClockColor.r -  цвет часов в режиме MC_COLOR, режим цвета "Монохром"                       // getGlobalClockColor()          // putGlobalClockColor(globalClockColor)              // uint32_t globalClockColor
@@ -107,12 +104,11 @@ void loadSettings() {
   // 237,238 - MQTT порт                                                                                     // getMqttPort()                  // putMqttPort(mqtt_port)
   // 239 - использовать MQTT канал управления: 0 - нет 1 - да                                                // getUseMqtt()                   // putUseMqtt(useMQTT)  
   // 240 - яркость ночных часов                                                                              // getNightClockBrightness()      // putNightClockBrightness(nightClockBrightness)
-  //**241 - не используется
-  //**242 - не используется
+  //  241,242,249 - RGB сетки кардиограммы
   //  243 - Режим по времени "Рассвет" - так же как для режима 1                                             // getAM5effect()                 // putAM5effect(dawn_effect_id)
   // 244,245,246,247 - Код региона OpenWeatherMap для получения погоды (4 байта - uint32_t)                  // getWeatherRegion2()            // putWeatherRegion2(regionID2)
   //  248 - Режим по времени "Закат" - так же как для режима 1                                               // getAM6effect()                 // putAM6effect(dawn_effect_id)
-  //**249 - не используется
+
   // 250-279 - префикс топика сообщения (30 симв)                                                            // getMqttPrefix()                // putMqttPrefix(mqtt_prefix)
   //  280-281 - интервал отправки uptime
   //  282 - GPIO матрицы плюс 1 (0 — профиль скетча)
@@ -130,7 +126,7 @@ void loadSettings() {
   //  388-395 - цвета Звёзд и Шторы
   //  396 - инициализация переиспользованных ячеек эффектов
   //  ...
-  //**399 - не используется
+  //  397-399 - RGB состава
   //  400 - 400+(Nэфф*5)   - скорость эффекта
   //  401 - 400+(Nэфф*5)+1 - эффект в авторежиме: 1 - использовать; 0 - не использовать
   //  402 - 400+(Nэфф*5)+2 - специальный параметр эффекта #1

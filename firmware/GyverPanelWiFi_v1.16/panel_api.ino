@@ -58,15 +58,13 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_TENNIS_DEMO: return second ? F("Оттенок ракеток") : F("Размер ракеток");
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_CRYSTAL_3D: return second ? F("Смещение оттенка") : F("Размер кристалла");
-    case MC_TRAIN: return second ? F("Цвет состава") : F("Количество вагонов");
-    case MC_AIRPLANE: return second ? F("Цвет самолёта") : F("X");
-    case MC_CUBE_3D: return second ? F("Палитра") : F("Размер куба");
-    case MC_PLANET_3D: return second ? F("Палитра") : F("Доля суши");
+    case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: return F("X");
+    case MC_CUBE_3D: return second ? F("X") : F("Размер куба");
     case MC_GREEN_RADAR: return second ? F("Длина послесвечения") : F("Количество отметок");
     case MC_VERTICAL_DNA: return second ? F("Шаг перемычек") : F("Частота витков");
     case MC_RAINBOW_RIBBON: return second ? F("Ширина ленты") : F("Длина ленты");
     case MC_COLOR_PINWHEEL: return second ? F("Ширина лучей") : F("Число лучей");
-    case MC_CARDIOGRAM_SWEEP: return second ? F("Яркость сетки") : F("Длина послесвечения");
+    case MC_CARDIOGRAM_SWEEP: return F("X");
     case MC_BLUE_GALAXY: return second ? F("Неровность колец") : F("Число колец");
   }
   if (effect >= MC_GENERATIVE_FIRST && effect < MC_GREEN_RADAR) return second ? F("Смещение оттенка") : F("Отсечение слабого свечения");
@@ -108,7 +106,7 @@ static bool panelEffectUsesSpeed(uint8_t effect) {
 }
 
 static void panelSettings(uint8_t effect) {
-  StaticJsonDocument<768> doc;
+  StaticJsonDocument<1024> doc;
   doc["id"] = effect;
   doc["speedEnabled"] = panelEffectUsesSpeed(effect);
   if (effect == MC_FILL_COLOR) {
@@ -123,7 +121,7 @@ static void panelSettings(uint8_t effect) {
     for (uint8_t i = 0; i < 5; ++i) colors.add(clockSymbolColor(i));
   }
   if (panelWallEffectSupported(effect)) doc["wall"] = panelWallEffectEnabled(effect);
-  if (effect == MC_CARDIOGRAM_SWEEP) doc["pause"] = cardiogramPauseSeconds();
+
   doc["autoplay"] = getEffectUsage(effect);
   doc["textOverlay"] = getEffectTextOverlayUsage(effect);
   doc["clockOverlay"] = getEffectClockOverlayUsage(effect);
@@ -131,6 +129,27 @@ static void panelSettings(uint8_t effect) {
   doc["contrast"] = getEffectContrast(effect);
   const uint8_t density = getScaleForEffect(effect);
   doc["density"] = density;
+  if (effect == MC_CUBE_3D) {
+    doc["projectionColorMode"] = panelEffectFlags() & CUBE_3D_MODE_MASK;
+    doc["projectionColor"] = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
+    doc["projectionPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
+  }
+  if (effect == MC_AIRPLANE) {
+    doc["aircraftPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
+    doc["aircraftSize"] = 11 + (uint16_t(density) * 4 + 127) / 255;
+  }
+  if (effect == MC_TRAIN) {
+    doc["trainCars"] = 1 + (uint16_t(density) * 4 + 127) / 255;
+    doc["trainColor"] = panelExtraColor(TRAIN_RGB, getColorInt(CHSV(getScaleForEffect2(effect), 220, 255)));
+  }
+  if (effect == MC_CARDIOGRAM_SWEEP) {
+    doc["pause"] = cardiogramPauseSeconds();
+    doc["ecgGrid"] = !(panelEffectFlags() & ECG_GRID_OFF);
+    doc["ecgGridColor"] = panelExtraColor(ECG_GRID_RGB, 0xFF1800);
+    doc["ecgRandom"] = bool(panelEffectFlags() & ECG_RANDOM);
+    doc["ecgPulses"] = panelPulseCount(density);
+    doc["ecgMaxPulses"] = panelMaxPulses();
+  }
   if (effect == MC_BALL) {
     doc["cubeMaxSize"] = cubeMaxSize();
     doc["cubeSize"] = cubeSizeFromScale(density);
@@ -256,7 +275,12 @@ void resetPanelEffect(uint8_t effect) {
     EEPROMwrite(LAMP_AUTO_COLOR_ADDR, 0);
     EEPROMwrite(LAMP_COLOR_SPEED_ADDR, DEFAULT_LAMP_COLOR_SPEED + 1);
   }
-  if (effect == MC_CARDIOGRAM_SWEEP) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
+  if (effect == MC_CUBE_3D) savePanelEffectFlags(panelEffectFlags() & ~(CUBE_3D_RGB | CUBE_3D_MODE_MASK));
+  if (effect == MC_TRAIN) savePanelEffectFlags(panelEffectFlags() & ~TRAIN_RGB);
+  if (effect == MC_CARDIOGRAM_SWEEP) {
+    EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
+    savePanelEffectFlags(panelEffectFlags() & ~(ECG_GRID_RGB | ECG_GRID_OFF | ECG_RANDOM));
+  }
   if (effect == MC_BALL) {
     EEPROMwrite(CUBE_COLOR_MODE_ADDR, 0);
     EEPROMwrite(CUBE_COLOR_ADDR, 0);
@@ -831,6 +855,26 @@ static void panelWrite() {
         panelError(400, "Недопустимый цвет лампы");
         return;
       }
+      struct ExtraColorField { const char *name; uint8_t effect; uint8_t kind; };
+      const ExtraColorField extraColors[] = {{"projectionColor", MC_CUBE_3D, CUBE_3D_RGB},
+        {"trainColor", MC_TRAIN, TRAIN_RGB}, {"ecgGridColor", MC_CARDIOGRAM_SWEEP, ECG_GRID_RGB}};
+      long colors[3] = {-1, -1, -1};
+      for (uint8_t i = 0; i < 3; ++i) {
+        const auto &field = extraColors[i];
+        if (panelHttp.hasArg(field.name) && (effect != field.effect ||
+            !panelInteger(panelHttp.arg(field.name), colors[i]) || colors[i] < 0 || colors[i] > 0xFFFFFF)) {
+          panelError(400, "Недопустимый цвет эффекта");
+          return;
+        }
+      }
+      const int projectionMode = panelNumber("projectionColorMode", 2);
+      const int gridEnabled = panelNumber("ecgGrid", 1), ecgRandom = panelNumber("ecgRandom", 1);
+      if ((panelHttp.hasArg("projectionColorMode") && (effect != MC_CUBE_3D || projectionMode < 0)) ||
+          (panelHttp.hasArg("ecgGrid") && (effect != MC_CARDIOGRAM_SWEEP || gridEnabled < 0)) ||
+          (panelHttp.hasArg("ecgRandom") && (effect != MC_CARDIOGRAM_SWEEP || ecgRandom < 0))) {
+        panelError(400, "Недопустимый режим эффекта");
+        return;
+      }
       const int cubeMode = panelNumber("cubeColorMode", 1);
       const int rubikArea = panelNumber("rubikArea", 100);
       long cubeColor = -1, fireColor = -1, starsColor = -1, curtainColor = -1;
@@ -886,6 +930,14 @@ static void panelWrite() {
       }
       for (uint8_t i = 0; i < 5; ++i) {
         if (clockSymbols[i] >= 0) saveClockSymbolColor(i, clockSymbols[i]);
+      }
+      uint8_t flags = panelEffectFlags();
+      if (projectionMode >= 0) flags = (flags & ~CUBE_3D_MODE_MASK) | projectionMode;
+      if (gridEnabled >= 0) flags = gridEnabled ? flags & ~ECG_GRID_OFF : flags | ECG_GRID_OFF;
+      if (ecgRandom >= 0) flags = ecgRandom ? flags | ECG_RANDOM : flags & ~ECG_RANDOM;
+      if (flags != panelEffectFlags()) savePanelEffectFlags(flags);
+      for (uint8_t i = 0; i < 3; ++i) {
+        if (colors[i] >= 0) setPanelExtraColor(extraColors[i].kind, colors[i]);
       }
       if (lampColor >= 0) set_globalColor(lampColor);
       if (cubeMode >= 0) EEPROMwrite(CUBE_COLOR_MODE_ADDR, cubeMode);

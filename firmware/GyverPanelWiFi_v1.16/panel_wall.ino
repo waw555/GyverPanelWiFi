@@ -182,14 +182,15 @@ void sendPanelWall() {
   wallFrameReady = false;
 }
 
-static CRGB travelColor(char pixel, uint8_t hue, uint8_t light) {
+static CRGB travelColor(char pixel, CRGB body, uint8_t light) {
   switch (pixel) {
     case 'H': return CRGB(light, light, light / 3);
     case 'W': return CRGB(light / 2, light, light);
     case 'D': return CRGB(light / 6, light / 7, light / 5);
     case 'R': return CRGB(light, light / 9, 0);
     case 'S': return CRGB(light / 6, light / 5, light / 4);
-    default: return CHSV(hue, 220, light);
+    case 'K': return CRGB(light / 4, light / 4, light / 3);
+    default: body.nscale8_video(light); return body;
   }
 }
 
@@ -209,11 +210,11 @@ void renderPanelTravel(uint8_t mode) {
 
   // 118/119 «Паровозик» (MC_TRAIN).
   // Паровоз с вагонами движется справа налево над рельсами.
-  // P1 — число вагонов (1–3), P2 — оттенок состава. Скорость регулирует шаг перемещения.
+  // P1 — число вагонов (1–5). Цвет состава выбирается в веб-интерфейсе. Скорость регулирует шаг перемещения.
   // Поддерживает общее полотно.
-  static const char locomotive[][11] = {
-    "..S..SS...", ".SS....SS.", "..R...BBB.", "..B...BWB.",
-    "HHBBBBBWB.", "BBBBBBBBBD", ".DD.DD.DD."
+  static const char locomotive[][13] = {
+    "..SS........", ".SS...S.....", "..KK...RRRR.", "..KK...BWWB.",
+    "HKKBBBBBWWB.", ".BBBBBBBBBBB", "RKKKKKKKKKKD", ".DD..DD..DD."
   };
   static const char carriage[][10] = {
     "..BBBBB..", ".BBBBBBB.", "BWWBWBWWB", "BBBBBBBBB", ".DD...DD."
@@ -224,20 +225,25 @@ void renderPanelTravel(uint8_t mode) {
   constexpr int carHeight = sizeof(carriage) / sizeof(carriage[0]);
   // 119/120 «Самолёт» (MC_AIRPLANE).
   // Самолёт с крыльями и огнями летит справа налево.
-  // P2 — оттенок корпуса, P1 отсутствует. Скорость регулирует шаг перемещения. Поддерживает
+  // P1 — размер, P2 — цвет из палитры. Скорость регулирует шаг перемещения. Поддерживает
   // общее полотно.
   static const char aircraft[][12] = {".....W.....", "....WW...B.", "...WWBBBBB.", "HBBBBWWWWBR", "...WWBBBBB.", "....WW...B.", ".....W....."};
   const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t hue = getEffectScaleParamValue2(mode);
   const uint8_t light = getEffectContrastValue(mode);
-  const uint8_t cars = 1 + density / 86;
-  const int length = mode == MC_TRAIN ? engineWidth + cars * carStep : 11;
+  const uint8_t cars = 1 + (uint16_t(density) * 4 + 127) / 255;
+  const uint8_t enlargement = (uint16_t(density) * 4 + 127) / 255;
+  const int planeWidth = 11 + enlargement, planeHeight = 7 + enlargement / 2;
+  const uint32_t aircraftPalette[] = {0x3689FF, 0xF84C36, 0x38C86B, 0xEFBD35, 0x9E59F1, 0xE6F3FF};
+  const CRGB body = mode == MC_TRAIN ? panelExtraColor(TRAIN_RGB, getColorInt(CHSV(hue, 220, 255))) :
+                                                     aircraftPalette[panelPaletteIndex(hue)];
+  const int length = mode == MC_TRAIN ? engineWidth + cars * carStep : planeWidth;
   const uint16_t stepTime = 45 + uint16_t(getEffectSpeedValue(mode)) * 2;
   const uint32_t duration = uint32_t(width + length + 4) * stepTime;
   const uint32_t elapsed = (now - start) % duration;
   start = now - elapsed;
   const int nose = width + 1 - int(elapsed / stepTime);
-  const int baseline = mode == MC_TRAIN ? max(0, (int(pHEIGHT) - engineHeight) / 3) : max(0, (int(pHEIGHT) - 7) / 2);
+  const int baseline = mode == MC_TRAIN ? max(0, (int(pHEIGHT) - engineHeight) / 3) : max(0, (int(pHEIGHT) - planeHeight) / 2);
   FastLED.clear();
   uint8_t *rgb = wallTx + wallwire::headerSize;
   for (uint8_t y = 0; y < pHEIGHT; ++y) {
@@ -253,12 +259,11 @@ void renderPanelTravel(uint8_t mode) {
           const int carX = (offset - engineWidth) % carStep;
           pixel = carX == 0 ? (row == 1 ? 'D' : '.') : carriage[carHeight - 1 - row][carX - 1];
         }
-      } else if (offset >= 0 && offset < 11 && row >= 0 && row < 7) {
-        pixel = aircraft[6 - row][offset];
+      } else if (offset >= 0 && offset < planeWidth && row >= 0 && row < planeHeight) {
+        pixel = aircraft[6 - row * 7 / planeHeight][offset * 11 / planeWidth];
       }
-      CRGB color = pixel == '.' ? CRGB::Black : travelColor(pixel, hue, light);
+      CRGB color = pixel == '.' ? CRGB::Black : travelColor(pixel, body, light);
       if (pixel == '.' && mode == MC_TRAIN && row == -1) color = CRGB(12, 12, 15);
-      if (pixel == '.' && mode == MC_AIRPLANE && row == -1 && x % 8 == 3) color = CRGB(4, 10, 25);
       if (x < pWIDTH) drawPixelXY(x, y, color);
       else {
         *rgb++ = color.r;

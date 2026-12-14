@@ -186,60 +186,106 @@ static void matrixCardiogram() {
   }
 }
 
-// 115/116 «Кардиограмма 2» (MC_CARDIOGRAM_SWEEP).
-// Луч рисует кривую ЭКГ на сетке; след гаснет, затем выдерживается пауза.
-// P1 — длина следа, P2 — яркость сетки. Пауза 0–30 с, по умолчанию 1 с. Скорость меняет
-// длительность прохода.
+// «Кардиограмма 2». Новый проход постепенно заменяет предыдущую кривую.
+struct CardiogramPulse {
+  float start, span, gain;
+};
+
+uint8_t panelMaxPulses() {
+  return constrain(pWIDTH / 5, 1, 3);
+}
+
+uint8_t panelPulseCount(uint8_t density) {
+  return min(panelMaxPulses(), uint8_t(1 + (uint16_t(density) * 2 + 127) / 255));
+}
+
+static void prepareCardiogramPass(CardiogramPulse *pulses, uint8_t count, bool vary) {
+  const float span = 1.0f / count;
+  for (uint8_t i = 0; i < count; ++i) {
+    const float delay = vary ? random8(24) / 100.0f : 0;
+    const float length = vary ? 0.69f + random8(9) / 100.0f : 1;
+    pulses[i] = {(i + delay) * span, length * span,
+                 vary ? 0.72f + random8(52) / 100.0f : 1};
+  }
+}
+
+static float drawCardiogramPass(const CardiogramPulse *pulses, uint8_t count,
+                               float start, float stop, uint8_t brightness, bool current) {
+  const float baseline = (pHEIGHT - 1) * 0.46f, height = (pHEIGHT - 1) * 0.0040f;
+  const float width = pWIDTH - 1;
+  float headY = baseline;
+  auto segment = [&](float x0, float y0, float x1, float y1) {
+    const float lo = max(start, x0), hi = min(stop, x1);
+    if (hi < lo || x1 <= x0) return;
+    const float slope = (y1 - y0) / (x1 - x0);
+    if (stop >= x0 && stop <= x1) headY = y0 + slope * (stop - x0);
+    const uint16_t steps = 1 + uint16_t(2 * max(hi - lo, fabsf(slope * (hi - lo))));
+    for (uint16_t j = 0; j <= steps; ++j) {
+      const float x = lo + (hi - lo) * j / steps;
+      const uint8_t strength = 105 + 115 * max(0.0f, 1.0f - ((current ? stop : width) - x) / width);
+      const uint8_t level = scale8_video(strength, brightness);
+      drawPixelXYF(x, y0 + slope * (x - x0), CRGB(level, level / 6, 0));
+    }
+  };
+  float last = 0;
+  for (uint8_t n = 0; n < count; ++n) {
+    const auto &pulse = pulses[n];
+    const float x = pulse.start * width, span = pulse.span * width;
+    segment(last, baseline, x, baseline);
+    for (uint8_t i = 1; i < sizeof(CARDIOGRAM_BEAT) / sizeof(CARDIOGRAM_BEAT[0]); ++i) {
+      const auto &a = CARDIOGRAM_BEAT[i - 1], &b = CARDIOGRAM_BEAT[i];
+      segment(x + span * a.phase / 255, baseline + height * pulse.gain * a.amplitude,
+              x + span * b.phase / 255, baseline + height * pulse.gain * b.amplitude);
+    }
+    last = x + span;
+  }
+  segment(last, baseline, width, baseline);
+  return headY;
+}
+
 static void matrixCardiogramSweep() {
-  static uint32_t cycleStarted;
+  static CardiogramPulse previous[3], current[3];
+  static uint8_t previousCount, count;
+  static uint32_t started;
+  if (pWIDTH < 2 || pHEIGHT < 2) return;
   const uint32_t now = millis();
+  const uint8_t flags = panelEffectFlags();
+  const uint8_t requested = panelPulseCount(getEffectScaleParamValue(MC_CARDIOGRAM_SWEEP));
+  const uint32_t duration = 850 + uint32_t(getEffectSpeedValue(MC_CARDIOGRAM_SWEEP)) * 14;
+  const uint32_t cycle = duration + 1000UL * cardiogramPauseSeconds();
   if (loadingFlag) {
     loadingFlag = false;
-    cycleStarted = now;
+    previousCount = 0;
+    count = requested;
+    prepareCardiogramPass(current, count, flags & ECG_RANDOM);
+    started = now;
   }
-  if (pWIDTH < 1 || pHEIGHT < 1) return;
-  const uint32_t sweepDuration = 850 + uint32_t(getEffectSpeedValue(MC_CARDIOGRAM_SWEEP)) * 14;
-  const uint32_t cycleDuration = sweepDuration + 1000UL * cardiogramPauseSeconds();
-  const uint32_t elapsed = (now - cycleStarted) % cycleDuration;
-  cycleStarted = now - elapsed;
-
+  uint32_t elapsed = now - started;
+  if (elapsed >= cycle) {
+    elapsed %= cycle;
+    started = now - elapsed;
+    memcpy(previous, current, sizeof(previous));
+    previousCount = count;
+    count = requested;
+    prepareCardiogramPass(current, count, flags & ECG_RANDOM);
+  }
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_CARDIOGRAM_SWEEP));
-  const uint8_t grid = scale8_video(map8(getEffectScaleParamValue2(MC_CARDIOGRAM_SWEEP), 8, 48), brightness);
   FastLED.clear();
-  for (int16_t y = 0; y < pHEIGHT; ++y) {
-    for (int16_t x = 0; x < pWIDTH; ++x) {
-      if (x % 3 == 0 || y % 3 == 0) drawPixelXY(x, y, CRGB(grid, grid / 12, 0));
-    }
-  }
-
-  const float lastX = pWIDTH - 1;
-  const float lastY = pHEIGHT - 1;
-  if (elapsed >= sweepDuration) return;
-  const float head = lastX * elapsed / sweepDuration;
-  const float trail = max(1.0f, lastX * (0.25f + getEffectScaleParamValue(MC_CARDIOGRAM_SWEEP) / 340.0f));
-  const float tail = max(0.0f, head - trail);
-  const float baseline = lastY * 0.46f, heightScale = lastY * 0.0043f;
-  const float beatWidth = max(4.0f, lastX / 2.0f);
-  float headY = baseline;
-  for (float start = 0; start <= head; start += beatWidth) {
-    for (uint8_t i = 1; i < sizeof(CARDIOGRAM_BEAT) / sizeof(CARDIOGRAM_BEAT[0]); ++i) {
-      const auto &from = CARDIOGRAM_BEAT[i - 1], &to = CARDIOGRAM_BEAT[i];
-      const float x0 = start + beatWidth * from.phase / 255.0f;
-      const float x1 = start + beatWidth * to.phase / 255.0f;
-      if (x1 < tail || x0 > head || x1 <= x0) continue;
-      const float lo = max(tail, x0), hi = min(head, x1);
-      const float y0 = baseline + heightScale * from.amplitude;
-      const float rise = heightScale * (to.amplitude - from.amplitude) / (x1 - x0);
-      if (head <= x1) headY = y0 + rise * (head - x0);
-      const uint16_t steps = 1 + uint16_t(2 * max(hi - lo, fabsf(rise * (hi - lo))));
-      for (uint16_t step = 0; step < steps; ++step) {
-        const float x = lo + (hi - lo) * step / steps;
-        const float y = y0 + rise * (x - x0);
-        const uint8_t fade = uint8_t(220.0f * (1.0f - (head - x) / trail));
-        const uint8_t intensity = scale8_video(fade, brightness);
-        drawPixelXYF(x, y, CRGB(intensity, intensity / 6, 0));
+  if (!(flags & ECG_GRID_OFF)) {
+    CRGB grid = panelExtraColor(ECG_GRID_RGB, 0xFF1800);
+    grid.nscale8_video(getEffectScaleParamValue2(MC_CARDIOGRAM_SWEEP));
+    grid.nscale8_video(brightness);
+    for (uint8_t y = 0; y < pHEIGHT; ++y) {
+      for (uint8_t x = 0; x < pWIDTH; ++x) {
+        if (x % 3 == 0 || y % 3 == 0) drawPixelXY(x, y, grid);
       }
     }
   }
-  drawPixelXYF(head, headY, CRGB(brightness, brightness / 2, brightness / 3));
+  const float width = pWIDTH - 1;
+  const float head = width * min(elapsed, duration) / duration;
+  if (previousCount && head < width) {
+    drawCardiogramPass(previous, previousCount, head, width, brightness, false);
+  }
+  const float headY = drawCardiogramPass(current, count, 0, head, brightness, true);
+  if (elapsed < duration) drawPixelXYF(head, headY, CRGB(brightness, brightness / 2, brightness / 3));
 }
