@@ -5,14 +5,16 @@ static void renderChristmasTree(uint16_t phase, uint8_t light, uint8_t density, 
   const int h = min(int(pHEIGHT), max(1, int(pWIDTH) * 3 / 2));
   const int bottom = (pHEIGHT - h) / 2;
   const int center = (pWIDTH - 1) / 2;
-  const int spread = min(center, max(1, h / 3));
-  const int tiers = 3, crown = max(1, h - 3);
+  const int spread = min(center, max(1, h * 2 / 5));
+  const int crown = max(1, h - 3);
   const uint8_t sparkle = uint8_t(phase >> 6);
-  for (int row = 1; row <= crown; ++row) {
-    const int fromTop = crown - row;
-    const int tier = fromTop * tiers / crown;
-    const int local = fromTop * tiers % crown;
-    const int radius = min(spread, (spread * (tier + 1) * (crown + local) + crown * tiers) / (2 * crown * tiers));
+  for (int fromTop = 0; fromTop < crown; ++fromTop) {
+    const int tier = fromTop * 3 / crown;
+    const int first = (tier * crown + 2) / 3;
+    const int last = ((tier + 1) * crown + 2) / 3 - 1;
+    const int tierWidth = (spread * (tier + 2) + 2) / 4;
+    const int radius = ((fromTop - first) * tierWidth + (last - first) / 2) / max(1, last - first);
+    const int row = crown - fromTop;
     for (int dx = -radius; dx <= radius; ++dx) {
       const uint8_t seed = uint8_t((dx + spread) * 67 + row * 109 + dx * row * 13);
       CRGB color(2, dx == 0 ? 108 : 63 + (seed & 31), 27);

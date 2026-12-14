@@ -2,9 +2,57 @@
 
 int16_t offset;
 
+// Count UTF-8 characters and stop before the next character, never inside it.
+size_t standaloneTextBytes(const String &line) {
+  size_t end = 0;
+  for (uint8_t count = 0; count < STANDALONE_TEXT_LENGTH && end < line.length(); ++count) {
+    const uint8_t lead = line[end];
+    const uint8_t width = lead < 0x80 ? 1 :
+        lead >= 0xC2 && lead < 0xE0 ? 2 :
+        lead >= 0xE0 && lead < 0xF0 ? 3 :
+        lead >= 0xF0 && lead <= 0xF4 ? 4 : 0;
+    if (!width || end + width > line.length()) break;
+    for (uint8_t i = 1; i < width; ++i) {
+      if ((uint8_t(line[end + i]) & 0xC0) != 0x80) return end;
+    }
+    end += width;
+  }
+  return end;
+}
+
+bool nextStandaloneText(bool restart) {
+  static int8_t previous = -1;
+  if (restart) previous = -1;
+  uint16_t remaining = 0;
+  for (uint8_t i = 0; i < STANDALONE_TEXT_LINES; ++i) {
+    const String &line = textLines[i];
+    if (line.length() && !(i == 0 && line[0] == '#')) remaining |= 1U << i;
+  }
+  while (remaining) {
+    const uint16_t last = previous >= 0 ? 1U << previous : 0;
+    const uint16_t choices = remaining & ~last ? remaining & ~last : remaining;
+    uint8_t count = 0, selected = 0;
+    for (uint8_t i = 0; i < STANDALONE_TEXT_LINES; ++i) {
+      if ((choices & (1U << i)) && random8(++count) == 0) selected = i;
+    }
+    remaining &= ~(1U << selected);
+    String line = textLines[selected].substring(0, standaloneTextBytes(textLines[selected]));
+    line.trim();
+    if (line.length() && prepareNextText(line)) {
+      previous = selected;
+      fullTextFlag = false;
+      return true;
+    }
+  }
+  return false;
+}
+
 void runningText() {
   String text = "";
-  if (thisMode == MC_TEXT) FastLED.clear();
+  if (thisMode == MC_TEXT) {
+    FastLED.clear();
+    if (standaloneText && randomStandaloneText && fullTextFlag && !nextStandaloneText(false)) return;
+  }
   if (thisMode == MC_TEXT && !standaloneText) {
     // Включен режим (не оверлей!) бегущей строки
     if (wifi_print_ip_text) 

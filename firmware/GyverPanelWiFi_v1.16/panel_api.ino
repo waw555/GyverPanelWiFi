@@ -65,7 +65,9 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_CRYSTAL_3D: return second ? F("Смещение оттенка") : F("Размер кристалла");
     case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: return F("X");
-    case MC_CUBE_3D: return F("X");
+    case MC_CUBE_3D: case MC_NEON_WAVE: case MC_MATRIX_SPIRAL_ORBITS: return F("X");
+    case MC_PALETTE_BEAT:
+      return second ? F("L>0>Красный,Синий,Зелёный,Фиолетовый,Оранжевый,Бирюзовый,Авто") : F("X");
     case MC_GREEN_RADAR: return second ? F("Длина послесвечения") : F("Количество отметок");
     case MC_VERTICAL_DNA: return second ? F("Шаг перемычек") : F("Частота витков");
     case MC_RAINBOW_RIBBON: return second ? F("Ширина ленты") : F("Длина ленты");
@@ -80,6 +82,7 @@ String panelEffectControl(uint8_t effect, bool second) {
 
 static const __FlashStringHelper* panelStyleTitle(uint8_t effect) {
   switch (effect) {
+    case MC_PALETTE_BEAT: return F("Цвет фона");
     case MC_RAINBOW: case MC_PRIZMATA: return F("Направление");
     case MC_ARROWS: case MC_STARS: return F("Режим");
     case MC_IMAGE: return F("Анимация");
@@ -142,7 +145,14 @@ static void panelSettings(uint8_t effect) {
     doc["projectionColor"] = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
     doc["projectionPalette"] = panelPaletteIndex(getScaleForEffect2(effect));
   }
-  if (effect == MC_COLOR_PINWHEEL) doc["pinwheelRays"] = pinwheelRayCount(density);
+  if (effect == MC_COLOR_PINWHEEL) {
+    doc["pinwheelRays"] = referenceEffectOption(effect, 3) ? 0 : pinwheelRayCount(density);
+  }
+  if (effect == MC_BLUE_GALAXY) doc["galaxyRings"] = galaxyRingCount(density);
+  if (effect == MC_RAINBOW_RIBBON) {
+    doc["ribbonOrientation"] = referenceEffectOption(effect, 3);
+    doc["ribbonMovement"] = referenceEffectOption(effect, 5);
+  }
   if (effect == MC_GREEN_RADAR) {
     doc["radarMarks"] = radarMarkCount(density);
     doc["radarBrightness"] = radarSettings[1];
@@ -268,6 +278,7 @@ static void panelStatus() {
   doc["version"] = FIRMWARE_VER;
   doc["effect"] = thisMode;
   doc["scrollingText"] = thisMode == MC_TEXT && standaloneText;
+  doc["randomText"] = randomStandaloneText;
   doc["brightness"] = globalBrightness;
   doc["on"] = !isTurnedOff;
   doc["width"] = pWIDTH;
@@ -303,6 +314,8 @@ void resetPanelEffect(uint8_t effect) {
   }
   if (effect == MC_CUBE_3D) savePanelEffectFlags(panelEffectFlags() & ~(CUBE_3D_RGB | CUBE_3D_MODE_MASK));
   if (effect == MC_AIRPLANE) setPanelAircraftDirection(0);
+  if (effect == MC_COLOR_PINWHEEL || effect == MC_RAINBOW_RIBBON) setReferenceEffectOption(effect, 3, 0);
+  if (effect == MC_RAINBOW_RIBBON) setReferenceEffectOption(effect, 5, 0);
   if (effect == MC_TRAIN) savePanelEffectFlags(panelEffectFlags() & ~TRAIN_RGB);
   if (effect == MC_CARDIOGRAM_LEGACY) EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
   if (effect == MC_CARDIOGRAM_SWEEP) {
@@ -626,6 +639,14 @@ static bool panelSavePreference() {
 }
 
 static void panelReadText() {
+  if (!panelHttp.hasArg("index")) {
+    StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_ARRAY_SIZE(STANDALONE_TEXT_LINES)> doc;
+    doc["limit"] = STANDALONE_TEXT_LENGTH;
+    JsonArray lines = doc.createNestedArray("lines");
+    for (uint8_t i = 0; i < STANDALONE_TEXT_LINES; ++i) lines.add(textLines[i].c_str());
+    panelJson(doc);
+    return;
+  }
   const int index = panelNumber("index", 35);
   if (index < 0) { panelError(400, "Недопустимый номер строки"); return; }
   DynamicJsonDocument doc(JSON_OBJECT_SIZE(1) + textLines[index].length() + 1);
@@ -637,7 +658,8 @@ static bool panelSaveText() {
   const int index = panelNumber("index", 35);
   if (index < 0 || !panelHttp.hasArg("text")) return false;
   const String input = panelHttp.arg("text");
-  if (input.indexOf('\r') >= 0 || input.indexOf('\n') >= 0) return false;
+  if (input.indexOf('\r') >= 0 || input.indexOf('\n') >= 0 ||
+      (index < STANDALONE_TEXT_LINES && standaloneTextBytes(input) < input.length())) return false;
   const String previous = textLines[index];
   textLines[index] = index == 0 && input == "#" ? "##" : input;
   size_t used = 1;
@@ -676,15 +698,6 @@ static void panelWrite() {
     return;
   }
   stopPanelWiringTest();
-  if (action == "frameEffect" || action == "deleteFrameEffect") {
-    const int slot = panelNumber("id", FRAME_EFFECT_SLOTS);
-    if (slot < 0 || (action == "frameEffect" ? !startFrameEffect(slot) : !removeFrameEffect(slot))) {
-      panelError(404, "Файл эффекта недоступен");
-      return;
-    }
-    panelHttp.send(200, "application/json", "{}");
-    return;
-  }
   if (action == "effectSyncConfig") {
     saveEffectSyncConfiguration();
     return;
@@ -813,12 +826,21 @@ static void panelWrite() {
   } else if (action == "scrollText") {
     String input = panelHttp.arg("text");
     input.trim();
-    if (!input.length() || input.length() > 512) { panelError(400, "Введите до 512 байт текста"); return; }
-    if (!prepareNextText(input)) { panelError(400, "В строке нет текста для показа"); return; }
+    const bool random = panelHttp.arg("random") == "1";
+    if (!random && (!input.length() || standaloneTextBytes(input) != input.length())) {
+      panelError(400, "Введите от 1 до 48 символов");
+      return;
+    }
+    if (!(random ? nextStandaloneText(true) : prepareNextText(input))) {
+      panelError(400, "Нет строк с текстом для показа");
+      return;
+    }
     set_isTurnedOff(false);
     setManualModeTo(true);
     setEffect(MC_TEXT);
     standaloneText = true;
+    randomStandaloneText = random;
+    fullTextFlag = false;
     showTextNow = false;
   } else if (action == "previewText") {
     const String input = panelHttp.arg("text");
@@ -912,6 +934,15 @@ static void panelWrite() {
           panelError(400, "Недопустимый цвет эффекта");
           return;
         }
+      }
+      const int pinwheelAuto = panelNumber("pinwheelAuto", 1);
+      const int ribbonOrientation = panelNumber("ribbonOrientation", 2);
+      const int ribbonMovement = panelNumber("ribbonMovement", 2);
+      if ((panelHttp.hasArg("pinwheelAuto") && (effect != MC_COLOR_PINWHEEL || pinwheelAuto < 0)) ||
+          (panelHttp.hasArg("ribbonOrientation") && (effect != MC_RAINBOW_RIBBON || ribbonOrientation < 0)) ||
+          (panelHttp.hasArg("ribbonMovement") && (effect != MC_RAINBOW_RIBBON || ribbonMovement < 0))) {
+        panelError(400, "Недопустимый режим движения");
+        return;
       }
       const int aircraftDirection = panelNumber("aircraftDirection", 8);
       if (panelHttp.hasArg("aircraftDirection") && (effect != MC_AIRPLANE || aircraftDirection < 0)) {
@@ -1034,6 +1065,9 @@ static void panelWrite() {
       if (textOverlay >= 0) set_EffectTextOverlayUsage(effect, textOverlay);
       if (clockOverlay >= 0) set_EffectClockOverlayUsage(effect, clockOverlay);
       if (aircraftDirection >= 0) setPanelAircraftDirection(aircraftDirection);
+      if (pinwheelAuto >= 0) setReferenceEffectOption(effect, 3, pinwheelAuto);
+      if (ribbonOrientation >= 0) setReferenceEffectOption(effect, 3, ribbonOrientation);
+      if (ribbonMovement >= 0) setReferenceEffectOption(effect, 5, ribbonMovement);
       set_EffectSpeed(effect, 255 - speed);
       set_EffectContrast(effect, contrast);
       set_EffectScaleParam(effect, density);
@@ -1233,52 +1267,6 @@ static void finishPanelFirmware() {
   panelRestart();
 }
 
-static File frameUploadFile;
-static bool frameUploadOk;
-static const char frameUploadPath[] = "/gpf-upload.tmp";
-static void receivePanelFrameEffect() {
-  HTTPUpload &upload = panelHttp.upload();
-  if (upload.status == UPLOAD_FILE_START) {
-    frameUploadOk = false;
-    if (panelUploadAllowed() && spiffs_ok && upload.filename.endsWith(".gpf")) {
-      frameUploadFile = LittleFS.open(frameUploadPath, "w");
-      frameUploadOk = bool(frameUploadFile);
-    }
-  } else if (upload.status == UPLOAD_FILE_WRITE && frameUploadOk) {
-    frameUploadOk = upload.currentSize <= FRAME_EFFECT_LIMIT - frameUploadFile.size() &&
-                    frameUploadFile.write(upload.buf, upload.currentSize) == upload.currentSize;
-  } else if (upload.status == UPLOAD_FILE_END || upload.status == UPLOAD_FILE_ABORTED) {
-    if (frameUploadFile) frameUploadFile.close();
-    if (upload.status == UPLOAD_FILE_ABORTED) {
-      frameUploadOk = false;
-      LittleFS.remove(frameUploadPath);
-    }
-  }
-}
-
-static void finishPanelFrameEffect() {
-  if (!panelUploadAllowed()) { panelError(403, "Загрузка запрещена"); return; }
-  const int slot = frameUploadOk ? installFrameEffect(frameUploadPath) : -1;
-  frameUploadOk = false;
-  LittleFS.remove(frameUploadPath);
-  if (slot < 0) { panelError(400, "Неверный формат GPF1, файл слишком большой или все ячейки заняты"); return; }
-  panelHttp.send(201, "application/json", "{}");
-}
-
-static void listPanelFrameEffects() {
-  DynamicJsonDocument doc(2048);
-  JsonArray files = doc.to<JsonArray>();
-  for (uint8_t slot = 0; slot <= FRAME_EFFECT_SLOTS; ++slot) {
-    const String name = frameEffectName(slot);
-    if (!name.length()) continue;
-    JsonObject item = files.createNestedObject();
-    item["id"] = slot;
-    item["name"] = name;
-    item["builtin"] = slot == FRAME_EFFECT_SLOTS;
-  }
-  panelJson(doc);
-}
-
 void startPanelHttp() {
   const char *keys[] = {"X-Panel-Control"};
   // Match the array overload on both ESP8266 2.x and 3.x.
@@ -1302,8 +1290,6 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/weather", HTTP_GET, panelWeather);
 #endif
   panelHttp.on("/api/v1/firmware", HTTP_POST, finishPanelFirmware, receivePanelFirmware);
-  panelHttp.on("/api/v1/frame-effects", HTTP_GET, listPanelFrameEffects);
-  panelHttp.on("/api/v1/frame-effects", HTTP_POST, finishPanelFrameEffect, receivePanelFrameEffect);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
   panelHttp.on("/api/v1/pins", HTTP_GET, panelPinsStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {

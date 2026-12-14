@@ -55,14 +55,21 @@ void mapTwinkleRoutine() {
 // Цвета палитры пульсируют в разных местах полосы.
 // Скорость меняет интервал кадров; частоты пульсации встроены.
 void paletteBeatRoutine() {
-  loadingFlag = false;
-  const CRGBPalette16 rainbow(RainbowColors_p);
-  const CRGBPalette16 red(CRGB::Red);
-  CRGBPalette16 mixed;
+  static const uint32_t backgrounds[] = {0xFF0000, 0x004CFF, 0x00C838, 0x8100E8, 0xFF8A00, 0x00CED1};
+  static uint8_t autoBackground;
+  static uint8_t previousPulse;
   const uint8_t bpm = map8(255 - getEffectSpeedValue(MC_PALETTE_BEAT), 12, 120);
   const uint8_t pulse = beat8(bpm);
+  if (loadingFlag) autoBackground = random8(6);
+  else if (pulse < previousPulse) autoBackground = (autoBackground + random8(1, 6)) % 6;
+  loadingFlag = false;
+  previousPulse = pulse;
+  const uint8_t mode = min(6, int(getEffectScaleParamValue2(MC_PALETTE_BEAT)));
+  const CRGB background = backgrounds[mode == 6 ? autoBackground : mode];
+  const CRGBPalette16 rainbow(RainbowColors_p);
+  CRGBPalette16 mixed;
   const uint8_t amount = cubicwave8(pulse);
-  for (uint8_t i = 0; i < 16; ++i) mixed[i] = blend(rainbow[i], red[i], amount);
+  for (uint8_t i = 0; i < 16; ++i) mixed[i] = blend(rainbow[i], background, amount);
   fill_palette(leds, NUM_LEDS, pulse, 7, mixed, 255, LINEARBLEND);
 }
 

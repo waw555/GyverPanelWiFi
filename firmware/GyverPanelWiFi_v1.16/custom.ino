@@ -5,7 +5,6 @@ uint8_t  lastOverlayX, lastOverlayY, lastOverlayW, lastOverlayH;
 uint32_t xxx;
 
 void customRoutine(uint8_t aMode) {
-  if (aMode == thisMode && renderFrameEffect()) return;
   if (aMode == thisMode && panelWallRendering(aMode)) {
     if (effectTimer.isReady()) {
       renderPanelTravel(aMode);
@@ -729,7 +728,11 @@ void prevModeHandler() {
 
 void setTimersForMode(uint8_t aMode) {
 
-  if (aMode == MC_RAINBOW) {
+  if (aMode == MC_MATRIX_LEGACY) {
+    effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 33, 180));
+  } else if (aMode == MC_NEON_WAVE) {
+    effectTimer.setInterval(25);
+  } else if (aMode == MC_RAINBOW) {
     const uint8_t speed = getEffectSpeedValue(aMode);
     effectTimer.setInterval(rainbow_type == 4 ? 25 : map8(speed, 15, 180));
   } else if (aMode == MC_RAINBOW2 || aMode == MC_RAINBOW3) {

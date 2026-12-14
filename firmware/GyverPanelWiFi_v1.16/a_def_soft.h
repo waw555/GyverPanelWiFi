@@ -115,9 +115,9 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
   "Фонтан стаи,Искажение волн,Два центра притяжения,Стая в движущемся окне," \
   "Обратная стая,Поле потоков,Огненный шар,Пузырьки," \
   "Притяжение и палитры,Стая со сменой палитр,Орбитальные частицы,Два центра со сменой палитр," \
-  "Волновая спираль,,Брызги магмы," \
+  "Волновая спираль,Цветные пузырьки,Брызги магмы," \
   "Цветная волна,Волна Aurora,Кардиограмма," \
-  "Гравитационная линза,,,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
+  "Гравитационная линза,Неоновая волна,Орбитальные частицы — спираль,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
   "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2"
 
@@ -248,7 +248,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 #define MC_MATRIX_ORBITS (MC_APPLAUSE + 15)
 #define MC_MATRIX_ROTATING_DUAL (MC_APPLAUSE + 16)
 #define MC_MATRIX_SWIRLING (MC_APPLAUSE + 17)
-#define MC_MATRIX_CHAOS (MC_APPLAUSE + 18)
+#define MC_MATRIX_COLOR_BUBBLES (MC_APPLAUSE + 18)
 #define MC_MATRIX_MAGMA (MC_APPLAUSE + 19)
 
 #define MC_MATRIX_COLOR_WAVE (MC_MATRIX_MAGMA + 1)
@@ -258,6 +258,8 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 
 #define MC_GENERATIVE_FIRST (MC_MATRIX_CARDIOGRAM + 1)
 #define MC_GENERATIVE_COUNT 10
+#define MC_NEON_WAVE (MC_GENERATIVE_FIRST + 1)
+#define MC_MATRIX_SPIRAL_ORBITS (MC_GENERATIVE_FIRST + 2)
 #define MC_GREEN_RADAR (MC_GENERATIVE_FIRST + MC_GENERATIVE_COUNT)
 #define MC_VERTICAL_DNA (MC_GREEN_RADAR + 1)
 #define MC_RAINBOW_RIBBON (MC_VERTICAL_DNA + 1)
@@ -277,9 +279,6 @@ constexpr uint16_t WALL_MAX_PIXELS = 384;
 constexpr uint16_t WALL_SETTINGS_ADDR = 316;
 constexpr uint16_t WALL_EFFECTS_ADDR = 322;
 constexpr uint8_t EFFECT_BASE_SLOTS = (TEXT_EEPROM - EFFECT_EEPROM) / 5;
-constexpr uint8_t FRAME_EFFECT_SLOTS = 12;
-constexpr uint8_t FRAME_EFFECT_HEADER = 40;
-constexpr uint32_t FRAME_EFFECT_LIMIT = 256 * 1024;
 constexpr uint8_t EFFECT_SYNC_PEERS = 4;
 constexpr uint16_t EXTRA_EFFECT_EEPROM = 323;
 constexpr uint16_t NEW_EFFECT_EEPROM = 378;
@@ -309,7 +308,8 @@ inline bool isNewPanelEffect(int effect) {
 }
 
 inline bool removedEffect(int effect) {
-  return effect == MC_MATRIX_CHAOS || effect == MC_GENERATIVE_FIRST + 1 || effect == MC_GENERATIVE_FIRST + 2;
+  (void)effect;
+  return false;
 }
 
 inline bool defaultEffectUsage(uint8_t effect) {
@@ -462,6 +462,9 @@ uint32_t textLastSend = 0;                  // Время последней о�
 uint32_t textAllowBegin = 0;                // Для строк с макросом {S} - время начала допустимого интервала отображения unixTime
 uint32_t textAllowEnd = 4294967295;         // Для строк с макросом {S} - время конца допустимого интервала отображения unixTime
 
+constexpr uint8_t STANDALONE_TEXT_LINES = 10;
+constexpr uint8_t STANDALONE_TEXT_LENGTH = 48;
+bool     randomStandaloneText = false;
 bool     standaloneText = false;            // Бегущая строка из списка эффектов
 bool     loadingTextFlag = false;           // Флаг инициализации показа строки в режиме MC_TEXT (показ IP адреса); для новой строки оверлейного текста используется специальный вызов prepareNextText() в custom.ino
 bool     showTextNow = false;               // флаг: что в настоящий момент нужно отображать оверлеем: true - оверлей бегущей строки; false - оверлей часов;

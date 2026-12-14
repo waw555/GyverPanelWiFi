@@ -3984,7 +3984,6 @@ void sendAcknowledge(eSources src) {
 }
 
 void setSpecialMode(int8_t spc_mode) {
-  stopFrameEffect();
         
   loadingFlag = true;
   set_isTurnedOff(false);   // setter
@@ -4079,6 +4078,7 @@ void resetModes() {
   wifi_print_ip = false;
   wifi_print_ip_text = false;
   standaloneText = false;
+  randomStandaloneText = false;
   #if (USE_SD == 1)  
     play_file_finished = false;
   #endif
@@ -4099,7 +4099,6 @@ void resetModesExt() {
 
 void setEffect(uint8_t eff) {
   if (removedEffect(eff) || (eff >= MAX_EFFECT && eff < SPECIAL_EFFECTS_START)) return;
-  stopFrameEffect();
   resetModes();
   
   if (eff == MC_TEXT)

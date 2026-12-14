@@ -46,6 +46,21 @@ uint8_t pinwheelRayCount(uint8_t density) {
   return 5 + min(4, density / 50);
 }
 
+// High bits share the existing effect flags, including settings synchronization.
+uint8_t referenceEffectOption(uint8_t effect, uint8_t shift) {
+  const uint8_t value = (EEPROMread(effectSettingsAddress(effect) + 1) >> shift) & 3;
+  return value == 3 ? 0 : value;
+}
+
+void setReferenceEffectOption(uint8_t effect, uint8_t shift, uint8_t value) {
+  const uint16_t address = effectSettingsAddress(effect) + 1;
+  EEPROMwrite(address, (EEPROMread(address) & ~(3 << shift)) | (value << shift));
+}
+
+uint8_t galaxyRingCount(uint8_t density) {
+  return map8(density, 2, 4);
+}
+
 static uint8_t radarAngle(int16_t x, int16_t y) {
   const uint16_t ax = abs(x), ay = abs(y);
   if (!ax && !ay) return 0;
@@ -115,7 +130,8 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
   const int32_t radiusSquared = int32_t(radius) * radius;
   const uint8_t trail = map8(style, 150, 252);
   const int16_t spacing = max(3, radius / 3);
-  const uint8_t gridLight = radarSettings[6] & RADAR_GRID_ENABLED ? radarSettings[6] & ~RADAR_GRID_ENABLED : 0;
+  const uint8_t gridLevel = radarSettings[6] & RADAR_GRID_ENABLED ? radarSettings[6] & ~RADAR_GRID_ENABLED : 0;
+  const uint8_t gridLight = uint16_t(gridLevel) * 192 / RADAR_GRID_MAX;
   for (int16_t y = 0; y < pHEIGHT; ++y) {
     const int16_t dy = 2 * y - (pHEIGHT - 1);
     for (int16_t x = 0; x < pWIDTH; ++x) {
@@ -129,7 +145,7 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
       const uint8_t age = phase - radarAngle(dx, dy);
       const uint8_t fade = age < trail ? 255U * (trail - age) / trail : 0;
       const uint8_t green = scale8_video(qadd8(grid ? gridLight : 0, scale8_video(fade, fade)), brightness);
-      drawPixelXY(x, y, CRGB(0, green, green >> 4));
+      drawPixelXY(x, y, CRGB(0, green, grid ? scale8_video(gridLight >> 1, brightness) : green >> 4));
     }
   }
 
@@ -174,31 +190,33 @@ static void renderVerticalDna(uint8_t phase, uint8_t brightness, uint8_t density
 // 112/113 «Радужная восьмёрка» (MC_RAINBOW_RIBBON).
 // Радужная лента проходит по траектории восьмёрки.
 // P1 — длина ленты. P2 — ширина ленты; скорость меняет движение.
-static void renderRainbowRibbon(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+static void renderRainbowRibbon(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style,
+                               bool vertical, bool reverse) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const uint8_t length = map8(density, 200, 255);
   const float spread = 0.35f + style / 255.0f;
   for (uint16_t tail = 0; tail < length; tail += 3) {
-    const uint8_t angle = phase - tail;
+    const uint8_t angle = reverse ? tail - phase : phase - tail;
     const float x = (sin8(angle) - 128) / 128.0f;
     const float y = (sin8(angle * 2 + 16) - 128) / 128.0f;
-    const float px = cx + cx * (0.72f * x - 0.12f * y);
-    const float py = cy + cy * (0.58f * y + 0.25f * x);
+    const float along = 0.72f * x - 0.12f * y;
+    const float across = 0.58f * y + 0.25f * x;
+    const float px = cx + cx * (vertical ? -across : along);
+    const float py = cy + cy * (vertical ? along : across);
     const uint8_t light = scale8_video(brightness, 100 + 155UL * (length - tail) / length);
     const CRGB color = CHSV(angle + phase, 240, light);
     referencePlot(px, py, color);
-    referencePlot(px + spread, py, color);
-    referencePlot(px - spread, py, color);
+    referencePlot(px + (vertical ? 0 : spread), py + (vertical ? spread : 0), color);
+    referencePlot(px - (vertical ? 0 : spread), py - (vertical ? spread : 0), color);
   }
 }
 
 // 113/114 «Цветная вертушка» (MC_COLOR_PINWHEEL).
 // Цветные лучи вращаются вокруг центра.
 // P1 — число лучей. P2 — ширина луча; скорость меняет вращение.
-static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
+static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t count, uint8_t style) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const float radius = min(cx, cy);
-  const uint8_t count = pinwheelRayCount(density);
   const float width = 0.28f + style / 255.0f;
   for (uint8_t ray = 0; ray < count; ++ray) {
     const uint8_t angle = phase + 256U * ray / count;
@@ -219,7 +237,7 @@ static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t densi
 // P1 — 2–4 кольца. P2 — неровность колец; скорость меняет фазу.
 static void renderBlueGalaxy(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style) {
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
-  const uint8_t rings = map8(density, 2, 4);
+  const uint8_t rings = galaxyRingCount(density);
   const float wobble = 0.055f + style / 2000.0f;
   for (uint8_t ring = 0; ring < rings; ++ring) {
     for (uint16_t t = 0; t < 256; t += 4) {
@@ -249,7 +267,9 @@ static void renderReferenceEffect(uint8_t mode) {
     phase = 0;
   }
   if (pWIDTH < 1 || pHEIGHT < 1) return;
-  phase += 12 + (255 - getEffectSpeedValue(mode)) / 3;
+  const uint8_t step = 12 + (255 - getEffectSpeedValue(mode)) / 3;
+  phase += step;
+  const bool newTurn = (phase & 4095) < step;
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
   const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t style = getEffectScaleParamValue2(mode);
@@ -257,8 +277,26 @@ static void renderReferenceEffect(uint8_t mode) {
   switch (mode) {
     case MC_GREEN_RADAR: renderGreenRadar(phase >> 4, brightness, density, style, entering); break;
     case MC_VERTICAL_DNA: renderVerticalDna(phase >> 4, brightness, density, style); break;
-    case MC_RAINBOW_RIBBON: renderRainbowRibbon(phase >> 4, brightness, density, style); break;
-    case MC_COLOR_PINWHEEL: renderColorPinwheel(phase >> 4, brightness, density, style); break;
+    case MC_RAINBOW_RIBBON: {
+      static bool autoVertical, autoReverse;
+      if (entering || newTurn) {
+        autoVertical = random8(2);
+        autoReverse = random8(2);
+      }
+      const uint8_t orientation = referenceEffectOption(mode, 3);
+      const uint8_t movement = referenceEffectOption(mode, 5);
+      renderRainbowRibbon(phase >> 4, brightness, density, style,
+                          orientation == 2 ? autoVertical : orientation == 1,
+                          movement == 2 ? autoReverse : movement == 1);
+      break;
+    }
+    case MC_COLOR_PINWHEEL: {
+      static uint8_t autoRays = 5;
+      if (entering || newTurn) autoRays = 5 + (autoRays - 5 + random8(1, 5)) % 5;
+      renderColorPinwheel(phase >> 4, brightness,
+                          referenceEffectOption(mode, 3) ? autoRays : pinwheelRayCount(density), style);
+      break;
+    }
     case MC_BLUE_GALAXY: renderBlueGalaxy(phase >> 4, brightness, density, style); break;
   }
 }

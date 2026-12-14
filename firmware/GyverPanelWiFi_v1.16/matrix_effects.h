@@ -77,8 +77,8 @@ static void matrixSelectPalette(uint8_t mode, uint32_t epoch) {
   // Скорость меняет частоту расчёта; количество частиц и силы заданы в коде.
   if (mode == MC_MATRIX_ATTRACT) matrixPalette = CloudColors_p;
   else if (mode == MC_MATRIX_BUBBLES) matrixPalette = OceanColors_p;
+  else if (mode == MC_MATRIX_COLOR_BUBBLES) matrixPalette = RainbowColors_p;
   else if (mode == MC_MATRIX_MAGMA) matrixPalette = MATRIX_MAGMA_LEAPERS;
-  else if (mode == MC_MATRIX_GRAVITY_FIREBALL) matrixPalette = LavaColors_p;
   else if (mode == MC_MATRIX_GRAVITY_BALLS) matrixPalette = PartyColors_p;
   else if (mode == MC_MATRIX_BOID_VIEW) matrixPalette = RainbowColors_p;
   else if (mode == MC_MATRIX_DUAL_ATTRACT || mode == MC_MATRIX_INVERSE_FLOCK ||
@@ -99,7 +99,7 @@ static void matrixResetParticle(MatrixParticle &particle, MatrixPoint extent, ui
   particle.velocity = matrixDirection(random8()) * (0.25f + matrixRandom(0.65f));
   particle.hue = random8();
   particle.life = random8(35, 115);
-  if (mode == MC_MATRIX_FLOW_FIELD || mode == MC_MATRIX_BUBBLES || mode == MC_MATRIX_MAGMA) {
+  if (mode == MC_MATRIX_FLOW_FIELD || mode == MC_MATRIX_BUBBLES || mode == MC_MATRIX_COLOR_BUBBLES || mode == MC_MATRIX_MAGMA) {
     particle.position.y = 0;
     particle.velocity.y = 0.22f + matrixRandom(0.75f);
   }
@@ -144,11 +144,13 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
   // 92/93 «Орбитальные частицы» (MC_MATRIX_ORBITS).
   // Малые частицы движутся по орбитам вокруг центра.
   // Скорость меняет частоту отрисовки; орбитальные фазы зависят от прошедшего времени.
-  if (mode == MC_MATRIX_ORBITS) {
+  if (mode == MC_MATRIX_ORBITS || mode == MC_MATRIX_SPIRAL_ORBITS) {
     FastLED.clear();
     const float radius = min(center.x, center.y);
     for (float ring = 0.75f; ring <= radius; ring += 0.25f) {
-      const uint16_t angle = uint32_t((elapsed / 20 % 65536) * (radius + 1 - ring) * (65536.0f / 360.0f));
+      const float intro = mode == MC_MATRIX_SPIRAL_ORBITS && elapsed < 2200 ? (2200 - elapsed) / 2200.0f : 0;
+      const uint32_t twist = uint32_t(intro * ring * 114688.0f / radius);
+      const uint16_t angle = uint32_t((elapsed / 20 % 65536) * (radius + 1 - ring) * (65536.0f / 360.0f)) + twist;
       MatrixPoint direction = {sin16(angle) / 32768.0f, cos16(angle) / 32768.0f};
       matrixPlot(center + direction * ring, ColorFromPalette(PartyColors_p, uint8_t(ring * 20 + elapsed / 400)));
     }
@@ -237,11 +239,7 @@ static void matrixFlockFrame(uint8_t mode, uint32_t elapsed, MatrixPoint extent,
     // Стая притягивается к цели, периодически меняя палитру.
     // Скорость влияет на шаг симуляции; палитры сменяются автоматически.
     } else if (dual || !flock || mode == MC_MATRIX_PALETTE_GRAVITY) {
-      // 88/89 «Огненный шар» (MC_MATRIX_GRAVITY_FIREBALL).
-      // Огненные частицы движутся в поле тяжести и рисуют горячий след.
-      // Скорость меняет шаг расчёта, палитра и силы заданы кодом.
-      const float strength = mode == MC_MATRIX_GRAVITY_FIREBALL ? 1.7f : matrixAttractorStrength[0];
-      acceleration = acceleration + matrixAttraction(particle.position, first, strength);
+      acceleration = acceleration + matrixAttraction(particle.position, first, matrixAttractorStrength[0]);
       if (dual) acceleration = acceleration + matrixAttraction(particle.position, matrixTargets[1], matrixAttractorStrength[1]);
     }
     particle.velocity = particle.velocity + acceleration;
@@ -269,7 +267,7 @@ static void matrixParticleFrame(uint8_t mode, uint32_t elapsed, MatrixPoint exte
   const MatrixPoint emitter = center + MatrixPoint{orbit.x * center.x * 0.62f, orbit.y * center.y * 0.62f};
   const bool fountain = mode == MC_MATRIX_BOID_FOUNTAIN;
   const bool magma = mode == MC_MATRIX_MAGMA;
-  const bool bubbles = mode == MC_MATRIX_BUBBLES;
+  const bool bubbles = mode == MC_MATRIX_BUBBLES || mode == MC_MATRIX_COLOR_BUBBLES;
   const uint8_t count = mode == MC_MATRIX_GRAVITY_BALLS ? 8 : MATRIX_PARTICLES;
 
   if (magma) {
@@ -325,6 +323,35 @@ static void matrixParticleFrame(uint8_t mode, uint32_t elapsed, MatrixPoint exte
   }
 }
 
+// «Огненный шар»: стягивание искр, вспышка и разлёт с затуханием.
+static void matrixFireball(uint32_t elapsed, MatrixPoint center) {
+  static uint32_t previousCycle = UINT32_MAX;
+  const uint16_t duration = 2800 + uint16_t(getEffectSpeedValue(MC_MATRIX_GRAVITY_FIREBALL)) * 9;
+  const uint32_t cycle = elapsed / duration;
+  const uint16_t position = elapsed % duration;
+  const float progress = float(position) / duration;
+  if (!elapsed || cycle != previousCycle) {
+    previousCycle = cycle;
+    for (auto &particle : matrixParticles) {
+      particle.velocity = matrixDirection(random8()) * (0.65f + matrixRandom(0.65f));
+      particle.hue = random8(16, 105);
+    }
+  }
+  fadeToBlackBy(leds, NUM_LEDS, 64);
+  const bool exploding = progress >= 0.55f;
+  const float stage = exploding ? (progress - 0.55f) / 0.45f : progress / 0.55f;
+  const float spread = exploding ? 0.06f + stage * (2.35f - stage) : 1.0f - 0.94f * stage;
+  for (const auto &particle : matrixParticles) {
+    const MatrixPoint spark = center + MatrixPoint{particle.velocity.x * center.x, particle.velocity.y * center.y} * spread;
+    const uint8_t light = exploding ? uint8_t(255 * (1.0f - stage)) : uint8_t(170 + 85 * stage);
+    matrixPlot(spark, ColorFromPalette(HeatColors_p, particle.hue + (exploding ? 70 : 25), light));
+  }
+  if (exploding && stage < 0.16f) {
+    const uint8_t flash = uint8_t(255 * (1.0f - stage / 0.16f));
+    matrixPlot(center, CRGB(flash, flash * 3 / 4, flash / 3));
+  }
+}
+
 static void matrixEffectsRoutine(uint8_t mode) {
   const MatrixPoint extent = {float(pWIDTH), float(pHEIGHT)};
   if (extent.x < 1 || extent.y < 1) return;
@@ -340,8 +367,12 @@ static void matrixEffectsRoutine(uint8_t mode) {
     for (auto &particle : matrixParticles) matrixResetParticle(particle, domain, mode);
   }
   const uint32_t elapsed = now - matrixStart;
+  if (mode == MC_MATRIX_GRAVITY_FIREBALL) {
+    matrixFireball(elapsed, center);
+    return;
+  }
   if (mode == MC_MATRIX_DISTORTION || mode == MC_MATRIX_SWIRLING ||
-      mode == MC_MATRIX_ORBITS) {
+      mode == MC_MATRIX_ORBITS || mode == MC_MATRIX_SPIRAL_ORBITS) {
     matrixWaveFrame(mode, elapsed, center);
     return;
   }
@@ -395,6 +426,7 @@ static void matrixEffectsRoutine(uint8_t mode) {
     // Пузырьки поднимаются снизу вверх и появляются снова.
     // Скорость меняет шаг анимации. Плавучесть и цвета заданы алгоритмом.
     case MC_MATRIX_BUBBLES:
+    case MC_MATRIX_COLOR_BUBBLES:
     // 96/97 «Брызги магмы» (MC_MATRIX_MAGMA).
     // Яркие брызги магмы поднимаются и осыпаются под тяжестью.
     // Скорость меняет шаг расчёта; число частиц и палитра встроены.

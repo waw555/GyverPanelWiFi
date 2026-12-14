@@ -3,7 +3,7 @@
  *
  * Числа приведены для USE_SD=0 и USE_SD=1 соответственно. Названия берутся из
  * EFFECT_LIST (a_def_soft.h). В коде используйте MC_*, поскольку с SD-картой
- * все ID после «Горы» смещаются. Файлы GPF1 и служебные режимы сюда не входят.
+ * все ID после «Горы» смещаются. Служебные режимы сюда не входят.
  *
  * Общие настройки и ограничения:
  * - «Скорость» в веб-интерфейсе: 0–255. В API она хранится в обратном виде
@@ -37,8 +37,7 @@
  *   палитр, отрисовки или физики, чтобы не дублировать их.
  * - ESP8266 не может подгрузить файл C++ из LittleFS и выполнить его
  *   после прошивки. Для добавления алгоритмов без OTA потребовался бы
- *   отдельный интерпретатор с ограничением памяти и шагов. GPF1 хранит
- *   кадры и не переносит логику существующих алгоритмов.
+ *   отдельный интерпретатор с ограничением памяти и шагов.
  */
 
 
@@ -479,7 +478,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_FIREWORKS_GLITTER: return 255 - effectPercent(30);
     case MC_MATRIX_COLOR_WAVE: return 255 - effectPercent(60);
     case MC_MATRIX_DUAL_ATTRACT: return 255 - effectPercent(20);
-    case MC_MATRIX_GRAVITY_FIREBALL: case MC_MATRIX_BUBBLES: return 255 - effectPercent(10);
+    case MC_MATRIX_GRAVITY_FIREBALL: case MC_MATRIX_BUBBLES: case MC_MATRIX_COLOR_BUBBLES: return 255 - effectPercent(10);
     case MC_ARROWS: case MC_WEATHER: return 255 - effectPercent(60);
     case MC_BALLS: return 255 - effectPercent(65);
     case MC_STARFALL: case MC_SPARKLES: case MC_NOISE_MADNESS: case MC_NOISE_CLOUD:
@@ -967,31 +966,26 @@ void legacyMatrixRoutine() {
     FastLED.clear();
   }
 
-  uint8_t  effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
-  uint32_t cut_out = 0x20; // на 0x004000 хвосты матрицы короткие (4 точки), на 0x002000 - длиннее (8 точек)
-
-  if(pHEIGHT < 10)  {
-    cut_out = 0x40;
-  } else if (pHEIGHT >= 10 && pHEIGHT < 14) {
-    cut_out = 0x20;
-  } else if (pHEIGHT >= 14) {
-    cut_out = 0x10;
+  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_MATRIX_LEGACY));
+  const uint8_t spawn = map8(255 - getEffectScaleParamValue(MC_MATRIX_LEGACY), 5, 15);
+  const uint8_t decay = pHEIGHT < 10 ? 64 : pHEIGHT < 14 ? 32 : 16;
+  for (uint8_t x = 0; x < pWIDTH; ++x) {
+    int16_t destination = getPixelNumber(x, 0);
+    for (uint8_t y = 1; y < pHEIGHT; ++y) {
+      const int16_t source = getPixelNumber(x, y);
+      if (destination >= 0) leds[destination] = source >= 0 ? leds[source] : CRGB::Black;
+      destination = source;
+    }
+    if (destination < 0) continue;
+    const uint8_t green = leds[destination].g;
+    const uint8_t top = green ? qsub8(green, decay) : random8(spawn) == 0 ? brightness : 0;
+    leds[destination] = CRGB(0, top, 0);
+    // В исходном рисунке обновлённая верхняя точка сразу дублируется строкой ниже.
+    if (pHEIGHT > 1) {
+      const int16_t below = getPixelNumber(x, pHEIGHT - 2);
+      if (below >= 0) leds[below] = leds[destination];
+    }
   }
-
-  for (uint8_t x = 0; x < pWIDTH; x++) {
-    // заполняем случайно верхнюю строку
-    CRGB thisColor = getPixColorXY(x, pHEIGHT - 1);
-    if (thisColor.g == 0) {
-      idx = getPixelNumber(x, pHEIGHT - 1);
-      if (idx >= 0) leds[idx] = random8(0, map8(255 - getEffectScaleParamValue(MC_MATRIX_LEGACY),5,15)) == 0 ? CRGB(0, effectBrightness, 0) : CRGB(0,0,0);
-    } else if (thisColor.g < cut_out)
-      drawPixelXY(x, pHEIGHT - 1, 0);
-    else
-      drawPixelXY(x, pHEIGHT - 1, thisColor - CRGB(cut_out, cut_out, cut_out));
-  }
-
-  // сдвигаем всё вниз
-  shiftDown();
 }
 
 
@@ -4688,8 +4682,18 @@ void draw() {
 #include "radar_dna_effects.h"
 #include "projection_effects.h"
 #include "seasonal_effects.h"
+#include "neon_wave.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (mode == MC_MATRIX_SPIRAL_ORBITS) {
+    matrixEffectsRoutine(mode);
+    nscale8(leds, NUM_LEDS, getEffectContrastValue(mode));
+    return;
+  }
+  if (mode == MC_NEON_WAVE) {
+    renderNeonWave();
+    return;
+  }
   if (mode == MC_CARDIOGRAM_LEGACY) {
     matrixCardiogramLegacy();
     return;

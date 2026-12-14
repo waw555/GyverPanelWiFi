@@ -82,7 +82,7 @@ public final class PanelActivity extends Activity {
                 if (fileSelection != null) fileSelection.onReceiveValue(null);
                 fileSelection = callback;
                 try {
-                    // Android document providers often label firmware and GPF files as generic binary data.
+                    // Android document providers often label firmware files as generic binary data.
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType("*/*");
