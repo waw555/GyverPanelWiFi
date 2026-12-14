@@ -245,12 +245,13 @@ void sendE131Screen() {
 // Проверка, что пакет E1.31 содержит команду к исполнению
 // ---------------------------------------------------
 bool isCommandPacket(e131_packet_t *packet) {
-  // Команда всегда приходит в universe == 1
+  // Команда приходит в первую вселенную своей группы.
   // 1 - 0xAA  - сигнатура 1
   // 2 - 0x55  - сигнатура 2
   // 3 -       - ID команды
   // 4 и далее - параметры команды (зависит от команды)
-  return packet != NULL && htons(packet->universe) == 1 && packet->property_values[1] == 0xAA && packet->property_values[2] == 0x55;
+  return packet != NULL && ntohs(packet->universe) == uint16_t(syncGroup * 7 + 1) &&
+         ntohs(packet->property_value_count) >= 4 && packet->property_values[1] == 0xAA && packet->property_values[2] == 0x55;
 }
 
 #define CMD_TURNONOFF     0
@@ -269,12 +270,53 @@ bool isCommandPacket(e131_packet_t *packet) {
 #define CMD_DIMENSION    13
 #define CMD_TEXTSPEED    14
 #define CMD_CLOCKSPEED   15
+#define CMD_PANEL_STATE  16
+
+// The state snapshot extends the legacy CMD_EFFECT fields.
+static void applyE131PanelState(const uint8_t *state, uint16_t count) {
+  constexpr uint8_t textOffset = 19;
+  constexpr uint16_t maxTextBytes = STANDALONE_TEXT_LENGTH * 4;
+  if (workMode != SLAVE || syncMode != COMMAND || count < textOffset || count > 513 ||
+      state[14] > 1 || state[18] > 1) return;
+  const uint8_t mode = state[4], special = state[15];
+  if (special != 255 && special >= MAX_SPEC_EFFECT) return;
+  const bool text = mode == MC_TEXT && state[18];
+  const char *input = reinterpret_cast<const char *>(state + textOffset);
+  if (text) {
+    const uint16_t available = min(maxTextBytes + 1, int(count - textOffset));
+    if (!available || !memchr(input, 0, available)) return;
+  }
+  const bool speedChanged = syncEffectSpeed != state[5];
+  syncEffectSpeed = state[5];
+  syncEffectContrast = state[6];
+  syncEffectParam1 = state[7];
+  syncEffectParam2 = state[8];
+  masterWidth = state[12];
+  masterHeight = state[13];
+  if (special != 255) {
+    if (!specialMode || specialModeId != special) setSpecialMode(special);
+  } else if (text) {
+    if (thisMode != MC_TEXT || !standaloneText || syncText != input) {
+      startStandaloneText(String(input), -1);
+    }
+  } else if (mode < MAX_EFFECT && !removedEffect(mode) && (thisMode != mode || specialMode)) {
+    setEffect(mode);
+  }
+
+  globalColor = uint32_t(state[9]) << 16 | uint32_t(state[10]) << 8 | state[11];
+  set_globalBrightness(state[16]);
+  set_specialBrightness(state[17]);
+  set_isTurnedOff(!state[14]);
+  if (speedChanged) setTimersForMode(thisMode);
+}
 
 // ---------------------------------------------------
 // Обработать команду, полученную в пакете E1.31
 // ---------------------------------------------------
 void processCommandPacket(e131_packet_t *packet) {
   if (!packet) return;
+  const uint16_t count = ntohs(packet->property_value_count);
+  if (count < 5 || count > 513) return;
   /*  
    Команда содержится в каналах:
      3 -       - ID команды
@@ -341,6 +383,9 @@ void processCommandPacket(e131_packet_t *packet) {
   */  
 
   switch (packet->property_values[3]) {
+    case CMD_PANEL_STATE:
+      applyE131PanelState(packet->property_values, count);
+      break;
 
     // вкл/выкл устройство
     case CMD_TURNONOFF:
@@ -362,6 +407,8 @@ void processCommandPacket(e131_packet_t *packet) {
 
     // Включить эффект  
     case CMD_EFFECT:
+      if (count < 14 || packet->property_values[4] >= MAX_EFFECT ||
+          removedEffect(packet->property_values[4])) break;
       syncEffectSpeed    = packet->property_values[5];              // Скорость эффекта
       syncEffectContrast = packet->property_values[6];              // Контраст эффекта 
       syncEffectParam1   = packet->property_values[7];              // Параметр эффекта 1
@@ -370,7 +417,11 @@ void processCommandPacket(e131_packet_t *packet) {
       masterHeight       = packet->property_values[13];
       globalColor = (uint32_t(packet->property_values[9]) << 16) |
                     (uint32_t(packet->property_values[10]) << 8) | packet->property_values[11];
-      setEffect(packet->property_values[4]);        
+      {
+        const bool turnedOff = isTurnedOff;
+        setEffect(packet->property_values[4]);
+        set_isTurnedOff(turnedOff);
+      }
       //DEBUGLN("GOT CMD_EFFECT");
       break;
 
@@ -477,7 +528,7 @@ void processCommandPacket(e131_packet_t *packet) {
 // ---------------------------------------------------
 
 e131_packet_t* makeCommandPacket(uint8_t cmd) {
-  e131_packet_t *packet = e131->createPacket(host_name.c_str(), e131_cid);
+  e131_packet_t *packet = e131 ? e131->createPacket(host_name.c_str(), e131_cid) : nullptr;
   if (packet) {
     packet->property_values[1] = 0xAA;
     packet->property_values[2] = 0x55;
@@ -486,12 +537,56 @@ e131_packet_t* makeCommandPacket(uint8_t cmd) {
   return packet;
 }
 
-void commandTurnOnOff(bool value) {
-  if (workMode != MASTER) return;
+void pollE131PanelState() {
+  static uint32_t sentAt, retryAt;
+  static uint8_t last[15];
+  static bool sent;
+  if (!e131 || !wifi_connected || WiFi.status() != WL_CONNECTED ||
+      workMode != MASTER || syncMode != COMMAND || panelWallRole() != WALL_OFF) {
+    sent = false;
+    return;
+  }
+
+  const uint8_t mode = thisMode;
+  const bool ordinary = thisMode >= 0 && thisMode < MAX_EFFECT && !removedEffect(thisMode);
+  const bool text = thisMode == MC_TEXT && standaloneText;
+  const CRGB color(globalColor);
+  const uint8_t state[] = {
+    mode,
+    ordinary ? effectSpeed[mode] : uint8_t(0),
+    ordinary ? effectContrast[mode] : uint8_t(0),
+    ordinary ? effectScaleParam[mode] : uint8_t(0),
+    ordinary ? effectScaleParam2[mode] : uint8_t(0),
+    color.r, color.g, color.b, pWIDTH, pHEIGHT,
+    uint8_t(!isTurnedOff), specialMode ? uint8_t(specialModeId) : uint8_t(255),
+    globalBrightness, specialBrightness, uint8_t(text)
+  };
+  const uint32_t now = millis();
+  if (sent && now - sentAt < 1000 && memcmp(last, state, sizeof(state)) == 0) return;
+  if (retryAt && now - retryAt < 100) return;
+  retryAt = now;
+  e131_packet_t *packet = makeCommandPacket(CMD_PANEL_STATE);
+  if (!packet) return;
+  memcpy(packet->property_values + 4, state, sizeof(state));
+  if (text) {
+    const size_t count = standaloneTextBytes(syncText);
+    memcpy(packet->property_values + 19, syncText.c_str(), count);
+  }
+  if (e131->sendPacket(packet, syncGroup * 7 + 1, 170)) {
+    memcpy(last, state, sizeof(state));
+    sentAt = now;
+    retryAt = 0;
+    sent = true;
+  }
+  free(packet);
+}
+
+void commandTurnOnOff(bool turnedOff) {
+  if (!e131 || workMode != MASTER) return;
   e131_packet_t *packet = makeCommandPacket(CMD_TURNONOFF);
   if (!packet) return;
-  packet->property_values[4] = value ? 1 :0;
-  e131->sendPacket(packet, 1, 170);
+  packet->property_values[4] = turnedOff ? 0 : 1;
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);  
   //DEBUGLN("SEND CMD_TURNONOFF");
@@ -502,7 +597,7 @@ void commandSetBrightness(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_BRIGHTNESS);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_BRIGHTNESS");
@@ -513,7 +608,7 @@ void commandSetSpecialBrightness(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_SPCBRIGHTNESS);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_SPCBRIGHTNESS");
@@ -524,7 +619,7 @@ void commandSetImmediateText(String str) {
   e131_packet_t *packet = makeCommandPacket(CMD_RUNTEXT);
   if (!packet) return;
   str.getBytes(&packet->property_values[4], str.length() + 1);  
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_RUNTEXT");
@@ -534,7 +629,7 @@ void commandStopText() {
   if (!(workMode == MASTER && syncMode == COMMAND)) return;
   e131_packet_t *packet = makeCommandPacket(CMD_STOPTEXT);
   if (!packet) return;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);      
   //DEBUGLN("SEND CMD_STOPTEXT");
@@ -550,14 +645,14 @@ void commandSetCurrentTime(uint8_t hh, uint8_t mm, uint8_t ss, uint8_t dd, uint8
   packet->property_values[7] = dd;
   packet->property_values[8] = nn;
   packet->property_values[9] = yy % 100;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_SPCBRIGHTNESS");
 }
 
 void commandSetMode(int8_t value) {
-  if (!(workMode == MASTER && syncMode == COMMAND)) return;
+  if (!e131 || workMode != MASTER || syncMode != COMMAND || value < 0 || value >= MAX_EFFECT || removedEffect(value)) return;
   e131_packet_t *packet = makeCommandPacket(CMD_EFFECT);
   if (!packet) return;
   packet->property_values[4]  = value;
@@ -574,7 +669,7 @@ void commandSetMode(int8_t value) {
   packet->property_values[12] = pWIDTH;
   packet->property_values[13] = pHEIGHT;
   
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_EFFECT");
@@ -585,7 +680,7 @@ void commandSetSpecialMode(int8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_SPCEFFECT);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_SPCEFFECT");
@@ -596,7 +691,7 @@ void commandSetEffectSpeed(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_SPEED);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_SPEED");
@@ -607,7 +702,7 @@ void commandSetEffectContrast(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_CONTRAST);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_CONTRAST");
@@ -618,7 +713,7 @@ void commandSetEffectParam(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_PARAM1);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_PARAM1");
@@ -629,7 +724,7 @@ void commandSetEffectParam2(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_PARAM2);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_PARAM2");
@@ -643,7 +738,7 @@ void commandSetGlobalColor(uint32_t col) {
   packet->property_values[4] = color.r;
   packet->property_values[5] = color.g;
   packet->property_values[6] = color.b;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_COLOR");
@@ -655,7 +750,7 @@ void commandSetDimension(uint8_t w, uint8_t h) {
   if (!packet) return;
   packet->property_values[4] = w;
   packet->property_values[5] = h;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);    
   //DEBUGLN("SEND CMD_DIMENSION");  
@@ -666,7 +761,7 @@ void commandSetTextSpeed(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_TEXTSPEED);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);      
   //DEBUGLN("SEND CMD_TEXTSPEED");  
@@ -677,7 +772,7 @@ void commandSetClockSpeed(uint8_t value) {
   e131_packet_t *packet = makeCommandPacket(CMD_CLOCKSPEED);
   if (!packet) return;
   packet->property_values[4] = value;
-  e131->sendPacket(packet, 1, 170);
+  e131->sendPacket(packet, syncGroup * 7 + 1, 170);
   delay(5);
   free(packet);      
   //DEBUGLN("SEND CMD_CLOCKSPEED");

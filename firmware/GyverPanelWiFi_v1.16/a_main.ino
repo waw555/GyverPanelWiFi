@@ -291,16 +291,22 @@ void process() {
     }
     
     clockTicker();
-    
-    checkAlarmTime();
-    checkAutoMode1Time();
-    checkAutoMode2Time();
-    checkAutoMode3Time();
-    checkAutoMode4Time();
-    #if (USE_WEATHER == 1)      
-    checkAutoMode5Time();
-    checkAutoMode6Time();
-    #endif  
+
+    // In command mode the leader owns scheduled playback on the follower.
+    #if (USE_E131 == 1)
+    if (!(e131 && workMode == SLAVE && syncMode == COMMAND))
+    #endif
+    {
+      checkAlarmTime();
+      checkAutoMode1Time();
+      checkAutoMode2Time();
+      checkAutoMode3Time();
+      checkAutoMode4Time();
+      #if (USE_WEATHER == 1)
+      checkAutoMode5Time();
+      checkAutoMode6Time();
+      #endif
+    }
 
     tickPanelPowerButton();
     uint8_t clicks = 0;

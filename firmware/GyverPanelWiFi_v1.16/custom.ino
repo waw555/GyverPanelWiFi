@@ -861,6 +861,10 @@ void modeFader() {
 #endif
 
 void checkIdleState() {
+#if (USE_E131 == 1)
+  if (e131 && workMode == SLAVE && syncMode == COMMAND) return;
+#endif
+
 
 #if (SMOOTH_CHANGE == 1)
   modeFader();

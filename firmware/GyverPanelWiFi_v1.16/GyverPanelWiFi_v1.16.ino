@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.40")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.41")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -592,6 +592,9 @@ void loop() {
       process();
     }
     sendPanelWall();
+    #if (USE_E131 == 1)
+      pollE131PanelState();
+    #endif
   }
 }
 

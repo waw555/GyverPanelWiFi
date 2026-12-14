@@ -144,6 +144,7 @@ e131_packet_t* ESPAsyncE131::createPacket(const uint16_t universe, const uint16_
 e131_packet_t* ESPAsyncE131::createPacket(const char* src_name, uint8_t* uuid) {
 
   e131_packet_t *packet = (e131_packet_t *)malloc(sizeof(e131_packet_t));
+  if (!packet) return NULL;
   uint8_t src_len = strlen (src_name);
   if (src_len > sizeof (packet->source_name)) src_len = sizeof (packet->source_name);
 
