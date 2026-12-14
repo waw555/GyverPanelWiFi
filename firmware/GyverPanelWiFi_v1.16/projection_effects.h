@@ -50,20 +50,33 @@ static void renderCube3D(uint16_t phase, uint8_t brightness, uint8_t size, uint8
     default: colors = RainbowColors_p; break;
   }
   const CRGB solid = panelExtraColor(CUBE_3D_RGB, 0x40BFFF);
+  struct Edge { uint8_t from, to, axis; float depth; };
+  Edge edges[12];
+  uint8_t count = 0;
   for (uint8_t vertex = 0; vertex < 8; ++vertex) {
     for (uint8_t axis = 0; axis < 3; ++axis) {
-      if (vertex & (1 << axis)) continue;
-      const Point &a = points[vertex], &b = points[vertex | (1 << axis)];
-      const uint8_t light = scale8_video(brightness, uint8_t(176 - 22 * (a.depth + b.depth)));
-      CRGB color = colorMode == 1 ? solid :
-        (choice == 0 || colorMode == 2 ? CRGB(CHSV(axis * 42 + (colorMode == 2 ? phase >> 8 : 0), 205, 255)) : ColorFromPalette(colors, axis * 62 + 20));
-      color.nscale8_video(light);
-      const uint16_t steps = 1 + uint16_t(2 * max(fabsf(b.x - a.x), fabsf(b.y - a.y)));
-      for (uint16_t step = 0; step <= steps; ++step) {
-        const float fraction = float(step) / steps;
-        drawPixelXYF(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction, color);
+      const uint8_t bit = 1 << axis;
+      if (vertex & bit) continue;
+      const uint8_t next = vertex | bit;
+      const Edge edge = {vertex, next, axis, points[vertex].depth + points[next].depth};
+      // Draw the far edges first so nearer edges stay distinct at intersections.
+      uint8_t pos = count++;
+      while (pos && edges[pos - 1].depth < edge.depth) {
+        edges[pos] = edges[pos - 1];
+        --pos;
       }
+      edges[pos] = edge;
     }
+  }
+  for (const auto &edge : edges) {
+    const Point &a = points[edge.from], &b = points[edge.to];
+    const uint8_t depthLight = constrain(int(153 - 46 * edge.depth), 35, 255);
+    const uint8_t light = scale8_video(brightness, depthLight);
+    CRGB color = colorMode == 1 ? solid :
+      (choice == 0 || colorMode == 2 ? CRGB(CHSV(edge.axis * 42 + (colorMode == 2 ? phase >> 8 : 0), 205, 255)) :
+                                      ColorFromPalette(colors, edge.axis * 62 + 20));
+    color.nscale8_video(light);
+    drawLine(lroundf(a.x), lroundf(a.y), lroundf(b.x), lroundf(b.y), color);
   }
 }
 
