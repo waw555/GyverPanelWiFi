@@ -1,7 +1,7 @@
 #pragma once
 static const char PANEL_WEB[] PROGMEM = R"PANEL(
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GyverPanelWiFi</title>
+<title>Gyver LED Panel WiFi</title>
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101419;color:#eef2f8;--surface:#191f28;--line:#364151;--accent:#92e5c7;--muted:#aebdcd}
 *{box-sizing:border-box}body{max-width:980px;margin:auto;padding:24px clamp(14px,4vw,36px) calc(106px + env(safe-area-inset-bottom))}h1{font-size:clamp(1.8rem,5vw,2.7rem);margin:0;letter-spacing:-.04em}h2{font-size:1.15rem;margin:0 0 14px}p{margin:.5rem 0;color:var(--muted)}
@@ -11,7 +11,7 @@ input[type=range]{width:100%;padding:0;accent-color:var(--accent);min-height:30p
 input[type=checkbox]{min-height:0;accent-color:var(--accent);width:1.1em;height:1.1em;vertical-align:middle}
 input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var(--accent);color:#132820;font-weight:650}button:disabled{opacity:.55}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}output{color:var(--accent)}summary{cursor:pointer;font-weight:650;padding:10px 0}details+details{border-top:1px solid var(--line)}
-#message{min-height:1.5em;color:#e8c799}#gamesView .row{justify-content:center}.arrows{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}.arrows button{min-height:56px;font-size:1.15rem}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel-header{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 16px;align-items:center}.panel-header p{margin:0;text-align:right;font-size:.875rem;overflow-wrap:anywhere}#message{color:#e8c799}#message:empty{display:none}#gamesView .row{justify-content:center}.arrows{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}.arrows button{min-height:56px;font-size:1.15rem}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #settingsView section>form,#wallForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:4px 16px}
 #settingsView section>form>button,#wallForm>button{justify-self:start;align-self:end;margin-top:8px}
 #settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
@@ -43,7 +43,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 #settingsView .row>label{flex-basis:100%}
 #settingsView .preference-block{margin:0}
 </style>
-<h1>GyverPanelWiFi</h1><p id="identity">Подключение…</p><p id="message" role="status"></p>
+<header class="panel-header"><h1>Gyver LED Panel WiFi</h1><div><p id="identity">Подключение…</p><p id="message" role="status"></p></div></header>
 <main>
 <div id="effectsView">
 <section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary" disabled>Включить</button><button id="previousEffect" disabled>Предыдущий</button><button id="nextEffect" disabled>Следующий</button></div></div>
