@@ -270,6 +270,19 @@ void loadSettings() {
       }
     }
 
+    // The vacant slot formerly held the 3D crystal.
+    if (!(EEPROMread(effectSettingsAddress(MC_FIREWORKS_VOLLEY) + 1) & FIREWORKS_SLOT_MARKER)) {
+      putEffectParams(MC_FIREWORKS_VOLLEY, defaultEffectSpeed(MC_FIREWORKS_VOLLEY), false, false, false,
+                      defaultEffectDensity(MC_FIREWORKS_VOLLEY), defaultEffectStyle(MC_FIREWORKS_VOLLEY),
+                      defaultEffectContrast(MC_FIREWORKS_VOLLEY));
+      for (uint16_t address : {35, 38, 163, 166, 243, 248}) {
+        if (EEPROMread(address) == MC_FIREWORKS_VOLLEY + 1) EEPROMwrite(address, uint8_t(-3));
+      }
+      if (EEPROMread(22) == MC_FIREWORKS_VOLLEY) EEPROMwrite(22, MC_DAWN_ALARM);
+      if (EEPROMread(29) == MC_FIREWORKS_VOLLEY) EEPROMwrite(29, MC_CLOCK);
+      saveSettings();
+    }
+
     // Give previously unused controls defaults without overwriting existing effect settings.
     for (uint8_t effect : {MC_MAP_TWINKLE, MC_MATRIX_COLOR_WAVE, MC_PLANET_ORBITS}) {
       const uint16_t address = effectSettingsAddress(effect);
@@ -768,6 +781,7 @@ void putEffectParams(uint8_t effect, uint8_t spd, bool use, bool use_text_overla
   if (use)               value |= 0x01;
   if (use_text_overlay)  value |= 0x02;
   if (use_clock_overlay) value |= 0x04;
+  if (effect == MC_FIREWORKS_VOLLEY) value |= FIREWORKS_SLOT_MARKER;
   // Bit 7 records initialization of the controls introduced in v1.16.43.
   if (effect == MC_MAP_TWINKLE || effect == MC_MATRIX_COLOR_WAVE || effect == MC_PLANET_ORBITS) value |= 0x80;
   

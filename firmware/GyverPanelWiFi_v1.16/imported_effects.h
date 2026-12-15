@@ -182,44 +182,37 @@ struct ImportedParticle {
   }
 };
 
-// 68/69 «Салют XY» (MC_FIREWORKS_XY).
-// Салют с запуском и разлётом искр по логическим координатам.
-// Скорость меняет шаг кадров; траектория, сила и цвет задаются алгоритмом.
-void fireworksXYRoutine(bool glitter) {
-  static ImportedParticle shell;
-  static ImportedParticle sparks[12];
-  static uint16_t launchCountdown;
-  if (loadingFlag) {
-    loadingFlag = false;
-    shell.active = false;
-    for (auto& spark : sparks) spark.active = false;
-    launchCountdown = 0;
-  }
+constexpr uint8_t FIREWORKS_SPARKS = 12;
 
+static ImportedParticle launchFirework(int32_t x, uint8_t hue) {
+  return {x, 0, int16_t(random8(25) - 12),
+          int16_t(sqrtf(6.0f * 256 * max(1, pHEIGHT - 2)) * (random8(78, 99) / 100.0f)),
+          CHSV(hue, 240, 200), true};
+}
+
+static void drawFireworkBackground() {
   fill_solid(leds, NUM_LEDS, CRGB(0, 0, 2));
   leds[random16(NUM_LEDS)] = CRGB(2, 0, 2);
-  if (shell.active) {
-    shell.x += shell.vx;
-    shell.y += shell.vy;
-    shell.vy -= 3;
-    if (shell.vy <= 0) {
-      shell.active = false;
-      const uint8_t count = random8(6, 13);
-      for (uint8_t i = 0; i < count; ++i) {
-        sparks[i] = {shell.x, shell.y, int16_t(random16(301) - 150),
-                     int16_t(random16(241) - 80), shell.color, true};
-      }
+}
+
+static void stepFireworkShell(ImportedParticle &shell, ImportedParticle *sparks) {
+  shell.x += shell.vx;
+  shell.y += shell.vy;
+  shell.vy -= 3;
+  if (shell.vy <= 0) {
+    shell.active = false;
+    const uint8_t count = random8(6, FIREWORKS_SPARKS + 1);
+    for (uint8_t i = 0; i < count; ++i) {
+      sparks[i] = {shell.x, shell.y, int16_t(random16(301) - 150),
+                   int16_t(random16(241) - 80), shell.color, true};
     }
-    shell.plot();
-  } else if (launchCountdown != 0) {
-    --launchCountdown;
-  } else {
-    shell = {int32_t(pWIDTH - 1) * 128, 0, int16_t(random8(25) - 12),
-             int16_t(sqrtf(6.0f * 256 * max(1, pHEIGHT - 2)) * (random8(78, 99) / 100.0f)),
-             CHSV(random8(), 240, 200), true};
-    launchCountdown = random16(60, 200);
   }
-  for (auto& spark : sparks) {
+  shell.plot();
+}
+
+static void stepFireworkSparks(ImportedParticle *sparks, bool glitter) {
+  for (uint8_t i = 0; i < FIREWORKS_SPARKS; ++i) {
+    auto &spark = sparks[i];
     if (!spark.active) continue;
     spark.x += spark.vx;
     spark.y += spark.vy;
@@ -232,6 +225,81 @@ void fireworksXYRoutine(bool glitter) {
     if (glitter && spark.active && random8(12) == 0) {
       importedAddPixel(spark.x >> 8, spark.y >> 8, CRGB(255, 245, 220));
     }
+  }
+}
+
+// «Салют» и «Салют 2»: одна ракета. Версия 2 оставляет падающие блестящие искры.
+void fireworksXYRoutine(bool glitter) {
+  static ImportedParticle shell;
+  static ImportedParticle sparks[FIREWORKS_SPARKS];
+  static uint16_t launchCountdown;
+  if (loadingFlag) {
+    loadingFlag = false;
+    shell.active = false;
+    for (auto& spark : sparks) spark.active = false;
+    launchCountdown = 0;
+  }
+  drawFireworkBackground();
+  if (shell.active) {
+    stepFireworkShell(shell, sparks);
+  } else if (launchCountdown) {
+    --launchCountdown;
+  } else {
+    const uint8_t hue = random8();
+    shell = launchFirework(int32_t(pWIDTH - 1) * 128, hue);
+    launchCountdown = random16(60, 200);
+  }
+  stepFireworkSparks(sparks, glitter);
+}
+
+static uint8_t fireworksVolleyLimit() {
+  return EEPROMread(effectSettingsAddress(MC_FIREWORKS_VOLLEY) + 1) & 0x08 ? 3 : 4;
+}
+
+static uint8_t fireworksPause(uint8_t value) {
+  return constrain(value, FIREWORKS_MIN_TENTHS, FIREWORKS_MAX_TENTHS);
+}
+
+// «Фейерверк»: ракеты стартуют вместе, затем следует случайная пауза.
+// P1/P2 — нижняя/верхняя границы паузы в десятых долях секунды.
+static void fireworksVolleyRoutine() {
+  static ImportedParticle shells[4], sparks[4][FIREWORKS_SPARKS];
+  static uint32_t pauseStarted;
+  static uint16_t pauseMs;
+  static bool flying;
+  if (loadingFlag) {
+    loadingFlag = false;
+    for (auto &shell : shells) shell.active = false;
+    for (auto &burst : sparks) for (auto &spark : burst) spark.active = false;
+    pauseMs = 0;
+    flying = false;
+  }
+
+  drawFireworkBackground();
+  const uint32_t now = millis();
+  if (!flying && (!pauseMs || now - pauseStarted >= pauseMs)) {
+    const uint8_t count = random8(1, fireworksVolleyLimit() + 1);
+    const uint8_t hue = random8();
+    const int32_t width = int32_t(pWIDTH - 1) * 256;
+    for (uint8_t i = 0; i < count; ++i) {
+      const int32_t x = width * (i * 256U + random8(60, 196)) / (count * 256U);
+      shells[i] = launchFirework(x, hue + i * 57);
+    }
+    flying = true;
+  }
+
+  bool active = false;
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (shells[i].active) stepFireworkShell(shells[i], sparks[i]);
+    active |= shells[i].active;
+    stepFireworkSparks(sparks[i], true);
+  }
+  if (flying && !active) {
+    const uint8_t first = fireworksPause(getEffectScaleParamValue(MC_FIREWORKS_VOLLEY));
+    const uint8_t second = fireworksPause(getEffectScaleParamValue2(MC_FIREWORKS_VOLLEY));
+    pauseMs = random16(uint16_t(min(first, second)) * 100, uint16_t(max(first, second)) * 100 + 1);
+    pauseStarted = now;
+    flying = false;
   }
 }
 

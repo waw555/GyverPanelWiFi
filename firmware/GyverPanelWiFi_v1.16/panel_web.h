@@ -25,7 +25,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 .timing-row{display:grid;grid-template-columns:6.25rem 7rem minmax(0,1fr);align-items:center;gap:8px}
 .timing-row>select,.timing-row>input{width:100%;min-width:0}
 .timing-row.solar>select{grid-column:2/-1}
-.alarm-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:6px 16px;margin-bottom:14px}
+.alarm-days{display:grid;gap:6px;margin-bottom:14px}
 .alarm-fields{display:grid;gap:6px;margin-bottom:14px}
 .alarm-fields label,.alarm-day label{margin:0}
 .alarm-fields label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
@@ -362,6 +362,36 @@ function show(s){
     function updateGrid(){gridColor.hidden=gridLight.hidden=grid.value!=='1';}
     updateGrid();
     param('style',s.styleControl,'Длина послесвечения');
+  }
+  else if('fireworksLimit' in s){
+    effectChoice('Максимум ракет за залп',[[3,'3'],[4,'4']],s.fireworksLimit,
+      n=>(settings.colorChange ||= {}).fireworksLimit=n);
+    const limits=['density','style'].map((key,i)=>{
+      const label=document.createElement('label'), title=document.createElement('span');
+      const output=document.createElement('output'), input=document.createElement('input');
+      title.textContent=i?'Максимальная пауза':'Минимальная пауза';
+      label.className='percent-slider';input.type='range';input.min=2;input.max=80;
+      input.value=settings[key];input.setAttribute('aria-label',title.textContent);
+      label.append(title,output,input);$('knobs').append(label);
+      return {key,input,output};
+    });
+    function update(){
+      for(const {key,input,output} of limits){
+        settings[key]=+input.value;
+        output.value=(settings[key]/10).toFixed(1).replace('.',',')+' с';
+        input.setAttribute('aria-valuetext',output.value);
+      }
+    }
+    limits[0].input.oninput=()=>{
+      if(+limits[0].input.value>+limits[1].input.value)limits[1].input.value=limits[0].input.value;
+      update();
+    };
+    limits[1].input.oninput=()=>{
+      if(+limits[1].input.value<+limits[0].input.value)limits[0].input.value=limits[1].input.value;
+      update();
+    };
+    limits[1].input.value=Math.max(+limits[0].input.value,+limits[1].input.value);
+    update();
   }
   else if('ecgPulses' in s){
     const pulses=effectChoice('Количество импульсов',[[1,'1'],[2,'2'],[0,'Авто']],s.ecgPulses,

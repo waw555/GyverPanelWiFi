@@ -107,7 +107,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 // Пустые позиции сохраняют номера удалённых эффектов в EEPROM и протоколе.
 #define IMPORTED_EFFECT_NAMES "Цирковая вывеска,Цветовые волны,Ёлочка,Теннис,Диско-стробоскоп," \
   "Салют,Карта мерцания,Сегментная вывеска,Пульс палитр,Переход палитр," \
-  "Неоновый тор 3D,,Кардиограмма 3,Салют 3,Аплодисменты"
+  "Неоновый тор 3D,Фейерверк,Кардиограмма 3,Салют 3,Аплодисменты"
 
 #define MATRIX_EFFECT_NAMES "Стая с притяжением,Взрыв стаи,Орбита искр,Прыгающие шарики," \
   "Фонтан стаи,Искажение волн,Два центра притяжения,Стая в движущемся окне," \
@@ -224,7 +224,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
 #define MC_PALETTE_BEAT                 (MC_BRIAN_RAINBOW + 9)
 #define MC_PALETTE_CROSSFADE            (MC_BRIAN_RAINBOW + 10)
 #define MC_NEON_TORUS                (MC_BRIAN_RAINBOW + 11)
-#define MC_CRYSTAL_3D               (MC_BRIAN_RAINBOW + 12)
+#define MC_FIREWORKS_VOLLEY               (MC_BRIAN_RAINBOW + 12)
 #define MC_CARDIOGRAM_LEGACY        (MC_BRIAN_RAINBOW + 13)
 #define MC_FIREWORKS_2025               (MC_BRIAN_RAINBOW + 14)
 #define MC_APPLAUSE                     (MC_BRIAN_RAINBOW + 15)
@@ -273,6 +273,8 @@ constexpr uint8_t AIRCRAFT_AUTO = 8;
 #define MC_MATRIX_LEGACY (MC_AIRPLANE + 1)
 #define MC_FIREWORKS_GLITTER (MC_MATRIX_LEGACY + 1)
 #define MAX_EFFECT (MC_FIREWORKS_GLITTER + 1)
+constexpr uint8_t FIREWORKS_SLOT_MARKER = 0x80;
+constexpr uint8_t FIREWORKS_MIN_TENTHS = 2, FIREWORKS_MAX_TENTHS = 80;
 constexpr uint8_t WALL_OFF = 0, WALL_LEADER = 1, WALL_FOLLOWER = 2;
 constexpr uint8_t WALL_MAX_WIDTH = 32;
 constexpr uint16_t WALL_MAX_PIXELS = 384;
@@ -299,7 +301,7 @@ constexpr uint16_t effectSettingsAddress(uint8_t effect) {
 void mapTwinkleRoutineRelease();
 
 inline bool removedEffect(int effect) {
-  return effect == MC_CRYSTAL_3D;
+  return effect < 0 || effect >= MAX_EFFECT;
 }
 
 inline bool isImportedEffect(uint8_t effect) {
@@ -312,7 +314,7 @@ inline bool isNewPanelEffect(int effect) {
 }
 
 inline bool defaultEffectUsage(uint8_t effect) {
-  return !removedEffect(effect) && effect != MC_DISCO_STROBE && effect != MC_MARQUEE_OVERLAY;
+  return !removedEffect(effect) && effect != MC_DISCO_STROBE && effect != MC_MARQUEE_OVERLAY && effect != MC_FIREWORKS_VOLLEY;
 }
 
 #define MAX_SPEC_EFFECT         11         // количество эффектов быстрого доступа определенных в прошивке -> 0..10

@@ -5,7 +5,7 @@ constexpr uint8_t EFFECT_SYNC_SNAPSHOT = 1, EFFECT_SYNC_ACK = 2;
 
 static WiFiUDP effectSyncRx, effectSyncTx;
 static bool effectSyncListening, effectSyncRequested, effectSyncPending;
-static uint8_t effectSyncPacket[EFFECT_SYNC_HEADER + 121 * 5];
+static uint8_t effectSyncPacket[EFFECT_SYNC_HEADER + (MAX_EFFECT + 1 - USE_SD) * 5];
 static uint8_t effectSyncIncoming[sizeof(effectSyncPacket)];
 static uint32_t effectSyncSession, effectSyncRevision, effectSyncHash, effectSyncCheckAt;
 static uint32_t effectSyncSentAt, effectSyncSnapshotAt, effectSyncReceivedSession, effectSyncReceivedRevision;
@@ -88,6 +88,7 @@ static bool applyEffectSnapshot(const uint8_t *packet, size_t size) {
     const uint8_t effect = id >= 62 ? id + USE_SD - hasSD : id;
     const uint16_t address = effectSettingsAddress(effect);
     const uint8_t *entry = packet + EFFECT_SYNC_HEADER + size_t(id) * 5;
+    if (effect == MC_FIREWORKS_VOLLEY && !(entry[1] & FIREWORKS_SLOT_MARKER)) continue;
     for (uint8_t field = 0; field < 5; ++field) {
       if (EEPROMread(address + field) == entry[field]) continue;
       EEPROMwrite(address + field, entry[field]);

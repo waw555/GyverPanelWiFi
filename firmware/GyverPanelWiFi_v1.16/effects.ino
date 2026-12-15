@@ -472,7 +472,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_MATRIX_ROTATING_DUAL: case MC_MATRIX_SWIRLING: case MC_MATRIX_MAGMA:
     case MC_MATRIX_AURORA_WAVE: case MC_MATRIX_CARDIOGRAM: case MC_CARDIOGRAM_LEGACY:
       return 255 - effectPercent(50);
-    case MC_FIREWORKS_GLITTER: return 255 - effectPercent(30);
+    case MC_FIREWORKS_GLITTER: case MC_FIREWORKS_VOLLEY: return 255 - effectPercent(30);
     case MC_MATRIX_COLOR_WAVE: return 255 - effectPercent(60);
     case MC_MATRIX_DUAL_ATTRACT: return 255 - effectPercent(20);
     case MC_MATRIX_GRAVITY_FIREBALL: case MC_MATRIX_BUBBLES: case MC_MATRIX_COLOR_BUBBLES: return 255 - effectPercent(10);
@@ -499,7 +499,7 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_NEON_WAVE) return 133;
   if (mode == MC_CARDIOGRAM_LEGACY || isNewPanelEffect(mode) || (mode >= MC_CUBE_3D && mode <= MC_AIRPLANE)) return 133;
   if (mode == MC_STARS2) return 157;
-  if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER) return 255;
+  if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER || mode == MC_FIREWORKS_VOLLEY) return 255;
   if ((mode >= MC_BALL && mode <= MC_TRAFFIC) ||
       (mode >= MC_DAWN_ALARM && mode <= MC_CARDIOGRAM_SWEEP) || mode == MC_MATRIX_LEGACY) return 133;
   return 128;
@@ -525,12 +525,14 @@ uint8_t defaultEffectDensity(uint8_t mode) {
     case MC_NOISE_OCEAN: case MC_LIGHTERS: return effectPercent(20);
     case MC_FIRE: case MC_AIRPLANE: return 0;
     case MC_TRAIN: case MC_PLANET_ORBITS: case MC_MATRIX_COLOR_WAVE: return 128;
+    case MC_FIREWORKS_VOLLEY: return 8;
     case MC_CARDIOGRAM_SWEEP: return 255;
     default: return 50;
   }
 }
 
 uint8_t defaultEffectStyle(uint8_t mode) {
+  if (mode == MC_FIREWORKS_VOLLEY) return 25;
   if (mode == MC_MAP_TWINKLE) return 128;
   if (mode == MC_MATRIX_COLOR_WAVE) return 128;
   if (mode == MC_ANALYZER) return 4;
@@ -4657,6 +4659,7 @@ void processImportedEffect(uint8_t mode) {
     case MC_COLOR_WAVES: paletteWavesRoutine(); break;
     case MC_DISCO_STROBE: discoPaletteRoutine(); break;
     case MC_FIREWORKS_XY: fireworksXYRoutine(false); break;
+    case MC_FIREWORKS_VOLLEY: fireworksVolleyRoutine(); break;
     case MC_MAP_TWINKLE: mapTwinkleRoutine(); break;
     case MC_MARQUEE_OVERLAY: marqueeOverlayRoutine(); break;
     case MC_PALETTE_BEAT: paletteBeatRoutine(); break;

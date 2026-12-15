@@ -51,6 +51,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_NOISE_ZEBRA: case MC_NOISE_FOREST: case MC_NOISE_OCEAN: case MC_LIGHTERS:
       return second ? getParam2ForMode(effect) : String(F("Заполнение"));
     case MC_FIRE: case MC_SLIDE: case MC_FIREWORKS_GLITTER: return F("X");
+    case MC_FIREWORKS_VOLLEY: return second ? F("Максимальная пауза") : F("Минимальная пауза");
     case MC_STARS2: return second ? getParam2ForMode(effect) : String(F("X"));
     case MC_CYCLON: return second ? getParam2ForMode(effect) : String(F("Скорость затухания"));
     case MC_RAIN: return second ? F("X") : F("Вероятность ливня");
@@ -141,6 +142,7 @@ static void panelSettings(uint8_t effect) {
   doc["contrast"] = getEffectContrast(effect);
   const uint8_t density = getScaleForEffect(effect);
   doc["density"] = density;
+  if (effect == MC_FIREWORKS_VOLLEY) doc["fireworksLimit"] = fireworksVolleyLimit();
   if (effect == MC_PLANET_ORBITS) doc["orbitPlanets"] = orbitPlanetCount(density);
   if (effect == MC_CARDIOGRAM_LEGACY) doc["pause"] = cardiogramPauseSeconds(CARDIOGRAM_LEGACY_PAUSE_ADDR);
   if (effect == MC_COLOR_PINWHEEL) {
@@ -312,6 +314,7 @@ void resetPanelEffect(uint8_t effect) {
     EEPROMwrite(LAMP_COLOR_SPEED_ADDR, DEFAULT_LAMP_COLOR_SPEED + 1);
   }
   if (effect == MC_AIRPLANE) setPanelAircraftDirection(0);
+  if (effect == MC_FIREWORKS_VOLLEY) setReferenceEffectOption(effect, 3, 0);
   if (effect == MC_COLOR_PINWHEEL || effect == MC_RAINBOW_RIBBON) setReferenceEffectOption(effect, 3, 0);
   if (effect == MC_RAINBOW_RIBBON) setReferenceEffectOption(effect, 5, 0);
   if (effect == MC_TRAIN) savePanelEffectFlags(panelEffectFlags() & ~TRAIN_RGB);
@@ -971,6 +974,13 @@ static void panelWrite() {
         panelError(400, "Invalid effect settings");
         return;
       }
+      const int fireworksLimit = panelNumber("fireworksLimit", 4);
+      if ((panelHttp.hasArg("fireworksLimit") && (effect != MC_FIREWORKS_VOLLEY || fireworksLimit < 3)) ||
+          (effect == MC_FIREWORKS_VOLLEY &&
+           (density < FIREWORKS_MIN_TENTHS || style > FIREWORKS_MAX_TENTHS || density > style))) {
+        panelError(400, "Недопустимый диапазон паузы или число ракет");
+        return;
+      }
       long clockColor = -1;
       if (panelHttp.hasArg("clockColor") && (effect != MC_CLOCK ||
           !panelInteger(panelHttp.arg("clockColor"), clockColor) || clockColor < 0 || clockColor > 0xFFFFFF)) {
@@ -1145,6 +1155,7 @@ static void panelWrite() {
       if (clockOverlay >= 0) set_EffectClockOverlayUsage(effect, clockOverlay);
       if (aircraftDirection >= 0) setPanelAircraftDirection(aircraftDirection);
       if (pinwheelAuto >= 0) setReferenceEffectOption(effect, 3, pinwheelAuto);
+      if (fireworksLimit >= 3) setReferenceEffectOption(effect, 3, fireworksLimit == 3);
       if (ribbonOrientation >= 0) setReferenceEffectOption(effect, 3, ribbonOrientation);
       if (ribbonMovement >= 0) setReferenceEffectOption(effect, 5, ribbonMovement);
       set_EffectSpeed(effect, 255 - speed);
