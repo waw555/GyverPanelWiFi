@@ -65,7 +65,8 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_TENNIS_DEMO: return second ? F("Оттенок ракеток") : F("Размер ракеток");
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: return F("X");
-    case MC_CUBE_3D: case MC_NEON_WAVE: case MC_MATRIX_SPIRAL_ORBITS: return F("X");
+    case MC_CUBE_3D: case MC_NEON_WAVE: return F("X");
+    case MC_MATRIX_SPIRAL_ORBITS: return second ? F("L>0>По часовой,Против часовой,Авто") : F("X");
     case MC_PALETTE_BEAT:
       return second ? F("L>0>Красный,Синий,Зелёный,Фиолетовый,Оранжевый,Бирюзовый,Авто") : F("X");
     case MC_MAP_TWINKLE: return second ? F("Яркость элементов") : F("X");
@@ -86,7 +87,7 @@ String panelEffectControl(uint8_t effect, bool second) {
 static const __FlashStringHelper* panelStyleTitle(uint8_t effect) {
   switch (effect) {
     case MC_PALETTE_BEAT: return F("Цвет фона");
-    case MC_RAINBOW: case MC_PRIZMATA: return F("Направление");
+    case MC_RAINBOW: case MC_PRIZMATA: case MC_MATRIX_SPIRAL_ORBITS: return F("Направление");
     case MC_ARROWS: case MC_STARS: return F("Режим");
     case MC_IMAGE: return F("Анимация");
     case MC_STARS2: case MC_TRAFFIC: return F("Вариант");
@@ -203,7 +204,8 @@ static void panelSettings(uint8_t effect) {
   if (effect == MC_PATTERNS) doc["patternDirection"] = map8(density, 0, 4);
   if (effect == MC_RUBIK) doc["rubikSize"] = rubikSizeFromScale(density);
   doc["styleTitle"] = String(panelStyleTitle(effect));
-  doc["style"] = getScaleForEffect2(effect);
+  const uint8_t style = getScaleForEffect2(effect);
+  doc["style"] = effect == MC_MATRIX_SPIRAL_ORBITS && style > 2 ? 0 : style;
   doc["densityControl"] = panelEffectControl(effect, false);
   doc["styleControl"] = panelEffectControl(effect, true);
   panelJson(doc);
@@ -970,7 +972,8 @@ static void panelWrite() {
     } else {
       const int speed = panelNumber("speed", 255), contrast = panelNumber("contrast", 255);
       const int density = panelNumber("density", 255), style = panelNumber("style", 255);
-      if (speed < 0 || contrast < 10 || density < 0 || style < 0) {
+      if (speed < 0 || contrast < 10 || density < 0 || style < 0 ||
+          (effect == MC_MATRIX_SPIRAL_ORBITS && style > 2)) {
         panelError(400, "Invalid effect settings");
         return;
       }

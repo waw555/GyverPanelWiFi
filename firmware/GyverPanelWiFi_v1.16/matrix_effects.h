@@ -134,20 +134,31 @@ static MatrixPoint matrixFlockForce(uint8_t index, const MatrixParticle *previou
          separation * matrixSeparation;
 }
 
-static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) {
+static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center, bool entering) {
   static uint16_t spiralPhase;
   const uint8_t phase = mode == MC_MATRIX_SWIRLING ? spiralPhase >> 5 : elapsed / 24;
   if (mode == MC_MATRIX_SWIRLING) {
     if (elapsed < 25) spiralPhase = 0;
     spiralPhase += map8(255 - getEffectSpeedValue(mode), 8, 40);
   }
-  // 92/93 «Орбитальные частицы» (MC_MATRIX_ORBITS).
-  // Малые частицы движутся по орбитам вокруг центра.
-  // Скорость меняет частоту отрисовки; орбитальные фазы зависят от прошедшего времени.
+  // «Спираль»: P2 задаёт направление, в режиме «Авто» оно выбирается при входе.
   if (mode == MC_MATRIX_SPIRAL_ORBITS) {
+    static uint32_t lastTick;
+    static uint16_t rotation;
+    static bool autoReverse;
+    if (entering) {
+      lastTick = 0;
+      rotation = 0;
+      autoReverse = random8(2) != 0;
+    }
+    const uint8_t modeDirection = getEffectScaleParamValue2(mode);
+    const bool reverse = modeDirection == 1 || (modeDirection == 2 && autoReverse);
+    const uint32_t tick = elapsed / 16;
+    const uint16_t advance = (tick - lastTick) * (42 + uint16_t(255 - getEffectSpeedValue(mode)) * 278 / 255);
+    lastTick = tick;
+    rotation = reverse ? rotation - advance : rotation + advance;
     FastLED.clear();
     const float radius = min(center.x, center.y);
-    const uint16_t rotation = uint32_t(elapsed / 16) * (42 + uint16_t(255 - getEffectSpeedValue(mode)) * 278 / 255);
     for (float ring = 0; ring <= radius; ring += 0.125f) {
       const uint16_t angle = rotation + uint32_t(ring * 114688.0f / max(radius, 1.0f));
       const MatrixPoint direction = {sin16(angle) / 32768.0f, cos16(angle) / 32768.0f};
@@ -155,6 +166,7 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
     }
     return;
   }
+  // «Орбитальные частицы» движутся по орбитам вокруг центра.
   if (mode == MC_MATRIX_ORBITS) {
     FastLED.clear();
     const float radius = min(center.x, center.y);
@@ -388,7 +400,7 @@ static void matrixEffectsRoutine(uint8_t mode) {
   }
   if (mode == MC_MATRIX_DISTORTION || mode == MC_MATRIX_SWIRLING ||
       mode == MC_MATRIX_ORBITS || mode == MC_MATRIX_SPIRAL_ORBITS) {
-    matrixWaveFrame(mode, elapsed, center);
+    matrixWaveFrame(mode, elapsed, center, entering);
     return;
   }
 
