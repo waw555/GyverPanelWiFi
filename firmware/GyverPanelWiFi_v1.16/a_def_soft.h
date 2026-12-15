@@ -693,6 +693,15 @@ bool     AM3_running = false;               // Режим 3 по времени 
 uint8_t  AM3_hour = 0;                      // Режим 3 по времени - часы
 uint8_t  AM3_minute = 0;                    // Режим 3 по времени - минуты
 int8_t   AM3_effect_id = -3;                // Режим 3 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
+constexpr uint8_t EXTRA_SCHEDULE_SLOTS = 4;
+constexpr uint8_t WEB_SCHEDULE_SLOTS = 4 + EXTRA_SCHEDULE_SLOTS;
+struct ScheduleSlot {
+  uint8_t hour, minute;
+  int8_t effect;
+};
+ScheduleSlot extraSchedule[EXTRA_SCHEDULE_SLOTS] = {
+  {0, 0, -3}, {0, 0, -3}, {0, 0, -3}, {0, 0, -3}
+};
 bool     AM4_running = false;               // Режим 4 по времени - работает
 uint8_t  AM4_hour = 0;                      // Режим 4 по времени - часы
 uint8_t  AM4_minute = 0;                    // Режим 4 по времени - минуты

@@ -302,6 +302,7 @@ void process() {
       checkAutoMode2Time();
       checkAutoMode3Time();
       checkAutoMode4Time();
+      checkExtraScheduleTime();
       #if (USE_WEATHER == 1)
       checkAutoMode5Time();
       checkAutoMode6Time();

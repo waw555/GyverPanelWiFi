@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.46")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.47")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -149,7 +149,7 @@ void callback(char* topic, uint8_t* payload, uint32_t length) {
 void loadRadarSettings();
 
 void setup() {
-  #if (DEBUG_SERIAL == 1)
+  #if (PANEL_SERIAL_LOG == 1)
     Serial.begin(115200);
     Serial.println();
     Serial.print(F("[BOOT] setup entered at 115200: "));
@@ -245,6 +245,7 @@ void setup() {
   DEBUGLN(F("[BOOT] loading panel settings"));
   loadSettings();
   loadRadarSettings();
+  if (spiffs_ok) loadExtraSchedule();
 
   // -----------------------------------------  
   // Вывод основных возможностей: поддержка в прошивке - 
@@ -462,7 +463,7 @@ void setup() {
   });
 
   ArduinoOTA.onProgress([](uint32_t progress, uint32_t total) {
-    #if (DEBUG_SERIAL == 1)
+    #if (PANEL_SERIAL_LOG == 1)
     Serial.printf("Progress: %u%%\r", (progress / (total / 100)));
     #endif
   });
@@ -525,9 +526,9 @@ void setup() {
   setIdleTimer();
 }
 
+#if PANEL_SERIAL_LOG == 1
 // This command is accepted only from the local UART.
 static void pollWifiSerialDiagnostics() {
-#if DEBUG_SERIAL == 1
   static char command[sizeof("WIFI SHOW")];
   static uint8_t length;
   static bool overflow;
@@ -550,11 +551,13 @@ static void pollWifiSerialDiagnostics() {
       overflow = true;
     }
   }
-#endif
 }
+#endif
 
 void loop() {
-  pollWifiSerialDiagnostics();
+  #if PANEL_SERIAL_LOG == 1
+    pollWifiSerialDiagnostics();
+  #endif
   pollWiFiConnection();
   pollUdpAcks();
   pollPanelHttp();

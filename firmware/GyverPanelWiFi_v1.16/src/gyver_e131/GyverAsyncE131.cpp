@@ -18,6 +18,7 @@
 */
 
 #include "GyverAsyncE131.h"
+#include "../../serial_log.h"
 #include <string.h>
 
 const uint8_t ESPAsyncE131::ACN_ID[12] = { 0x41, 0x53, 0x43, 0x2d, 0x45, 0x31, 0x2e, 0x31, 0x37, 0x00, 0x00, 0x00 };
@@ -231,8 +232,9 @@ void ESPAsyncE131::parsePacket(AsyncUDPPacket _packet) {
     } else if (error == ERROR_IGNORE) {
         // Do nothing
     } else {
-        if (Serial)
-            dumpError(error);
+#if PANEL_SERIAL_LOG == 1
+        if (Serial) dumpError(error);
+#endif
         stats.packet_errors++;
     }
 }
@@ -243,6 +245,7 @@ void ESPAsyncE131::parsePacket(AsyncUDPPacket _packet) {
 //
 /////////////////////////////////////////////////////////
 
+#if PANEL_SERIAL_LOG == 1
 void ESPAsyncE131::dumpError(e131_error_t error) {
     switch (error) {
         case ERROR_ACN_ID:
@@ -271,3 +274,4 @@ void ESPAsyncE131::dumpError(e131_error_t error) {
             break;
     }
 }
+#endif

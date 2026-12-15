@@ -25,7 +25,8 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 .timing-row{display:grid;grid-template-columns:6.25rem 7rem minmax(0,1fr);align-items:center;gap:8px}
 .timing-row>select,.timing-row>input{width:100%;min-width:0}
 .timing-row.solar>select{grid-column:2/-1}
-.alarm-fields,.alarm-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:6px 16px;margin-bottom:14px}
+.alarm-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:6px 16px;margin-bottom:14px}
+.alarm-fields{display:grid;gap:6px;margin-bottom:14px}
 .alarm-fields label,.alarm-day label{margin:0}
 .alarm-fields label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
 .alarm-fields label:first-child{grid-column:1/-1;grid-template-columns:auto minmax(0,1fr)}
@@ -842,7 +843,7 @@ function timingForm(container,action){
 function renderSchedule(state,names){
   const {controls}=timingForm('schedulePreferences','schedule');
   controls.className='timing-list';
-  for(let i=1;i<=4;i++){
+  for(let i=1;i<=state.scheduleSlots;i++){
     const row=document.createElement('div'), label=document.createElement('span'), key='schedule'+i;
     row.className='timing-row';label.textContent='Режим '+i;
     row.append(label,timeInput(key+'Time',state[key+'Hour']*60+state[key+'Minute'],'Время режима '+i),

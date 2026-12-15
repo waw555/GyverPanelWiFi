@@ -63,6 +63,13 @@ def adapt_sketch(sketch, width, height, matrix_options):
             raise ValueError(f"ESP32 profile is missing {name}")
     hard.write_text(text[:start] + profile + text[end:], encoding="utf-8")
 
+    serial_log = sketch / "serial_log.h"
+    if serial_log.is_file():
+        # The virtual panel streams frames and receives commands over UART.
+        config = serial_log.read_text(encoding="utf-8")
+        config = re.sub(r"(?m)^(#define PANEL_SERIAL_LOG\s+)[01]\b", r"\g<1>1", config)
+        serial_log.write_text(config, encoding="utf-8")
+
     main = sketch / f"{sketch.name}.ino"
     text = main.read_text(encoding="utf-8")
     led_setup = (

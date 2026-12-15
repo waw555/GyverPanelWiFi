@@ -587,6 +587,13 @@ static void panelPreferences() {
 #define PANEL_READ(key, current, write, low, high) doc[key] = current;
   PANEL_PREFERENCES(PANEL_READ)
 #undef PANEL_READ
+  doc["scheduleSlots"] = WEB_SCHEDULE_SLOTS;
+  for (uint8_t i = 0; i < EXTRA_SCHEDULE_SLOTS; ++i) {
+    const String key = "schedule" + String(5 + i);
+    doc[key + "Hour"] = extraSchedule[i].hour;
+    doc[key + "Minute"] = extraSchedule[i].minute;
+    doc[key + "Effect"] = extraSchedule[i].effect;
+  }
   doc["ntpServer"] = ntpServerName;
   doc["ntpDefault"] = F(DEFAULT_NTP_SERVER);
   JsonArray times = doc["alarmTimes"].to<JsonArray>();
@@ -640,30 +647,30 @@ static bool panelScheduleEffect(const String &key, long &value) {
          (value <= 0 || !removedEffect(value - 1));
 }
 
-static bool panelSaveSchedule() {
+static int panelSaveSchedule() {
   long sunrise, sunset;
-  int times[4];
-  long effects[4];
-  if (!panelScheduleEffect("sunriseEffect", sunrise) || !panelScheduleEffect("sunsetEffect", sunset)) return false;
-  for (uint8_t i = 0; i < 4; ++i) {
+  ScheduleSlot slots[WEB_SCHEDULE_SLOTS];
+  if (!panelScheduleEffect("sunriseEffect", sunrise) || !panelScheduleEffect("sunsetEffect", sunset)) return 400;
+  for (uint8_t i = 0; i < WEB_SCHEDULE_SLOTS; ++i) {
     const String key = "schedule" + String(i + 1);
-    long time;
+    long time, effect;
     if (!panelInteger(panelHttp.arg(key + "Time"), time) || time < 0 || time >= 1440 ||
-        !panelScheduleEffect(key + "Effect", effects[i])) return false;
-    times[i] = time;
+        !panelScheduleEffect(key + "Effect", effect)) return 400;
+    slots[i] = {uint8_t(time / 60), uint8_t(time % 60), int8_t(effect)};
   }
+  if (!saveExtraSchedule(slots + 4)) return 500;
   set_dawn_effect_id(sunrise);
   set_dusk_effect_id(sunset);
 #define PANEL_APPLY_SLOT(n) \
-  set_AM##n##_hour(times[n - 1] / 60); \
-  set_AM##n##_minute(times[n - 1] % 60); \
-  set_AM##n##_effect_id(effects[n - 1]);
+  set_AM##n##_hour(slots[n - 1].hour); \
+  set_AM##n##_minute(slots[n - 1].minute); \
+  set_AM##n##_effect_id(slots[n - 1].effect);
   PANEL_APPLY_SLOT(1)
   PANEL_APPLY_SLOT(2)
   PANEL_APPLY_SLOT(3)
   PANEL_APPLY_SLOT(4)
 #undef PANEL_APPLY_SLOT
-  return true;
+  return commitPanelSettings() ? 200 : 500;
 }
 
 static bool panelSaveAlarm() {
@@ -871,12 +878,12 @@ static void panelWrite() {
     }
     return;
   } else if (action == "schedule" || action == "alarm") {
-    const bool saved = action == "schedule" ? panelSaveSchedule() : panelSaveAlarm();
-    if (!saved) {
-      panelError(400, "Проверьте время и настройки");
+    const int status = action == "schedule" ? panelSaveSchedule() :
+                       !panelSaveAlarm() ? 400 : commitPanelSettings() ? 200 : 500;
+    if (status != 200) {
+      panelError(status, status == 400 ? "Проверьте время и настройки" : "Не удалось сохранить настройки");
       return;
     }
-    saveSettings();
     panelHttp.send(200, "application/json", "{}");
     return;
   } else if (action == "stopAlarm") {

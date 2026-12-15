@@ -1337,7 +1337,7 @@ void stopAlarm() {
 // Проверка необходимости включения режима 1 по установленному времени
 // -3 - не используется; -2 - выключить матрицу; -1 - ночные часы; 0 - включить случайный с автосменой; 1 - номер режима из списка EFFECT_LIST
 void checkAutoMode1Time() {
-  if (AM1_effect_id <= -3 || AM1_effect_id >= MAX_EFFECT || !init_time) return;
+  if (AM1_effect_id <= -3 || AM1_effect_id > MAX_EFFECT || !init_time) return;
   
   hrs = hour();
   mins = minute();
@@ -1359,7 +1359,7 @@ void checkAutoMode1Time() {
 void checkAutoMode2Time() {
 
   // Действие отличается от "Нет действия" и время установлено?
-  if (AM2_effect_id <= -3 || AM2_effect_id >= MAX_EFFECT || !init_time) return;
+  if (AM2_effect_id <= -3 || AM2_effect_id > MAX_EFFECT || !init_time) return;
 
   // Если сработал будильник - рассвет - режим не переключать - остаемся в режиме обработки будильника
   if ((isAlarming || isAlarmActive) && !isAlarmStopped) return;
@@ -1382,7 +1382,7 @@ void checkAutoMode2Time() {
 // Проверка необходимости включения режима 1 по установленному времени
 // -3 - не используется; -2 - выключить матрицу; -1 - ночные часы; 0 - включить случайный с автосменой; 1 - номер режима из списка EFFECT_LIST
 void checkAutoMode3Time() {
-  if (AM3_effect_id <= -3 || AM3_effect_id >= MAX_EFFECT || !init_time) return;
+  if (AM3_effect_id <= -3 || AM3_effect_id > MAX_EFFECT || !init_time) return;
   
   hrs = hour();
   mins = minute();
@@ -1402,7 +1402,7 @@ void checkAutoMode3Time() {
 // Проверка необходимости включения режима 1 по установленному времени
 // -3 - не используется; -2 - выключить матрицу; -1 - ночные часы; 0 - включить случайный с автосменой; 1 - номер режима из списка EFFECT_LIST
 void checkAutoMode4Time() {
-  if (AM4_effect_id <= -3 || AM4_effect_id >= MAX_EFFECT || !init_time) return;
+  if (AM4_effect_id <= -3 || AM4_effect_id > MAX_EFFECT || !init_time) return;
   
   hrs = hour();
   mins = minute();
@@ -1423,7 +1423,7 @@ void checkAutoMode4Time() {
 // Проверка необходимости включения режима "Рассвет" по установленному времени
 // -3 - не используется; -2 - выключить матрицу; -1 - ночные часы; 0 - включить случайный с автосменой; 1 - номер режима из списка EFFECT_LIST
 void checkAutoMode5Time() {
-  if (dawn_effect_id <= -3 || dawn_effect_id >= MAX_EFFECT || !init_weather || useWeather == 0) return;
+  if (dawn_effect_id <= -3 || dawn_effect_id > MAX_EFFECT || !init_weather || useWeather == 0) return;
   
   hrs = hour();
   mins = minute();
@@ -1443,7 +1443,7 @@ void checkAutoMode5Time() {
 // Проверка необходимости включения режима "Закат" по установленному времени
 // -3 - не используется; -2 - выключить матрицу; -1 - ночные часы; 0 - включить случайный с автосменой; 1 - номер режима из списка EFFECT_LIST
 void checkAutoMode6Time() {
-  if (dusk_effect_id <= -3 || dusk_effect_id >= MAX_EFFECT || !init_weather || useWeather == 0) return;
+  if (dusk_effect_id <= -3 || dusk_effect_id > MAX_EFFECT || !init_weather || useWeather == 0) return;
   
   hrs = hour();
   mins = minute();
@@ -1463,6 +1463,23 @@ void checkAutoMode6Time() {
 
 // Выполнение включения режима 1,2,3,4,5,6 (amode) по установленному времени
 // -3 - не используется; -2 - выключить матрицу; -1 - ночные часы, 0 - включить случайный с автосменой; 1 - номер режима из списка EFFECT_LIST
+void checkExtraScheduleTime() {
+  static uint8_t firedMask;
+  if (!init_time) return;
+  const uint8_t hrs = hour(), mins = minute();
+  for (uint8_t i = 0; i < EXTRA_SCHEDULE_SLOTS; ++i) {
+    const auto &slot = extraSchedule[i];
+    const uint8_t flag = 1 << i;
+    if (slot.effect <= -3 || slot.hour != hrs || slot.minute != mins) {
+      firedMask &= ~flag;
+    } else if (!(firedMask & flag) && (!(isAlarming || isAlarmActive) || isAlarmStopped)) {
+      firedMask |= flag;
+      // Internal IDs 5 and 6 are reserved for sunrise and sunset.
+      SetAutoMode(i + 7);
+    }
+  }
+}
+
 void SetAutoMode(uint8_t amode) {
 
   uint8_t   AM_hour, AM_minute;
@@ -1474,9 +1491,13 @@ void SetAutoMode(uint8_t amode) {
     case 4:  AM_hour = AM4_hour;  AM_minute = AM4_minute;  AM_effect_id = AM4_effect_id;  break;
     case 5:  AM_hour = dawn_hour; AM_minute = dawn_minute; AM_effect_id = dawn_effect_id; break;
     case 6:  AM_hour = dusk_hour; AM_minute = dusk_minute; AM_effect_id = dusk_effect_id; break;
-    default: return;
+    default:
+      if (amode < 7 || amode >= 7 + EXTRA_SCHEDULE_SLOTS) return;
+      const auto &slot = extraSchedule[amode - 7];
+      AM_hour = slot.hour; AM_minute = slot.minute; AM_effect_id = slot.effect;
+      break;
   }
-  
+
   bool   no_action = false;
   
   String text = F("Авторежим ");
@@ -1486,7 +1507,7 @@ void SetAutoMode(uint8_t amode) {
   else if (amode == 6)    
     mode_name = F("'Закат'");
   else  
-    mode_name = String(amode);
+    mode_name = String(amode >= 7 ? amode - 2 : amode);
     
   text += mode_name + F(" [") + padNum(AM_hour,2) + ":" + padNum(AM_minute,2) + F("] - ");
 
@@ -1499,7 +1520,7 @@ void SetAutoMode(uint8_t amode) {
   //     1 и далее - эффект из EFFECT_LIST по списку
 
   // включить указанный режим
-  if (ef <= -3 || ef >= MAX_EFFECT) {
+  if (ef <= -3 || (ef > 0 && removedEffect(ef - 1))) {
     no_action = true;
     text += F("нет действия");
   } else if (ef == -2) {

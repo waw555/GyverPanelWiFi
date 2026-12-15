@@ -1416,6 +1416,46 @@ void putAM4minute(uint8_t minute) {
   }
 }
 
+void loadExtraSchedule() {
+  File file = LittleFS.open("/schedule.cfg", "r");
+  uint8_t data[1 + EXTRA_SCHEDULE_SLOTS * 3];
+  if (!file || file.size() != sizeof(data) || file.read(data, sizeof(data)) != sizeof(data) || data[0] != 1) return;
+  for (uint8_t i = 0; i < EXTRA_SCHEDULE_SLOTS; ++i) {
+    const uint8_t *entry = data + 1 + i * 3;
+    const int8_t effect = entry[2];
+    if (entry[0] < 24 && entry[1] < 60 && effect >= -3 &&
+        (effect <= 0 || !removedEffect(effect - 1))) {
+      extraSchedule[i] = {entry[0], entry[1], effect};
+    }
+  }
+}
+
+bool saveExtraSchedule(const ScheduleSlot *slots) {
+  uint8_t data[1 + EXTRA_SCHEDULE_SLOTS * 3] = {1};
+  bool changed = false;
+  for (uint8_t i = 0; i < EXTRA_SCHEDULE_SLOTS; ++i) {
+    const auto &slot = slots[i];
+    const auto &old = extraSchedule[i];
+    uint8_t *entry = data + 1 + i * 3;
+    entry[0] = slot.hour;
+    entry[1] = slot.minute;
+    entry[2] = uint8_t(slot.effect);
+    changed |= slot.hour != old.hour || slot.minute != old.minute || slot.effect != old.effect;
+  }
+  if (!changed) return true;
+  if (!spiffs_ok) return false;
+  File file = LittleFS.open("/schedule.tmp", "w");
+  if (!file) return false;
+  const bool written = file.write(data, sizeof(data)) == sizeof(data);
+  file.close();
+  if (!written || !LittleFS.rename("/schedule.tmp", "/schedule.cfg")) {
+    LittleFS.remove("/schedule.tmp");
+    return false;
+  }
+  memcpy(extraSchedule, slots, sizeof(extraSchedule));
+  return true;
+}
+
 int8_t getAM4effect() {
   int8_t value = (int8_t)EEPROMread(166);
   if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
