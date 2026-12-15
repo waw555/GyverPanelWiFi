@@ -2444,57 +2444,67 @@ void paletteRoutineRelease() {
 
 // ****************************** ANALYZER *****************************
 
-// 32/32 «Спектрум» (MC_ANALYZER).
-// Пять смежных столбцов без микрофона, 2–5 зелёных строк по высоте.
-// P2 — режим визуализации или случайный выбор при запуске.
+// «Спектрум»: один столбец на каждый X, классические цвета и красные пики.
+// P1 — 2–5 зелёных строк. P2 — режим визуализации или выбор при запуске.
 void analyzerRoutine() {
-  static uint16_t levels[5];
-  static uint8_t peaks[5], musicTargets[5];
-  static uint16_t tick = 0;
+  struct SpectrumColumn {
+    uint16_t level;
+    uint8_t peak, hold;
+  };
+  static SpectrumColumn columns[UINT8_MAX];
+  static uint32_t lastFall;
+  static uint16_t tick;
   static uint8_t autoStyle;
+  const uint32_t now = millis();
+  constexpr uint8_t fallInterval = 50;
+  constexpr uint8_t peakHold = 1000 / fallInterval;
   if (loadingFlag) {
     loadingFlag = false;
-    memset(levels, 0, sizeof(levels));
-    memset(peaks, 0, sizeof(peaks));
+    memset(columns, 0, sizeof(columns));
     autoStyle = random8(4);
     tick = 0;
+    lastFall = now;
   }
   ++tick;
+  if (!pWIDTH || !pHEIGHT) return;
+  const uint32_t fallSteps = (now - lastFall) / fallInterval;
+  lastFall += fallSteps * fallInterval;
   const uint8_t greenRows = map8(getEffectScaleParamValue(MC_ANALYZER), 2, 5);
-  const uint8_t bars = min(pWIDTH, uint8_t(5));
   const uint8_t configuredStyle = getEffectScaleParamValue2(MC_ANALYZER);
   const uint8_t style = configuredStyle < 4 ? configuredStyle : autoStyle;
-  const uint8_t brightness = 255;
+  const uint8_t ceiling = pHEIGHT - 1;
+  const uint16_t musicRange = min(255, pHEIGHT + pHEIGHT / 4);
+  const uint8_t yellowLimit = uint16_t(pHEIGHT) * 9 / 16;
+  const uint8_t orangeLimit = uint16_t(pHEIGHT) * 13 / 16;
   FastLED.clear();
-  for (uint8_t bar = 0; bar < bars; ++bar) {
-    uint8_t amplitude;
+
+  for (uint8_t x = 0; x < pWIDTH; ++x) {
+    const uint16_t along = uint16_t(x) * 200 / pWIDTH;
+    uint16_t target;
     switch (style) {
-      case 1: amplitude = sin8(tick * 9 - bar * 40); break;
-      case 2: amplitude = sin8(tick * 12) / (1 + (bar & 1)); break;
-      case 3: amplitude = inoise8(bar * 920, tick * 155); break;
-      default:
-        if (tick == 1 || (tick + bar) % 5 == 0) musicTargets[bar] = random8();
-        amplitude = musicTargets[bar];
-        break;
+      case 1: target = uint16_t(sin8(tick * 9 - along)) * pHEIGHT; break;
+      case 2: target = uint16_t(sin8(tick * 12)) * pHEIGHT / (1 + (x & 1)); break;
+      case 3: target = uint16_t(inoise8(along * 23, tick * 155)) * pHEIGHT; break;
+      default: target = random16(1, musicRange + 1) * 256U; break;
     }
-    const uint16_t target = uint16_t(amplitude) * pHEIGHT;
-    levels[bar] = (uint32_t(levels[bar]) * 2 + target) / 3;
-    const uint8_t height = min(int(pHEIGHT), (levels[bar] + 128) >> 8);
-    if (height >= peaks[bar]) peaks[bar] = height;
-    else if (tick % 4 == 0) --peaks[bar];
-    const uint8_t left = uint16_t(bar) * pWIDTH / bars;
-    const uint8_t right = uint16_t(bar + 1) * pWIDTH / bars;
-    for (uint8_t x = left; x < right; ++x) {
-      for (uint8_t y = 0; y < height; ++y) {
-        const uint8_t shade = y < greenRows ? HUE_GREEN :
-          style == 3 ? tick * 3 + bar * 35 + y * 5 :
-          y < pHEIGHT * 3 / 5 ? HUE_YELLOW : y < pHEIGHT * 4 / 5 ? HUE_ORANGE : HUE_RED;
-        drawPixelXY(x, y, CHSV(shade, 255, brightness));
-      }
-      if (peaks[bar] > height && peaks[bar] <= pHEIGHT) {
-        drawPixelXY(x, peaks[bar] - 1, CRGB(brightness, brightness, brightness));
-      }
+    auto &column = columns[x];
+    column.level = (uint32_t(column.level) * 4 + target) / 5;
+    const uint8_t level = min(ceiling, max(uint8_t(1), uint8_t(column.level >> 8)));
+    for (uint8_t y = 0; y < level; ++y) {
+      const uint8_t shade = y < greenRows ? HUE_GREEN :
+          style == 3 ? tick * 3 + along + y * 5 :
+          y < yellowLimit ? HUE_YELLOW : y < orangeLimit ? HUE_ORANGE : HUE_RED;
+      drawPixelXY(x, y, CHSV(shade, 255, 255));
     }
+    if (level > column.peak) {
+      column.peak = level;
+      column.hold = peakHold;
+    } else if (fallSteps) {
+      const uint32_t held = min(fallSteps, uint32_t(column.hold));
+      column.hold -= held;
+      column.peak -= min(fallSteps - held, uint32_t(column.peak - level));
+    }
+    drawPixelXY(x, column.peak, CHSV(HUE_RED, 255, 255));
   }
 }
 
