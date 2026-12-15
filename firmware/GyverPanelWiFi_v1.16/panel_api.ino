@@ -504,12 +504,33 @@ static bool panelInteger(const String &input, long &value) {
 }
 
 static void panelRefreshTime() {
+  if (manualNtpResult == ManualNtpResult::Pending) manualNtpResult = ManualNtpResult::Cancelled;
   ntpSyncTimer.setInterval(60000UL * SYNC_TIME_PERIOD);
   refresh_time = true;
   getNtpInProgress = false;
   allowNtpCorrection = true;
   ntp_t = 0;
   ntp_cnt = 0;
+}
+
+static void panelTimeSyncStatus() {
+  if (manualNtpResult == ManualNtpResult::Pending && (!useNtp || !wifi_connected)) {
+    manualNtpResult = ManualNtpResult::Cancelled;
+  }
+  StaticJsonDocument<160> doc;
+  switch (manualNtpResult) {
+    case ManualNtpResult::Pending: doc["status"] = F("pending"); break;
+    case ManualNtpResult::Success:
+      doc["status"] = F("success");
+      doc["time"] = getDateTimeString(manualNtpTime);
+      break;
+    case ManualNtpResult::DnsError: doc["status"] = F("dns"); break;
+    case ManualNtpResult::Timeout: doc["status"] = F("timeout"); break;
+    case ManualNtpResult::Rejected: doc["status"] = F("rejected"); break;
+    case ManualNtpResult::Cancelled: doc["status"] = F("cancelled"); break;
+    default: doc["status"] = F("idle"); break;
+  }
+  panelJson(doc);
 }
 
 static bool panelNtpNameValid(const String &name) {
@@ -850,7 +871,14 @@ static void panelWrite() {
       panelError(409, "Включите автоматическую синхронизацию и подключите панель к роутеру.");
       return;
     }
-    panelRefreshTime();
+    if (debug_hours >= 0 && debug_mins >= 0) {
+      panelError(409, "Выключите отладку часов.");
+      return;
+    }
+    if (manualNtpResult != ManualNtpResult::Pending) {
+      panelRefreshTime();
+      manualNtpResult = ManualNtpResult::Pending;
+    }
     panelHttp.send(202, "application/json", "{}");
     return;
 #if USE_WEATHER == 1
@@ -860,6 +888,10 @@ static void panelWrite() {
   } else if (action == "weatherRefresh") {
     if (!useWeather || !wifi_connected || !init_time) {
       panelError(409, "Выберите сервис погоды, подключите панель к роутеру и установите время.");
+      return;
+    }
+    if (debug_hours >= 0 && debug_mins >= 0) {
+      panelError(409, "Выключите отладку часов.");
       return;
     }
     panelRefreshWeather(false);
@@ -918,18 +950,6 @@ static void panelWrite() {
     }
     setCurrentTime(hour, minute, 0, day, month, year);
     panelHttp.send(200, "application/json", "{}");
-    return;
-  } else if (action == "backup" || action == "restore") {
-    const bool sd = panelHttp.arg("storage") == "SD";
-    if (sd && USE_SD == 0) { panelError(400, "SD-карта отключена"); return; }
-    const String storage = sd ? "SD" : "FS";
-    if (action == "backup") {
-      if (!saveEepromToFile(storage)) { panelError(500, "Ошибка создания резервной копии"); return; }
-      panelHttp.send(200, "application/json", "{}");
-    } else {
-      if (!loadEepromFromFile(storage)) { panelError(500, "Ошибка восстановления настроек"); return; }
-      panelRestart();
-    }
     return;
   } else if (action == "schedule" || action == "alarm") {
     const int status = action == "schedule" ? panelSaveSchedule() :
@@ -1544,6 +1564,7 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/effect-sync", HTTP_GET, effectSyncStatus);
   panelHttp.on("/api/v1/wall", HTTP_GET, panelWallStatus);
   panelHttp.on("/api/v1/network", HTTP_GET, panelNetwork);
+  panelHttp.on("/api/v1/time-sync", HTTP_GET, panelTimeSyncStatus);
 #if USE_WEATHER == 1
   panelHttp.on("/api/v1/weather", HTTP_GET, panelWeather);
 #endif

@@ -89,7 +89,8 @@ void parseNTP() {
     DEBUG(F("Текущее время: ")); 
     DEBUGLN(getDateTimeString(now()));
     DEBUGLN(F("Полученное время слишком отличается от текущего.")); 
-    DEBUGLN(F("Время признано недостоверным. Корректировка отменена")); 
+    DEBUGLN(F("Время признано недостоверным. Корректировка отменена"));
+    if (manualNtpResult == ManualNtpResult::Pending) manualNtpResult = ManualNtpResult::Rejected;
     return;
   }
 
@@ -97,6 +98,11 @@ void parseNTP() {
   setTime(t);  
   // этот вызов нужен, чтобы отработали сопутствующие установке времени процедуры
   setCurrentTime(hour(),minute(),second(),day(),month(),year());
+
+  if (manualNtpResult == ManualNtpResult::Pending) {
+    manualNtpTime = t;
+    manualNtpResult = ManualNtpResult::Success;
+  }
 
   // Если время запуска еще не определено - инициализировать его
   if (upTime == 0) {
@@ -127,6 +133,7 @@ void getNTP() {
     DEBUG(F("Не удалось определить адрес NTP-сервера: "));
     DEBUGLN(ntpServerName);
     ++ntp_cnt;
+    if (manualNtpResult == ManualNtpResult::Pending) manualNtpResult = ManualNtpResult::DnsError;
     return;
   }
   getNtpInProgress = true;

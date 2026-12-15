@@ -141,6 +141,7 @@ void process() {
           DEBUGLN(F("Таймаут NTP запроса!"));
           ntp_cnt++;
           getNtpInProgress = false;
+          if (manualNtpResult == ManualNtpResult::Pending) manualNtpResult = ManualNtpResult::Timeout;
           if (init_time && ntp_cnt >= 10) {
             DEBUGLN(F("Не удалось установить соединение с NTP сервером."));  
             refresh_time = false;

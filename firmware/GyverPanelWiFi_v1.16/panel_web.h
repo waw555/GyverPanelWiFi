@@ -123,7 +123,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <label>Интервал синхронизации, мин <input name="period" type="number" min="1" max="255" required></label>
 <label>Смещение от UTC, ч <input name="timezone" type="number" min="-12" max="14" required></label>
 <div class="row"><button class="primary">Сохранить настройки времени</button><button type="button" id="ntpRefresh">Синхронизировать сейчас</button></div>
-</form>
+</form><p id="ntpStatus" role="status"></p>
 <form id="manualTime"><label>Дата и время вручную <input type="datetime-local" required></label><button>Установить время</button></form></section>
 <section id="weatherSection" hidden><h2>Погода</h2>
 <form id="weatherForm">
@@ -144,8 +144,8 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section><h2>Обновление прошивки</h2><form id="firmwareUpload">
 <label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
 </form><div id="firmwareTransfer" class="row" hidden><progress id="firmwareProgress" max="100" value="0" aria-label="Передача файла прошивки"></progress><output id="firmwarePercent">0%</output></div><p id="firmwareStatus" role="status"></p></section>
-<section><h2>Резервная копия настроек</h2><label>Хранилище <select id="backupStorage"><option value="FS">Память панели</option></select></label>
-<div class="row"><button id="downloadBackup">Скачать на ПК</button><button id="backup">Сохранить на панели</button><button id="restore">Восстановить с панели</button></div>
+<section><h2>Резервная копия настроек</h2>
+<button id="downloadBackup">Сохранить на ПК</button>
 <form id="backupUpload"><label>Копия EEPROM с ПК <input type="file" accept=".bin" required></label><button>Восстановить из файла</button></form>
 <p>Копия EEPROM включает настройки матрицы и эффектов, сохранённые в EEPROM. Отдельные файлы LittleFS в неё не входят.</p></section>
 </div>
@@ -673,21 +673,59 @@ $('timeSettings').onsubmit=event=>{
     $('message').textContent='Настройки времени сохранены';
   })();
 };
-$('ntpRefresh').onclick=run(async()=>{
-  await write({action:'ntpRefresh'});
-  $('message').textContent='Панель запросит время у NTP-сервера';
-});
+async function refreshWithResult(button, output, action, path, pending, result, updateButton){
+  if(button.disabled)return;
+  button.disabled=true;
+  output.textContent=pending;
+  try{
+    await write({action});
+    const deadline=Date.now()+30000;
+    let lastError;
+    while(Date.now()<deadline){
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      let state;
+      try{state=await request(path);lastError=null}
+      catch(error){lastError=error;continue}
+      const text=result(state);
+      if(text){
+        output.textContent=text;
+        return;
+      }
+    }
+    output.textContent=lastError?'Ошибка связи с панелью. Результат неизвестен.':'Панель не сообщила результат вовремя.';
+  }catch(error){
+    output.textContent=error.message;
+  }finally{
+    updateButton();
+  }
+}
+$('ntpRefresh').onclick=()=>refreshWithResult(
+  $('ntpRefresh'),$('ntpStatus'),'ntpRefresh','time-sync','Ожидаем ответ NTP-сервера…',
+  state=>({
+    success:'Время синхронизировано. Установлено '+state.time,
+    dns:'Не удалось определить адрес NTP-сервера.',
+    timeout:'NTP-сервер не ответил или прислал некорректный ответ.',
+    rejected:'Панель отклонила полученное время.',
+    cancelled:'Синхронизация отменена. Проверьте подключение и настройки.',
+    idle:'Панель не сохранила результат синхронизации.'
+  })[state.status],
+  ()=>$('ntpRefresh').disabled=!$('timeSettings').elements.ntp.checked
+);
+function weatherError(state){
+  if(!state.provider)return 'Погода выключена';
+  if(!state.online)return 'Подключите панель к роутеру';
+  if(!state.timeReady)return 'Установите дату и время для HTTPS';
+  if(state.provider===2&&state.status===401)return 'OpenWeatherMap отклонил API-ключ';
+  if(state.status===-100)return 'Ответ сервера не содержит данных о погоде';
+  return state.status>0?'Сервер погоды ответил HTTP '+state.status:'Не удалось подключиться к серверу погоды по HTTPS';
+}
+function weatherValue(state){
+  return state.temperature+' °C'+(state.description?' · '+state.description:'');
+}
 function showWeatherStatus(state){
-  let text='Ожидается обновление';
-  if(!state.provider)text='Погода выключена';
-  else if(!state.online)text='Подключите панель к роутеру';
-  else if(!state.timeReady)text='Установите дату и время для HTTPS';
-  else if(state.provider===2&&state.status===401)text='OpenWeatherMap отклонил API-ключ';
-  else if(state.status!==200&&state.status!==0)text=state.status>0?'Сервер погоды ответил HTTP '+state.status:
-    state.status===-100?'Ответ сервера не содержит данных о погоде':'Не удалось подключиться к серверу погоды по HTTPS';
+  let text=state.status===0&&state.provider&&state.online&&state.timeReady?'Ожидается обновление':weatherError(state);
   if('temperature' in state){
-    const value=state.temperature+' °C'+(state.description?' · '+state.description:'');
-    text=state.status===200?value:value+' · '+text;
+    text=state.status===200?weatherValue(state):weatherValue(state)+' · '+text;
   }
   $('weatherStatus').textContent=text;
   $('weatherRefresh').disabled=!state.provider||!state.online||!state.timeReady;
@@ -740,11 +778,22 @@ $('weatherForm').onsubmit=event=>{
     if(state.provider&&state.online&&state.timeReady)pollWeatherStatus();
   })();
 };
-$('weatherRefresh').onclick=run(async()=>{
-  await write({action:'weatherRefresh'});
-  $('weatherStatus').textContent='Запрошено обновление погоды';
-  pollWeatherStatus();
-});
+$('weatherRefresh').onclick=()=>{
+  ++weatherPoll;
+  let available=true;
+  return refreshWithResult(
+    $('weatherRefresh'),$('weatherStatus'),'weatherRefresh','weather','Ожидаем данные от сервиса погоды…',
+    state=>{
+      available=Boolean(state.provider&&state.online&&state.timeReady);
+      if(!available)return 'Не удалось обновить погоду. '+weatherError(state)+'.';
+      if(state.status===0)return;
+      if(state.status===200&&'temperature' in state)return 'Погода обновлена. '+weatherValue(state);
+      return 'Не удалось обновить погоду. '+weatherError(state)+'.'
+        +('temperature' in state?' Последние данные '+weatherValue(state):'');
+    },
+    ()=>$('weatherRefresh').disabled=!available
+  );
+};
 async function loadPins(nodeMcu){
   const state=await request('pins');
   const form=$('pinForm'), topology=$('dataTopology'), hint=$('dataPinHint');
@@ -993,23 +1042,16 @@ $('backupUpload').onsubmit=event=>{
     $('message').textContent='Копия восстановлена. Панель перезапускается.';
   })();
 };
-$('backup').onclick=run(async()=>{await write({action:'backup',storage:$('backupStorage').value});$('message').textContent='Копия сохранена';});
-$('restore').onclick=run(async()=>{
-  if(!confirm('Заменить текущие настройки сохранённой копией?'))return;
-  await write({action:'restore',storage:$('backupStorage').value});
-  $('message').textContent='Настройки восстановлены. Панель перезапускается.';
-});
 $('saveMap').onclick=run(async()=>{
   await write({action:'map',index:$('mapIndex').value});
   $('message').textContent='Карта сохранена. Панель перезапускается.';
 });
 async function loadMaps(){
-  const {maps,sd}=await request('maps');
+  const {maps}=await request('maps');
   if(maps.length){
     maps.forEach((name,index)=>$('mapIndex').append(new Option(name,index)));
     $('maps').hidden=false;
   }
-  if(sd)$('backupStorage').append(new Option('SD-карта','SD'));
 }
 
 const effectPicker=$('effects');
