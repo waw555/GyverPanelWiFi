@@ -614,14 +614,19 @@ void saveDefaults() {
 }
 
 // This effect has a separate record to keep the legacy EEPROM layout intact.
-static uint8_t pyramidSettings[5];
-static bool pyramidSettingsDirty;
+static constexpr const char *extendedEffectPaths[] = {"/pyramid.cfg", "/tetris-rain.cfg"};
+static_assert(sizeof(extendedEffectPaths) / sizeof(*extendedEffectPaths) == MAX_EFFECT - MC_PYRAMID_3D,
+              "Every extended effect needs a settings file");
+static uint8_t extendedEffectSettings[MAX_EFFECT - MC_PYRAMID_3D][5];
+static bool extendedEffectDirty[MAX_EFFECT - MC_PYRAMID_3D];
 
-void loadPyramidSettings() {
-  File file = LittleFS.open("/pyramid.cfg", "r");
-  uint8_t data[sizeof(pyramidSettings)];
-  if (file && file.size() == sizeof(data) && file.read(data, sizeof(data)) == sizeof(data) && data[4] >= 10) {
-    memcpy(pyramidSettings, data, sizeof(data));
+void loadExtendedEffectSettings() {
+  for (uint8_t i = 0; i < MAX_EFFECT - MC_PYRAMID_3D; ++i) {
+    File file = LittleFS.open(extendedEffectPaths[i], "r");
+    uint8_t data[sizeof(extendedEffectSettings[i])];
+    if (file && file.size() == sizeof(data) && file.read(data, sizeof(data)) == sizeof(data) && data[4] >= 10) {
+      memcpy(extendedEffectSettings[i], data, sizeof(data));
+    }
   }
 }
 
@@ -633,16 +638,20 @@ bool commitPanelSettings() {
     DEBUGLN(F("Настройки сохранены в EEPROM"));
     eepromModified = false;
   }
-  if (pyramidSettingsDirty && spiffs_ok) {
-    File file = LittleFS.open("/pyramid.tmp", "w");
-    if (!file) return false;
-    const bool written = file.write(pyramidSettings, sizeof(pyramidSettings)) == sizeof(pyramidSettings);
-    file.close();
-    if (!written || !LittleFS.rename("/pyramid.tmp", "/pyramid.cfg")) {
-      LittleFS.remove("/pyramid.tmp");
-      return false;
+  if (spiffs_ok) {
+    for (uint8_t i = 0; i < MAX_EFFECT - MC_PYRAMID_3D; ++i) {
+      if (!extendedEffectDirty[i]) continue;
+      File file = LittleFS.open("/effect-params.tmp", "w");
+      if (!file) return false;
+      const auto &data = extendedEffectSettings[i];
+      const bool written = file.write(data, sizeof(data)) == sizeof(data);
+      file.close();
+      if (!written || !LittleFS.rename("/effect-params.tmp", extendedEffectPaths[i])) {
+        LittleFS.remove("/effect-params.tmp");
+        return false;
+      }
+      extendedEffectDirty[i] = false;
     }
-    pyramidSettingsDirty = false;
   }
   return true;
 }
@@ -2063,15 +2072,19 @@ void putNightClockBrightness(uint8_t brightness) {
 // ----------------------------------------------------------
 
 uint8_t EEPROMread(uint16_t addr) {    
-  if (addr >= EEPROM_MAX && addr < EEPROM_MAX + sizeof(pyramidSettings)) return pyramidSettings[addr - EEPROM_MAX];
+  if (addr >= EEPROM_MAX && addr < EEPROM_MAX + sizeof(extendedEffectSettings)) {
+    const uint16_t offset = addr - EEPROM_MAX;
+    return extendedEffectSettings[offset / 5][offset % 5];
+  }
   return EEPROM.read(addr);
 }
 
 void EEPROMwrite(uint16_t addr, uint8_t value) {
   if (EEPROMread(addr) == value) return;
-  if (addr >= EEPROM_MAX && addr < EEPROM_MAX + sizeof(pyramidSettings)) {
-    pyramidSettings[addr - EEPROM_MAX] = value;
-    pyramidSettingsDirty = true;
+  if (addr >= EEPROM_MAX && addr < EEPROM_MAX + sizeof(extendedEffectSettings)) {
+    const uint16_t offset = addr - EEPROM_MAX;
+    extendedEffectSettings[offset / 5][offset % 5] = value;
+    extendedEffectDirty[offset / 5] = true;
     saveSettingsTimer.reset();
     return;
   }

@@ -474,10 +474,6 @@ void processEffect(uint8_t aMode) {
     case MC_SDCARD:              sdcardRoutine(); break;
     #endif
 
-    case MC_DAWN_ALARM_INTERNAL:
-      if (DEVICE_TYPE == 0) dawnLampSpiral();
-      else dawnLampSquare();
-      break;
     default:
       if (isImportedEffect(aMode)) processImportedEffect(aMode);
       break;
@@ -579,7 +575,6 @@ void releaseEffectResources(uint8_t aMode) {
     case MC_SDCARD:              sdcardRoutineRelease(); break;
     #endif
 
-    case MC_DAWN_ALARM_INTERNAL: break;
   }
 
   #if (DEBUG_MEM == 1)

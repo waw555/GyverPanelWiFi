@@ -65,6 +65,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_TENNIS_DEMO: return second ? F("Оттенок ракеток") : F("Размер ракеток");
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: return F("X");
+    case MC_TETRIS_RAIN: return second ? F("X") : F("Высота слоя");
     case MC_PYRAMID_3D: return second ? F("Оттенок граней") : F("Размер пирамиды");
     case MC_CUBE_3D: case MC_NEON_WAVE: return F("X");
     case MC_MATRIX_CARDIOGRAM: return second ? F("L>0>Влево,Вправо,Авто") : F("X");
@@ -203,6 +204,7 @@ static void panelSettings(uint8_t effect) {
       getColorInt(CHSV(density, 255, 255)));
   if (effect == MC_SLIDE) doc["slideSeconds"] = map8(255 - density, 1, 30);
   if (effect == MC_PAINTBALL) doc["paintballs"] = 5 - map8(255 - density, 1, 4);
+  if (effect == MC_TETRIS_RAIN) doc["tetrisRainRows"] = tetrisRainRows(density);
   if (effect == MC_ANALYZER) doc["spectrumBars"] = map8(density, 2, 5);
   if (effect == MC_PATTERNS) doc["patternDirection"] = map8(density, 0, 4);
   if (effect == MC_RUBIK) doc["rubikSize"] = rubikSizeFromScale(density);
@@ -1217,7 +1219,7 @@ static void panelWrite() {
       if (effect == MC_RAINBOW || effect == MC_PAINTBALL || effect == MC_BALLS ||
           effect == MC_SWIRL || effect == MC_CYCLON || effect == MC_PRIZMATA ||
           effect == MC_ARROWS || effect == MC_IMAGE || effect == MC_PATTERNS ||
-          effect == MC_RUBIK || effect == MC_STARS || effect == MC_STARS2 || effect == MC_ANALYZER ||
+          effect == MC_RUBIK || effect == MC_STARS || effect == MC_STARS2 || effect == MC_ANALYZER || effect == MC_TETRIS_RAIN ||
           effect == MC_TRAFFIC) loadingFlag = true;
       setTimersForMode(effect);
     }

@@ -223,7 +223,6 @@ void set_thisMode(int8_t value) {
       case MC_DRAW:              effect_name = F("Рисование"); break;
       case MC_LOADIMAGE:         effect_name = F("Загрузка изображения"); break;
       case MC_TEXT:              effect_name = F("Бегущая строка"); break;
-      case MC_DAWN_ALARM_INTERNAL: effect_name = F("Рассвет"); break;
       default:                   effect_name = ""; break;
     }
   }

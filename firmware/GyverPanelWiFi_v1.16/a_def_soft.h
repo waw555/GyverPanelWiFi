@@ -117,7 +117,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
   "Цветная волна,Волна Aurora,Кардиограмма," \
   "Гравитационная линза,Неоновая волна,Спираль,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
-  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D"
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,Матрица,Шарики,Звездопад,Конфетти," \
@@ -273,7 +273,8 @@ constexpr uint8_t AIRCRAFT_AUTO = 8;
 #define MC_MATRIX_LEGACY (MC_AIRPLANE + 1)
 #define MC_FIREWORKS_GLITTER (MC_MATRIX_LEGACY + 1)
 #define MC_PYRAMID_3D (MC_FIREWORKS_GLITTER + 1)
-#define MAX_EFFECT (MC_PYRAMID_3D + 1)
+#define MC_TETRIS_RAIN (MC_PYRAMID_3D + 1)
+#define MAX_EFFECT (MC_TETRIS_RAIN + 1)
 constexpr uint8_t FIREWORKS_SLOT_MARKER = 0x80;
 constexpr uint8_t FIREWORKS_MIN_TENTHS = 2, FIREWORKS_MAX_TENTHS = 80;
 constexpr uint8_t WALL_OFF = 0, WALL_LEADER = 1, WALL_FOLLOWER = 2;
@@ -294,7 +295,7 @@ static_assert(EXTRA_EFFECT_EEPROM + (MC_MATRIX_LEGACY - EFFECT_BASE_SLOTS) * 5 <
 static_assert(NEW_EFFECT_EEPROM + (MC_PYRAMID_3D - MC_MATRIX_LEGACY) * 5 <= STARS_COLOR_ADDR,
               "Extended effect settings overlap the main table");
 constexpr uint16_t effectSettingsAddress(uint8_t effect) {
-  return effect == MC_PYRAMID_3D ? EEPROM_MAX :
+  return effect >= MC_PYRAMID_3D ? EEPROM_MAX + (effect - MC_PYRAMID_3D) * 5 :
     effect >= MC_MATRIX_LEGACY ? NEW_EFFECT_EEPROM + (effect - MC_MATRIX_LEGACY) * 5 :
     effect < EFFECT_BASE_SLOTS ? EFFECT_EEPROM + effect * 5 :
     EXTRA_EFFECT_EEPROM + (effect - EFFECT_BASE_SLOTS) * 5;
@@ -324,13 +325,12 @@ inline bool defaultEffectUsage(uint8_t effect) {
 }
 
 #define MAX_SPEC_EFFECT         11         // количество эффектов быстрого доступа определенных в прошивке -> 0..10
-#define SPECIAL_EFFECTS_START  124         // Некоторые специальные "служебные" эффекты имеют код >= SPECIAL_EFFECTS_START
+#define SPECIAL_EFFECTS_START  125         // Некоторые специальные "служебные" эффекты имеют код >= SPECIAL_EFFECTS_START
 
                                            // Внимание !!! - для идентификатора режима используется тип int8_t (-128..127, нужно значение -1), поэтому код режима не может быть больше 127 !!!
 #define MC_DRAW                126         // Режим рисования картинки на телефоне
-#define MC_LOADIMAGE           124         // Режим загрузки изображения с телефона
+#define MC_LOADIMAGE           127         // Режим загрузки изображения с телефона
 #define MC_TEXT                125         // Режим бегущей строки (для отображения IP адреса) - бегущая строка на черном фоне
-#define MC_DAWN_ALARM_INTERNAL 127         // Внутренний режим рассвета для геометрии устройства
 static_assert(MAX_EFFECT <= SPECIAL_EFFECTS_START, "Effect IDs overlap special modes");
 // ---------------------------------
 

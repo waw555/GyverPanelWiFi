@@ -432,6 +432,7 @@ function show(s){
         if(n)settings.density=(n-5)*50;
       });
     }
+    else if('tetrisRainRows' in s)effectCount('Высота слоя',3,5,s.tetrisRainRows,n=>Math.round((n-3)*255/2));
     else if('spectrumBars' in s)effectCount('Количество полос снизу',2,5,s.spectrumBars,n=>32+64*(n-2));
     else if('starsColors' in s){
       const choices=Array.from({length:12},(_,i)=>[i+1,i+1]);
