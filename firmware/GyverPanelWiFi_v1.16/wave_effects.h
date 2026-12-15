@@ -54,7 +54,7 @@ static uint8_t matrixWaveBrightness(uint16_t x, uint16_t y) {
 
 // 97/98 «Цветная волна» (MC_MATRIX_COLOR_WAVE).
 // Полноэкранная волна переливает красный, зелёный и синий.
-// Скорость меняет интервал кадров; остальные параметры встроены.
+// P1 — размах волны, P2 — толщина. Скорость меняет интервал кадров.
 static void matrixColorWave() {
   static uint8_t frame;
   static uint16_t colorPhase;
@@ -66,10 +66,14 @@ static void matrixColorWave() {
   const uint16_t shift = (frame / 4) * 256;
   frame = (frame + 1) % 64;
   const uint16_t height = max(1, pHEIGHT - 1);
+  const int16_t size = map8(getEffectScaleParamValue(MC_MATRIX_COLOR_WAVE), 24, 176);
+  const int16_t thickness = map8(getEffectScaleParamValue2(MC_MATRIX_COLOR_WAVE), 36, 216);
   for (int16_t x = 0; x < pWIDTH; ++x) {
     const uint16_t sourceX = (uint32_t(x) * 4096 / pWIDTH + shift) & 4095;
+    const int16_t maskCenter = 1280 + min(sourceX, uint16_t(4096 - sourceX)) * 3 / 4;
+    const int16_t center = 1920 + (maskCenter - 1920) * size / 100;
     for (int16_t y = 0; y < pHEIGHT; ++y) {
-      const uint16_t sourceY = uint32_t(y) * 3840 / height;
+      const int32_t sourceY = maskCenter + (int32_t(y) * 3840 / height - center) * 126 / thickness;
       colorPhase = (colorPhase + 6) % 765;
       const uint8_t blendAmount = colorPhase % 255;
       CRGB color;
@@ -78,7 +82,7 @@ static void matrixColorWave() {
         case 1: color = CRGB(255 - blendAmount, blendAmount, 0); break;
         default: color = CRGB(0, 255 - blendAmount, blendAmount); break;
       }
-      color.nscale8(matrixWaveBrightness(sourceX, sourceY));
+      color.nscale8(sourceY >= 0 && sourceY <= 3840 ? matrixWaveBrightness(sourceX, sourceY) : 0);
       drawPixelXY(x, pHEIGHT - 1 - y, color);
     }
   }
@@ -307,16 +311,22 @@ static void matrixCardiogramSweep() {
 // «Кардиограмма 3» — исходная анимация из v1.16.23.
 static void matrixCardiogramLegacy() {
   static uint32_t cycleStarted;
+  static bool previousTrace;
   const uint32_t now = millis();
   if (loadingFlag) {
     loadingFlag = false;
     cycleStarted = now;
+    previousTrace = false;
   }
   if (pWIDTH < 1 || pHEIGHT < 1) return;
   const uint32_t sweepDuration = 850 + uint32_t(getEffectSpeedValue(MC_CARDIOGRAM_LEGACY)) * 14;
   const uint32_t cycleDuration = sweepDuration + 1000UL * cardiogramPauseSeconds(CARDIOGRAM_LEGACY_PAUSE_ADDR);
-  const uint32_t elapsed = (now - cycleStarted) % cycleDuration;
-  cycleStarted = now - elapsed;
+  uint32_t elapsed = now - cycleStarted;
+  if (elapsed >= cycleDuration) {
+    previousTrace = true;
+    elapsed %= cycleDuration;
+    cycleStarted = now - elapsed;
+  }
 
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_CARDIOGRAM_LEGACY));
   const uint8_t grid = scale8_video(map8(getEffectScaleParamValue2(MC_CARDIOGRAM_LEGACY), 8, 48), brightness);
@@ -329,32 +339,38 @@ static void matrixCardiogramLegacy() {
 
   const float lastX = pWIDTH - 1;
   const float lastY = pHEIGHT - 1;
-  if (elapsed >= sweepDuration) return;
-  const float head = lastX * elapsed / sweepDuration;
   const float trail = max(1.0f, lastX * (0.25f + getEffectScaleParamValue(MC_CARDIOGRAM_LEGACY) / 340.0f));
-  const float tail = max(0.0f, head - trail);
   const float baseline = lastY * 0.46f, heightScale = lastY * 0.0043f;
   const float beatWidth = max(4.0f, lastX / 2.0f);
-  float headY = baseline;
-  for (float start = 0; start <= head; start += beatWidth) {
-    for (uint8_t i = 1; i < sizeof(CARDIOGRAM_BEAT) / sizeof(CARDIOGRAM_BEAT[0]); ++i) {
-      const auto &from = CARDIOGRAM_BEAT[i - 1], &to = CARDIOGRAM_BEAT[i];
-      const float x0 = start + beatWidth * from.phase / 255.0f;
-      const float x1 = start + beatWidth * to.phase / 255.0f;
-      if (x1 < tail || x0 > head || x1 <= x0) continue;
-      const float lo = max(tail, x0), hi = min(head, x1);
-      const float y0 = baseline + heightScale * from.amplitude;
-      const float rise = heightScale * (to.amplitude - from.amplitude) / (x1 - x0);
-      if (head <= x1) headY = y0 + rise * (head - x0);
-      const uint16_t steps = 1 + uint16_t(2 * max(hi - lo, fabsf(rise * (hi - lo))));
-      for (uint16_t step = 0; step < steps; ++step) {
-        const float x = lo + (hi - lo) * step / steps;
-        const float y = y0 + rise * (x - x0);
-        const uint8_t fade = uint8_t(220.0f * (1.0f - (head - x) / trail));
-        const uint8_t intensity = scale8_video(fade, brightness);
-        drawPixelXYF(x, y, CRGB(intensity, intensity / 6, 0));
+  const auto drawTrace = [&](float head, uint8_t level, bool showBeam) {
+    const float tail = max(0.0f, head - trail);
+    float headY = baseline;
+    for (float start = 0; start <= head; start += beatWidth) {
+      for (uint8_t i = 1; i < sizeof(CARDIOGRAM_BEAT) / sizeof(CARDIOGRAM_BEAT[0]); ++i) {
+        const auto &from = CARDIOGRAM_BEAT[i - 1], &to = CARDIOGRAM_BEAT[i];
+        const float x0 = start + beatWidth * from.phase / 255.0f;
+        const float x1 = start + beatWidth * to.phase / 255.0f;
+        if (x1 < tail || x0 > head || x1 <= x0) continue;
+        const float lo = max(tail, x0), hi = min(head, x1);
+        const float y0 = baseline + heightScale * from.amplitude;
+        const float rise = heightScale * (to.amplitude - from.amplitude) / (x1 - x0);
+        if (head <= x1) headY = y0 + rise * (head - x0);
+        const uint16_t steps = 1 + uint16_t(2 * max(hi - lo, fabsf(rise * (hi - lo))));
+        for (uint16_t step = 0; step < steps; ++step) {
+          const float x = lo + (hi - lo) * step / steps;
+          const float y = y0 + rise * (x - x0);
+          const uint8_t fade = uint8_t(220.0f * (1.0f - (head - x) / trail));
+          const uint8_t intensity = scale8_video(fade, level);
+          drawPixelXYF(x, y, CRGB(intensity, intensity / 6, 0));
+        }
       }
     }
+    if (showBeam) drawPixelXYF(head, headY, CRGB(level, level / 2, level / 3));
+  };
+
+  const uint32_t fadeDuration = min(650UL, static_cast<unsigned long>(sweepDuration / 2));
+  if (previousTrace && elapsed < fadeDuration) {
+    drawTrace(lastX, uint32_t(brightness) * (fadeDuration - elapsed) / fadeDuration, false);
   }
-  drawPixelXYF(head, headY, CRGB(brightness, brightness / 2, brightness / 3));
+  drawTrace(lastX * min(elapsed, sweepDuration) / sweepDuration, brightness, elapsed < sweepDuration);
 }

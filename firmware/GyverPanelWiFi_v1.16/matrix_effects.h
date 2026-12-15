@@ -144,13 +144,22 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center) 
   // 92/93 «Орбитальные частицы» (MC_MATRIX_ORBITS).
   // Малые частицы движутся по орбитам вокруг центра.
   // Скорость меняет частоту отрисовки; орбитальные фазы зависят от прошедшего времени.
-  if (mode == MC_MATRIX_ORBITS || mode == MC_MATRIX_SPIRAL_ORBITS) {
+  if (mode == MC_MATRIX_SPIRAL_ORBITS) {
+    FastLED.clear();
+    const float radius = min(center.x, center.y);
+    const uint16_t rotation = uint32_t(elapsed / 16) * (42 + uint16_t(255 - getEffectSpeedValue(mode)) * 278 / 255);
+    for (float ring = 0; ring <= radius; ring += 0.125f) {
+      const uint16_t angle = rotation + uint32_t(ring * 114688.0f / max(radius, 1.0f));
+      const MatrixPoint direction = {sin16(angle) / 32768.0f, cos16(angle) / 32768.0f};
+      matrixPlot(center + direction * ring, ColorFromPalette(PartyColors_p, uint8_t(ring * 27)));
+    }
+    return;
+  }
+  if (mode == MC_MATRIX_ORBITS) {
     FastLED.clear();
     const float radius = min(center.x, center.y);
     for (float ring = 0.75f; ring <= radius; ring += 0.25f) {
-      const float intro = mode == MC_MATRIX_SPIRAL_ORBITS && elapsed < 2200 ? (2200 - elapsed) / 2200.0f : 0;
-      const uint32_t twist = uint32_t(intro * ring * 114688.0f / radius);
-      const uint16_t angle = uint32_t((elapsed / 20 % 65536) * (radius + 1 - ring) * (65536.0f / 360.0f)) + twist;
+      const uint16_t angle = uint32_t((elapsed / 20 % 65536) * (radius + 1 - ring) * (65536.0f / 360.0f));
       MatrixPoint direction = {sin16(angle) / 32768.0f, cos16(angle) / 32768.0f};
       matrixPlot(center + direction * ring, ColorFromPalette(PartyColors_p, uint8_t(ring * 20 + elapsed / 400)));
     }

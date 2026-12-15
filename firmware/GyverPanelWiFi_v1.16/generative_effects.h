@@ -2,6 +2,10 @@
 
 // Each animation has its own field, while the coordinate and palette logic
 // is shared. Logical XY works for every controller wiring orientation.
+static uint8_t orbitPlanetCount(uint8_t density) {
+  return 1 + (uint16_t(density) * 4 + 127) / 255;
+}
+
 static void renderGenerativeEffect(uint8_t mode) {
   static uint16_t phase;
   if (loadingFlag) {
@@ -13,12 +17,19 @@ static void renderGenerativeEffect(uint8_t mode) {
   const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
   phase += 1 + (255 - speed) / 32;
   const uint8_t variant = mode - MC_GENERATIVE_FIRST;
+  const uint8_t planets = mode == MC_PLANET_ORBITS ? orbitPlanetCount(getEffectScaleParamValue(mode)) : 0;
+  int16_t orbitX[5], orbitY[5];
+  for (uint8_t orbit = 0; orbit < planets; ++orbit) {
+    const uint8_t angle = phase / (orbit + 1) + orbit * 83;
+    orbitX[orbit] = (cos8(angle) - 128) * (orbit + 2) / 7;
+    orbitY[orbit] = (sin8(angle) - 128) * (orbit + 2) / 10;
+  }
   for (int16_t y = 0; y < pHEIGHT; ++y) {
     const int16_t py = int32_t(y) * 256 / pHEIGHT - 128;
     for (int16_t x = 0; x < pWIDTH; ++x) {
       const int16_t px = int32_t(x) * 256 / pWIDTH - 128;
       const uint16_t r = sqrtf(int32_t(px) * px + int32_t(py) * py);
-      const uint8_t grain = inoise8(px * 2, py * 2, phase * 3);
+      const uint8_t grain = planets ? 0 : inoise8(px * 2, py * 2, phase * 3);
       uint8_t hue = 0, light = 0, saturation = 255;
       switch (variant) {
         // 100/101 «Гравитационная линза» (MC_GENERATIVE_FIRST).
@@ -46,17 +57,15 @@ static void renderGenerativeEffect(uint8_t mode) {
         // Несколько планет движутся по наклонным эллипсам.
         // P2 — сдвиг оттенков; скорость меняет шаг фазы.
         case 4: { // Planets travel around tilted ellipses.
-          for (uint8_t orbit = 0; orbit < 3; ++orbit) {
-            const uint8_t angle = phase / (orbit + 1) + orbit * 83;
-            const int16_t dx = px - (cos8(angle) - 128) * (orbit + 2) / 5;
-            const int16_t dy = py - (sin8(angle) - 128) * (orbit + 2) / 8;
+          if (r < 16) { light = 255; hue = 31; }
+          for (uint8_t orbit = 0; orbit < planets; ++orbit) {
+            const int16_t dx = px - orbitX[orbit], dy = py - orbitY[orbit];
             const int32_t distance = int32_t(dx) * dx + int32_t(dy) * dy;
-            if (distance < 450) {
+            if (distance < 450 && 250 - distance / 3 > light) {
               light = 250 - distance / 3;
-              hue = 22 + orbit * 65;
+              hue = 22 + orbit * 51;
             }
           }
-          if (r < 16) { light = 255; hue = 31; }
           break;
         }
         // 105/106 «Коралловый риф» (MC_GENERATIVE_FIRST + 5).

@@ -16,7 +16,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 #settingsView section>form>button{justify-self:start;align-self:end;margin-top:8px}
 #settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
 #effectSyncPeers{grid-column:1/-1} .bottom-nav{position:fixed;inset:auto 0 0;background:#191f28;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
-.bottom-nav a{width:min(33.33%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:.84rem}
+.bottom-nav a{width:min(25%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:.84rem}
 .bottom-nav a[aria-current=page]{color:var(--accent);background:#24323b}
 .bottom-nav .icon{font-size:1.32rem;line-height:1}[hidden]{display:none!important}
 .percent-slider{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}
@@ -34,6 +34,9 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option></select><button id="startGame">Выбрать игру</button></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
 
+</div>
+<div id="alarmView" hidden>
+<section><h2>Будильник</h2><div id="alarmPreferences"></div></section>
 </div>
 <div id="scheduleView" hidden>
 <section><h2>Расписание</h2><div id="schedulePreferences"></div></section>
@@ -122,6 +125,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 </main>
 <nav class="bottom-nav" aria-label="Разделы панели">
 <a href="#effects" data-view="effects" aria-current="page"><span class="icon" aria-hidden="true">✦</span>Эффекты</a>
+<a href="#alarm" data-view="alarm"><span class="icon" aria-hidden="true">⏰</span>Будильник</a>
 <a href="#schedule" data-view="schedule"><span class="icon" aria-hidden="true">◷</span>Расписание</a>
 <a href="#settings" data-view="settings"><span class="icon" aria-hidden="true">⚙</span>Настройки</a>
 </nav>
@@ -130,7 +134,7 @@ const $=id=>document.getElementById(id);
 let activeView='effects';
 function openView(){
   const requested=location.hash.slice(1);
-  activeView=['effects','schedule','settings'].includes(requested)?requested:'effects';
+  activeView=['effects','alarm','schedule','settings'].includes(requested)?requested:'effects';
   document.querySelectorAll('[data-view]').forEach(link=>{
     const current=link.dataset.view===activeView;
     $(link.dataset.view+'View').hidden=!current;
@@ -316,7 +320,7 @@ function show(s){
       s.aircraftSize,value=>settings.density=Math.round((value-11)*255/4));
     effectChoice('Направление полёта',[
       [0,'Справа налево'],[1,'Слева направо'],[2,'Снизу вверх'],[3,'Сверху вниз'],
-      [4,'По диагонали ↖'],[5,'По диагонали ↗'],[6,'По диагонали ↙'],[7,'По диагонали ↘'],[8,'Авто']
+      [8,'Авто']
     ],s.aircraftDirection,value=>(settings.colorChange ||= {}).aircraftDirection=value);
     paletteChoice('Цвет самолёта',s.aircraftPalette,['Синий','Красный','Зелёный','Золотой','Фиолетовый','Белый']);
   }
@@ -335,10 +339,12 @@ function show(s){
     color.hidden=mode.value!=='0';
     const grid=effectChoice('Сетка',[[1,'Включена'],[0,'Выключена']],+s.radarGrid,value=>{
       (settings.colorChange ||= {}).radarGrid=value;
-      gridLight.hidden=value!==1;
+      updateGrid();
     });
+    const gridColor=effectColor('radarGridColor','Цвет сетки',s.radarGridColor);
     const gridLight=numeric('radarGridBrightness','Яркость сетки',0,s.radarGridLimit);
-    gridLight.hidden=grid.value!=='1';
+    function updateGrid(){gridColor.hidden=gridLight.hidden=grid.value!=='1';}
+    updateGrid();
     param('style',s.styleControl,'Длина послесвечения');
   }
   else if('ecgPulses' in s){
@@ -360,6 +366,7 @@ function show(s){
   }
   else {
     if('paintballs' in s)effectCount('Количество шариков',1,4,s.paintballs,n=>32+64*(n-1));
+    else if('orbitPlanets' in s)effectCount('Количество планет',1,5,s.orbitPlanets,n=>Math.round((n-1)*255/4));
     else if('galaxyRings' in s)effectCount('Число колец',2,4,s.galaxyRings,n=>[0,128,255][n-2]);
     else if('pinwheelRays' in s){
       effectChoice('Число лучей',[[5,'5'],[6,'6'],[7,'7'],[8,'8'],[9,'9'],[0,'Авто']],s.pinwheelRays,n=>{
@@ -743,7 +750,8 @@ const preferenceGroups={
   'Питание и автосмена':{current:'Лимит тока, мА (0 — без ограничения)',manual:'Ручной выбор эффекта',random:'Случайный порядок',autoplay:'Длительность эффекта, с',idle:'Возврат к автосмене, мин',color:'Цвет лампы'},
   'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',displayOff:'Гасить TM1637 вместе с панелью'},
   'Бегущая строка':{textOverlay:'Строка поверх эффектов',textPeriod:'Интервал показа, с',textColorMode:'Режим цвета (0–2)',textColor:'Цвет строки',textSpeed:'Скорость прокрутки'},
-  'Будильник и расписание':{alarmDays:'Маска дней (пн = 1, вт = 2, ср = 4, чт = 8, пт = 16, сб = 32, вс = 64)',dawnDuration:'Длительность рассвета, мин',alarmDuration:'Длительность будильника, мин',alarmEffect:'Эффект рассвета',sunriseEffect:'Режим на рассвете',sunsetEffect:'Режим на закате'},
+  'Будильник':{alarmDays:'Маска дней (пн = 1, вт = 2, ср = 4, чт = 8, пт = 16, сб = 32, вс = 64)',dawnDuration:'Длительность рассвета, мин',alarmDuration:'Длительность будильника, мин',alarmEffect:'Эффект рассвета'},
+  'Расписание':{sunriseEffect:'Режим на рассвете',sunsetEffect:'Режим на закате'},
   'Синхронизация E1.31':{syncMode:'Режим работы (0 — отдельно, 1 — ведущая, 2 — ведомая)',syncData:'Данные (0 — физический порядок, 1 — координаты, 2 — команды)',syncGroup:'Группа'},
   'MQTT':{mqttEnabled:'MQTT включён',mqttServer:'Сервер',mqttPort:'Порт',mqttUser:'Пользователь',mqttPassword:'Пароль',mqttPrefix:'Префикс темы'}
 };
@@ -782,17 +790,21 @@ function renderPreferences(state,names){
       if(field in state)add(field,label,state[field]);
       else if(field==='mqttPassword'&&'mqttServer' in state)add(field,label,'');
     }
-    if(title==='Будильник и расписание'){
+    if(title==='Будильник'){
       const stop=document.createElement('button');stop.textContent='Остановить будильник';
       stop.onclick=run(async()=>{await write({action:'stopAlarm'});$('message').textContent='Будильник остановлен';});
       group.append(stop);
       const days=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
       state.alarmTimes.forEach((value,i)=>add('alarmTime',days[i],value,i+1));
+    }
+    if(title==='Расписание'){
       for(let i=1;i<=4;i++)for(const [part,label] of [['Hour','Часы'],['Minute','Минуты'],['Effect','Эффект']]){
         const field='schedule'+i+part;add(field,'Режим '+i+' · '+label,state[field]);
       }
     }
-    if(group.children.length>1)$(title==='Будильник и расписание'?'schedulePreferences':'preferences').append(group);
+    const container=$({Будильник:'alarmPreferences',Расписание:'schedulePreferences'}[title]||'preferences');
+    if(group.children.length>1)container.append(group);
+    if(container.id!=='preferences')group.open=true;
   }
 }
 async function loadText(){

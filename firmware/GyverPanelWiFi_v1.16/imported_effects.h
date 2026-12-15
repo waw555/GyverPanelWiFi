@@ -33,21 +33,17 @@ void mapTwinkleRoutine() {
     mapTwinkleRoutineRelease();
     mapTwinkleStates = new uint8_t[NUM_LEDS]();
     if (!mapTwinkleStates) return;
-    fill_solid(leds, NUM_LEDS, CRGB(32, 0, 32));
     loadingFlag = false;
   }
+  const uint8_t background = scale8(getEffectContrastValue(MC_MAP_TWINKLE), 64);
+  const uint8_t peak = scale8(getEffectScaleParamValue2(MC_MAP_TWINKLE), 128);
   for (uint16_t i = 0; i < NUM_LEDS; ++i) {
-    if (mapTwinkleStates[i] == 0) {
-      if (random8() < 1) mapTwinkleStates[i] = 1;
-    } else if (mapTwinkleStates[i] == 1) {
-      if (leds[i].r >= 64) mapTwinkleStates[i] = 2;
-      else leds[i] += CRGB(4, 0, 4);
-    } else if (leds[i].r <= 32) {
-      leds[i] = CRGB(32, 0, 32);
-      mapTwinkleStates[i] = 0;
-    } else {
-      leds[i] -= CRGB(1, 0, 1);
-    }
+    uint8_t &phase = mapTwinkleStates[i];
+    if (phase) phase = phase < 40 ? phase + 1 : 0;
+    else if (random8() < 1) phase = 1;
+    const uint8_t envelope = phase <= 8 ? phase * 4 : 40 - phase;
+    const uint8_t light = qadd8(background, (uint16_t(peak) * envelope) / 32);
+    leds[i] = CRGB(light, 0, light);
   }
 }
 

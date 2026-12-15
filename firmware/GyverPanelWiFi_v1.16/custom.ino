@@ -372,7 +372,8 @@ void FastLEDshow() {
   // Если выводить на матрицу чаще 5 мс - она мерцает
   if (millis() - prevTimer > 5) {
     const uint8_t brightness = FastLED.getBrightness();
-    if (thisMode >= 0 && thisMode < MAX_EFFECT && thisMode < MC_GENERATIVE_FIRST && thisMode != MC_CARDIOGRAM_LEGACY) {
+    if (thisMode >= 0 && thisMode < MAX_EFFECT && thisMode < MC_GENERATIVE_FIRST &&
+        thisMode != MC_CARDIOGRAM_LEGACY && thisMode != MC_MAP_TWINKLE) {
       const int contrast = getEffectContrastValue(thisMode);
       FastLED.show(min(255, brightness * contrast / 128));
     } else {

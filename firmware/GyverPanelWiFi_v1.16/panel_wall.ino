@@ -196,12 +196,11 @@ static CRGB travelColor(char pixel, CRGB body, uint8_t light) {
 }
 
 // Биты 3–6 флагов эффекта переносятся вместе с настройками при синхронизации.
-constexpr uint8_t AIRCRAFT_AUTO = 8;
 constexpr uint8_t AIRCRAFT_DIRECTION_MASK = 0x78;
 
 uint8_t panelAircraftDirection() {
   const uint8_t direction = (EEPROMread(effectSettingsAddress(MC_AIRPLANE) + 1) & AIRCRAFT_DIRECTION_MASK) >> 3;
-  return direction <= AIRCRAFT_AUTO ? direction : 0;
+  return direction < 4 ? direction : AIRCRAFT_AUTO;
 }
 
 void setPanelAircraftDirection(uint8_t direction) {
@@ -218,15 +217,14 @@ static void renderPanelAircraft(bool panoramic, uint8_t width, uint32_t now) {
   static const uint32_t palette[] = {0x3689FF, 0xF84C36, 0x38C86B, 0xEFBD35, 0x9E59F1, 0xE6F3FF};
   // Единичные векторы в формате Q8, ось Y направлена вверх.
   static const int16_t vectors[][2] = {
-    {-256,0}, {256,0}, {0,256}, {0,-256},
-    {-181,181}, {181,181}, {-181,-181}, {181,-181}
+    {-256,0}, {256,0}, {0,256}, {0,-256}
   };
   static uint32_t started;
   static uint8_t direction, previousSetting, previousWidth, previousHeight;
   const uint8_t setting = panelAircraftDirection();
   if (loadingFlag || setting != previousSetting || width != previousWidth || pHEIGHT != previousHeight) {
     started = now;
-    direction = setting == AIRCRAFT_AUTO ? random8(8) : setting;
+    direction = setting == AIRCRAFT_AUTO ? random8(4) : setting;
     previousSetting = setting;
     previousWidth = width;
     previousHeight = pHEIGHT;
@@ -249,7 +247,7 @@ static void renderPanelAircraft(bool panoramic, uint8_t width, uint32_t now) {
   const uint32_t duration = (2 * ((extent + 255) / 256) + length + 4) * uint32_t(stepTime);
   if (elapsed >= duration) {
     if (setting == AIRCRAFT_AUTO) {
-      const uint8_t next = random8(7);
+      const uint8_t next = random8(3);
       direction = next >= direction ? next + 1 : next;
       elapsed = 0;
       setAxis();

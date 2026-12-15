@@ -5,10 +5,10 @@
 // Opposing DNA strand phases inspired by ldirko's DNA Spiral, as seen in WLED:
 // https://editor.soulmatelights.com/gallery/512-dna-spiral-variation
 
-constexpr uint8_t RADAR_GRID_MAX = 26;
+constexpr uint8_t RADAR_GRID_MAX = 100;
 constexpr uint8_t RADAR_GRID_ENABLED = 0x80;
-// Format version, contact brightness, color mode, RGB, grid enable and brightness.
-const uint8_t defaultRadarSettings[] = {1, 255, 0, 160, 255, 30, RADAR_GRID_ENABLED | 13};
+// Version, contact brightness, color mode, contact RGB, grid flags and percent, grid RGB.
+const uint8_t defaultRadarSettings[] = {2, 255, 0, 160, 255, 30, RADAR_GRID_ENABLED | 10, 0, 255, 0};
 uint8_t radarSettings[sizeof(defaultRadarSettings)];
 
 void loadRadarSettings() {
@@ -16,9 +16,16 @@ void loadRadarSettings() {
   if (!spiffs_ok) return;
   File file = LittleFS.open("/radar.cfg", "r");
   uint8_t options[sizeof(radarSettings)];
-  if (file && file.size() == sizeof(options) && file.read(options, sizeof(options)) == sizeof(options) &&
-      options[0] == defaultRadarSettings[0] && options[2] <= 2 &&
-      (options[6] & ~RADAR_GRID_ENABLED) <= RADAR_GRID_MAX) {
+  if (!file) return;
+  const size_t size = file.size();
+  if ((size != 7 && size != sizeof(options)) || file.read(options, size) != size || options[2] > 2) return;
+  if (size == 7 && options[0] == 1) {
+    const uint8_t oldLevel = options[6] & ~RADAR_GRID_ENABLED;
+    if (oldLevel > 26) return;
+    memcpy(radarSettings + 1, options + 1, 5);
+    radarSettings[6] = (options[6] & RADAR_GRID_ENABLED) | ((oldLevel * 100 + 13) / 26);
+  } else if (size == sizeof(options) && options[0] == defaultRadarSettings[0] &&
+             (options[6] & ~RADAR_GRID_ENABLED) <= RADAR_GRID_MAX) {
     memcpy(radarSettings, options, sizeof(options));
   }
 }
@@ -131,7 +138,9 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
   const uint8_t trail = map8(style, 150, 252);
   const int16_t spacing = max(3, radius / 3);
   const uint8_t gridLevel = radarSettings[6] & RADAR_GRID_ENABLED ? radarSettings[6] & ~RADAR_GRID_ENABLED : 0;
-  const uint8_t gridLight = uint16_t(gridLevel) * 192 / RADAR_GRID_MAX;
+  const uint8_t gridLight = scale8_video(uint16_t(gridLevel) * 192 / RADAR_GRID_MAX, brightness);
+  CRGB gridColor(radarSettings[7], radarSettings[8], radarSettings[9]);
+  gridColor.nscale8_video(gridLight);
   for (int16_t y = 0; y < pHEIGHT; ++y) {
     const int16_t dy = 2 * y - (pHEIGHT - 1);
     for (int16_t x = 0; x < pWIDTH; ++x) {
@@ -148,8 +157,10 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
       } else if (!grid) {
         continue;
       }
-      const uint8_t green = scale8_video(qadd8(grid ? gridLight : 0, scale8_video(fade, fade)), brightness);
-      drawPixelXY(x, y, CRGB(0, green, grid ? scale8_video(gridLight >> 1, brightness) : green >> 4));
+      const uint8_t green = scale8_video(scale8_video(fade, fade), brightness);
+      CRGB color(0, green, green >> 4);
+      if (grid) color += gridColor;
+      drawPixelXY(x, y, color);
     }
   }
 
@@ -283,7 +294,7 @@ static void renderReferenceEffect(uint8_t mode) {
     case MC_VERTICAL_DNA: renderVerticalDna(phase >> 4, brightness, density, style); break;
     case MC_RAINBOW_RIBBON: {
       static bool autoVertical, autoReverse;
-      if (entering || newTurn) {
+      if (entering) {
         autoVertical = random8(2);
         autoReverse = random8(2);
       }

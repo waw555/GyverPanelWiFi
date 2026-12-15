@@ -270,6 +270,16 @@ void loadSettings() {
       }
     }
 
+    // Give previously unused controls defaults without overwriting existing effect settings.
+    for (uint8_t effect : {MC_MAP_TWINKLE, MC_MATRIX_COLOR_WAVE, MC_PLANET_ORBITS}) {
+      const uint16_t address = effectSettingsAddress(effect);
+      const uint8_t flags = EEPROMread(address + 1);
+      if (flags & 0x80) continue;
+      if (effect != MC_MAP_TWINKLE) EEPROMwrite(address + 2, defaultEffectDensity(effect));
+      if (effect != MC_PLANET_ORBITS) EEPROMwrite(address + 3, defaultEffectStyle(effect));
+      EEPROMwrite(address + 1, flags | 0x80);
+    }
+
     // Загрузить параметры эффектов #1, #2
     for (uint8_t i=0; i<MAX_EFFECT; i++) {
       effectScaleParam[i]  = getScaleForEffect(i); 
@@ -758,6 +768,8 @@ void putEffectParams(uint8_t effect, uint8_t spd, bool use, bool use_text_overla
   if (use)               value |= 0x01;
   if (use_text_overlay)  value |= 0x02;
   if (use_clock_overlay) value |= 0x04;
+  // Bit 7 records initialization of the controls introduced in v1.16.43.
+  if (effect == MC_MAP_TWINKLE || effect == MC_MATRIX_COLOR_WAVE || effect == MC_PLANET_ORBITS) value |= 0x80;
   
   EEPROMwrite(effectSettingsAddress(effect), constrain(map(spd, D_EFFECT_SPEED_MIN, D_EFFECT_SPEED_MAX, 0, 255), 0, 255));        // Скорость эффекта
   EEPROMwrite(effectSettingsAddress(effect) + 1, value);                                                                            // b0 - Вкл/Выкл эффект в демо-режиме; b1 - Вкл/выкл оверлей текста; ; b1 - Вкл/выкл оверлей часов

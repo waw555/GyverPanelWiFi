@@ -67,6 +67,9 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_CUBE_3D: case MC_NEON_WAVE: case MC_MATRIX_SPIRAL_ORBITS: return F("X");
     case MC_PALETTE_BEAT:
       return second ? F("L>0>Красный,Синий,Зелёный,Фиолетовый,Оранжевый,Бирюзовый,Авто") : F("X");
+    case MC_MAP_TWINKLE: return second ? F("Яркость элементов") : F("X");
+    case MC_MATRIX_COLOR_WAVE: return second ? F("Толщина волны") : F("Размер волны");
+    case MC_PLANET_ORBITS: return second ? F("Смещение оттенка") : F("X");
     case MC_GREEN_RADAR: return second ? F("Длина послесвечения") : F("Количество отметок");
     case MC_VERTICAL_DNA: return second ? F("Шаг перемычек") : F("Частота витков");
     case MC_RAINBOW_RIBBON: return second ? F("Ширина ленты") : F("Длина ленты");
@@ -138,6 +141,7 @@ static void panelSettings(uint8_t effect) {
   doc["contrast"] = getEffectContrast(effect);
   const uint8_t density = getScaleForEffect(effect);
   doc["density"] = density;
+  if (effect == MC_PLANET_ORBITS) doc["orbitPlanets"] = orbitPlanetCount(density);
   if (effect == MC_CARDIOGRAM_LEGACY) doc["pause"] = cardiogramPauseSeconds(CARDIOGRAM_LEGACY_PAUSE_ADDR);
   if (effect == MC_COLOR_PINWHEEL) {
     doc["pinwheelRays"] = referenceEffectOption(effect, 3) ? 0 : pinwheelRayCount(density);
@@ -155,6 +159,7 @@ static void panelSettings(uint8_t effect) {
     doc["radarGrid"] = bool(radarSettings[6] & RADAR_GRID_ENABLED);
     doc["radarGridBrightness"] = radarSettings[6] & ~RADAR_GRID_ENABLED;
     doc["radarGridLimit"] = RADAR_GRID_MAX;
+    doc["radarGridColor"] = (uint32_t(radarSettings[7]) << 16) | (uint32_t(radarSettings[8]) << 8) | radarSettings[9];
   }
   if (effect == MC_AIRPLANE) {
     doc["aircraftDirection"] = panelAircraftDirection();
@@ -948,8 +953,8 @@ static void panelWrite() {
         panelError(400, "Недопустимый режим движения");
         return;
       }
-      const int aircraftDirection = panelNumber("aircraftDirection", 8);
-      if (panelHttp.hasArg("aircraftDirection") && (effect != MC_AIRPLANE || aircraftDirection < 0)) {
+      const int aircraftDirection = panelNumber("aircraftDirection", AIRCRAFT_AUTO);
+      if (panelHttp.hasArg("aircraftDirection") && (effect != MC_AIRPLANE || aircraftDirection < 0 || (aircraftDirection >= 4 && aircraftDirection != AIRCRAFT_AUTO))) {
         panelError(400, "Недопустимое направление самолёта");
         return;
       }
@@ -1015,9 +1020,9 @@ static void panelWrite() {
       if (effect == MC_GREEN_RADAR) {
         uint8_t options[sizeof(radarSettings)];
         memcpy(options, radarSettings, sizeof(options));
-        const char* const keys[] = {"radarBrightness", "radarColorMode", "radarColor", "radarGrid", "radarGridBrightness"};
-        const long limits[] = {255, 2, 0xFFFFFF, 1, RADAR_GRID_MAX};
-        for (uint8_t i = 0; i < 5; ++i) {
+        const char* const keys[] = {"radarBrightness", "radarColorMode", "radarColor", "radarGrid", "radarGridBrightness", "radarGridColor"};
+        const long limits[] = {255, 2, 0xFFFFFF, 1, RADAR_GRID_MAX, 0xFFFFFF};
+        for (uint8_t i = 0; i < sizeof(limits) / sizeof(limits[0]); ++i) {
           if (!panelHttp.hasArg(keys[i])) continue;
           long value;
           if (!panelInteger(panelHttp.arg(keys[i]), value) || value < 0 || value > limits[i]) {
@@ -1034,6 +1039,11 @@ static void panelWrite() {
               break;
             case 3: options[6] = (options[6] & ~RADAR_GRID_ENABLED) | (value ? RADAR_GRID_ENABLED : 0); break;
             case 4: options[6] = (options[6] & RADAR_GRID_ENABLED) | value; break;
+            case 5:
+              options[7] = value >> 16;
+              options[8] = value >> 8;
+              options[9] = value;
+              break;
           }
         }
         if (!saveRadarSettings(options)) {
