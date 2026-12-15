@@ -260,32 +260,40 @@ static uint8_t fireworksPause(uint8_t value) {
   return constrain(value, FIREWORKS_MIN_TENTHS, FIREWORKS_MAX_TENTHS);
 }
 
-// «Фейерверк»: ракеты стартуют вместе, затем следует случайная пауза.
+// «Фейерверк»: залп бывает одновременным или последовательным.
 // P1/P2 — нижняя/верхняя границы паузы в десятых долях секунды.
 static void fireworksVolleyRoutine() {
   static ImportedParticle shells[4], sparks[4][FIREWORKS_SPARKS];
-  static uint32_t pauseStarted;
-  static uint16_t pauseMs;
-  static bool flying;
+  static uint32_t pauseStarted, lastLaunch;
+  static uint16_t pauseMs, launchGap;
+  static uint8_t count, launched, hue;
+  static bool staggered;
   if (loadingFlag) {
     loadingFlag = false;
     for (auto &shell : shells) shell.active = false;
     for (auto &burst : sparks) for (auto &spark : burst) spark.active = false;
     pauseMs = 0;
-    flying = false;
+    count = 0;
   }
 
   drawFireworkBackground();
   const uint32_t now = millis();
-  if (!flying && (!pauseMs || now - pauseStarted >= pauseMs)) {
-    const uint8_t count = random8(1, fireworksVolleyLimit() + 1);
-    const uint8_t hue = random8();
+  if (!count && (!pauseMs || now - pauseStarted >= pauseMs)) {
+    count = random8(1, fireworksVolleyLimit() + 1);
+    hue = random8();
+    staggered = count > 1 && random8(2) != 0;
+    launched = 0;
+    launchGap = 0;
+    lastLaunch = now;
+  }
+
+  while (launched < count && now - lastLaunch >= launchGap) {
     const int32_t width = int32_t(pWIDTH - 1) * 256;
-    for (uint8_t i = 0; i < count; ++i) {
-      const int32_t x = width * (i * 256U + random8(60, 196)) / (count * 256U);
-      shells[i] = launchFirework(x, hue + i * 57);
-    }
-    flying = true;
+    const int32_t x = width * (launched * 256U + random8(60, 196)) / (count * 256U);
+    shells[launched] = launchFirework(x, hue + launched * 57);
+    ++launched;
+    lastLaunch = now;
+    launchGap = staggered && launched < count ? random16(100, 281) : 0;
   }
 
   bool active = false;
@@ -294,12 +302,12 @@ static void fireworksVolleyRoutine() {
     active |= shells[i].active;
     stepFireworkSparks(sparks[i], true);
   }
-  if (flying && !active) {
+  if (count && launched == count && !active) {
     const uint8_t first = fireworksPause(getEffectScaleParamValue(MC_FIREWORKS_VOLLEY));
     const uint8_t second = fireworksPause(getEffectScaleParamValue2(MC_FIREWORKS_VOLLEY));
     pauseMs = random16(uint16_t(min(first, second)) * 100, uint16_t(max(first, second)) * 100 + 1);
     pauseStarted = now;
-    flying = false;
+    count = 0;
   }
 }
 
