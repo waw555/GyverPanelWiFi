@@ -152,17 +152,19 @@ static void drawCardiogramSegment(float x0, float y0, float x1, float y1, float 
 }
 
 // 99/100 «Кардиограмма» (MC_MATRIX_CARDIOGRAM).
-// По тёмной сетке непрерывно движется кривая ЭКГ.
+// По тёмной сетке непрерывно движется кривая ЭКГ. P2 задаёт направление.
 // Скорость задаёт период удара через 520 + 5 × внутреннее значение скорости, мс.
 static void matrixCardiogram() {
   static uint32_t previousFrame;
   static uint16_t beatTime;
+  static bool autoRight;
   const uint16_t beatDuration = 520 + uint16_t(getEffectSpeedValue(MC_MATRIX_CARDIOGRAM)) * 5;
   const uint32_t now = millis();
   if (loadingFlag) {
     loadingFlag = false;
     previousFrame = now;
     beatTime = 0;
+    autoRight = random8(2) != 0;
   }
   beatTime = (beatTime + (now - previousFrame) % beatDuration) % beatDuration;
   previousFrame = now;
@@ -179,7 +181,10 @@ static void matrixCardiogram() {
   const float baseline = lastY * 0.46f;
   const float heightScale = lastY * 0.0043f;
   const float beatWidth = max(4.0f, pWIDTH * 0.53f);
-  for (float start = -beatWidth * beatTime / beatDuration; start <= lastX; start += beatWidth) {
+  const uint8_t direction = getEffectScaleParamValue2(MC_MATRIX_CARDIOGRAM);
+  const bool right = direction == 1 || (direction == 2 && autoRight);
+  const uint16_t phase = right && beatTime ? beatDuration - beatTime : beatTime;
+  for (float start = -beatWidth * phase / beatDuration; start <= lastX; start += beatWidth) {
     for (uint8_t i = 1; i < sizeof(CARDIOGRAM_BEAT) / sizeof(CARDIOGRAM_BEAT[0]); ++i) {
       const auto &from = CARDIOGRAM_BEAT[i - 1], &to = CARDIOGRAM_BEAT[i];
       drawCardiogramSegment(start + beatWidth * from.phase / 255,
