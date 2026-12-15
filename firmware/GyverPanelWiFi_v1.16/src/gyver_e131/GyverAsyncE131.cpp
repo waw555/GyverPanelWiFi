@@ -90,7 +90,7 @@ bool ESPAsyncE131::begin (e131_listen_t type, ESPAsyncE131PortId UdpPortId, uint
 
 bool ESPAsyncE131::initUnicast() {
     bool success = false;
-    delay(100);
+
 
     if (udp.listen(E131_ListenPort)) {
         udp.onPacket(std::bind(&ESPAsyncE131::parsePacket, this,
@@ -102,7 +102,7 @@ bool ESPAsyncE131::initUnicast() {
 
 bool ESPAsyncE131::initMulticast(uint16_t universe, uint8_t n) {
     bool success = false;
-    delay(100);
+
 
     start_universe = universe;
     count_universe = n;

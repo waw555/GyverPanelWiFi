@@ -335,6 +335,7 @@ void DrawSlide() {
 // P1 задаёт задержку между слайдами от 1 до 30 с по обратной шкале. Переход выбирается
 // автоматически. Если файлов нет, включается «Анимация».
 void slideRoutine() {
+  static uint32_t slideFrameAt;
 
   // Если нет картинок для слайдов - переключаемся на режим "Анимация"
   if (pictureIndexMax == 0) {
@@ -370,7 +371,9 @@ void slideRoutine() {
                                                    // 1 - гориз. от центра к краям; 2 - от краев к центру; 3 - от верха к низу; 4 - от низа к верху
                                                    // 5 - верт. от центра к краям;  6 - от краев к центру; 7 - слева направо; 8 - справа налево    
     FastLED.clear();
-  }  
+  } else if (phase != 0 && millis() - slideFrameAt < 20) {
+    return;
+  }
 
   uint8_t changeDelay = map8(255 - getEffectScaleParamValue(thisMode),1,30);
   if (phase == 0 && millis() - lastMillis >= 1000UL * changeDelay) {
@@ -509,7 +512,7 @@ void slideRoutine() {
   // Если сменился слайд или позиция отображения слайда - перерисовать его на матрице
   if (changeSlide) {    
     DrawSlide();
-    if (phase != 0) delay(20);
+    slideFrameAt = millis();
   }
 }
 

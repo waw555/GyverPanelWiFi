@@ -2136,7 +2136,7 @@ bool saveEepromToFile(String storage) {
   }
 
   while (idx < EEPROM_MAX) {
-    delay(0);
+    yield();
     if (cnt >= part_size) {
       len = file.write(buf, cnt);
       ok = len == cnt;
@@ -2206,7 +2206,7 @@ bool loadEepromFromFile(String storage) {
   clearEEPROM();
   
   while (idx < EEPROM_MAX) {
-    delay(0);
+    yield();
     memset(buf, 0, part_size);
     len = file.read(buf, part_size);
     for (uint8_t i=0; i<len; i++) {

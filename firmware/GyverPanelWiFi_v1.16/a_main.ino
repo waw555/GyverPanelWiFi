@@ -780,9 +780,7 @@ void parsing() {
         FastLED.clear();
         FastLED.show();
         
-        // После небольшой задержки перезагрузить контроллер
-        delay(500);
-        ESP.restart();
+        schedulePanelRestart();
         break;
 
       // ----------------------------------------------------
@@ -804,7 +802,6 @@ void parsing() {
           // Включить на устройстве демо-режим
           FastLED.clear();
           FastLEDshow();
-          delay(50);
           setManualModeTo(false);
           nextMode();
           sendAcknowledge(cmdSource);
@@ -1130,7 +1127,6 @@ void parsing() {
                 set_thisMode(MC_LOADIMAGE);
                 FastLED.clear();
                 FastLEDshow();
-                delay(50);
               }
       
               // Разбираем СТРОКУ из принятого буфера формата 'Y colorHEX X|colorHEX X|...|colorHEX X'
@@ -1153,7 +1149,7 @@ void parsing() {
                 if (idx<0 && pictureLine.length()>0) {
                   pntPart[pntIdx++] = pictureLine;  
                 }          
-                delay(0);
+                yield();
               }
       
               for (int32_t i=0; i<pntIdx; i++) {
@@ -1194,7 +1190,6 @@ void parsing() {
                 set_thisMode(MC_LOADIMAGE);
                 FastLED.clear();
                 FastLEDshow();
-                delay(50);
               }
       
               // Разбираем СТРОКУ из принятого буфера формата 'X colorHEX Y|colorHEX Y|...|colorHEX Y'
@@ -1217,7 +1212,7 @@ void parsing() {
                 if (idx<0 && pictureLine.length()>0) {
                   pntPart[pntIdx++] = pictureLine;  
                 }          
-                delay(0);
+                yield();
               }
       
               for (int32_t i=0; i<pntIdx; i++) {
@@ -2077,10 +2072,9 @@ void parsing() {
           case 2:  
             // $21 2; Выполнить переподключение к сети WiFi
             saveSettings();
-            delay(10);
             FastLED.clear();
             startWiFi(5000);     // Время ожидания подключения 5 сек
-            showCurrentIP(true);
+            showIpAfterWiFi();
             break;
           default:
             err = true;
@@ -2192,8 +2186,7 @@ void parsing() {
             sendStringData(str, cmdSource);
             // Если настройки загружены без ошибок - перезагрузить устройство
             if (!err) {
-              delay(500);
-              ESP.restart();
+              schedulePanelRestart();
             }
             break;
           case 3:
@@ -2286,7 +2279,7 @@ void parsing() {
 
       cmdSource = UDP;
       
-      delay(0);            // ESP8266 при вызове delay отрабатывает стек IP протокола, дадим ему поработать        
+      yield();
 
       DEBUG(F("UDP << ip='"));
       IPAddress remote = udp.remoteIP();
@@ -2521,7 +2514,7 @@ void sendStringData(String &str, eSources src) {
     udp.beginPacket(udp.remoteIP(), udp.remotePort());
     udp.write(reinterpret_cast<const uint8_t *>(str.c_str()), str.length() + 1);
     udp.endPacket();
-    delay(0);
+    yield();
   }
 }
 
@@ -3976,17 +3969,57 @@ String getParam2ForMode(uint8_t mode) {
  return str;   
 }
 
+// Keep the legacy state reply and its ACK separated without holding the loop.
+struct PendingUdpAck {
+  IPAddress address;
+  uint16_t port;
+  uint32_t queuedAt;
+};
+
+static PendingUdpAck pendingUdpAcks[4];
+static uint8_t udpAckHead, udpAckCount;
+
+static void sendUdpAck(const IPAddress &address, uint16_t port) {
+  String reply = "ack" + String(ackCounter++) + ";";
+  if (udp.beginPacket(address, port)) {
+    udp.write(reinterpret_cast<const uint8_t *>(reply.c_str()), reply.length() + 1);
+    udp.endPacket();
+  }
+}
+
+void pollUdpAcks() {
+  if (!udpAckCount) return;
+  const PendingUdpAck &ack = pendingUdpAcks[udpAckHead];
+  if (millis() - ack.queuedAt < 100) return;
+  sendUdpAck(ack.address, ack.port);
+  udpAckHead = (udpAckHead + 1) % 4;
+  --udpAckCount;
+}
+
 void sendAcknowledge(eSources src) {
   if (src != UDP && src != BOTH) return;
-  if (cmd95.length()) {
-    String reply = "$18 " + cmd95;
-    cmd95 = "";
-    if (!reply.endsWith(";")) reply += ";";
-    sendStringData(reply, UDP);
-    delay(100);
+  const IPAddress address = udp.remoteIP();
+  const uint16_t port = udp.remotePort();
+  if (!cmd95.length()) {
+    sendUdpAck(address, port);
+    return;
   }
-  String reply = "ack" + String(ackCounter++) + ";";
+  String reply = "$18 " + cmd95;
+  cmd95 = "";
+  if (!reply.endsWith(";")) reply += ";";
   sendStringData(reply, UDP);
+  if (udpAckCount == 4) {
+    // When the queue is full, flush its oldest ACK to preserve all replies.
+    const PendingUdpAck &oldest = pendingUdpAcks[udpAckHead];
+    sendUdpAck(oldest.address, oldest.port);
+    udpAckHead = (udpAckHead + 1) % 4;
+    --udpAckCount;
+  }
+  PendingUdpAck &ack = pendingUdpAcks[(udpAckHead + udpAckCount) % 4];
+  ack.address = address;
+  ack.port = port;
+  ack.queuedAt = millis();
+  ++udpAckCount;
 }
 
 void setSpecialMode(int8_t spc_mode) {
@@ -4229,7 +4262,7 @@ void sendImageLine() {
       // Отправка по строкам
       imageLine = "$18 IR:" + String(sendImageRow) + "~";
       for (uint8_t i=0; i<pWIDTH; i++) {
-        delay(0);
+        yield();
         imageLine += IntToHex(gammaCorrectionBack(getPixColorXY(i, sendImageRow))) + " ";
       }
       sendImageRow++;
@@ -4238,7 +4271,7 @@ void sendImageLine() {
       // Отправка по колонкам
       imageLine = "$18 IC:" + String(sendImageCol) + "~";
       for (uint8_t i=0; i<pHEIGHT; i++) {
-        delay(0);
+        yield();
         imageLine += IntToHex(gammaCorrectionBack(getPixColorXY(sendImageCol, i))) + " ";
       }
       sendImageCol++;

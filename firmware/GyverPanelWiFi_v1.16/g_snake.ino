@@ -11,14 +11,34 @@ int8_t  buttVector[MAX_LENGTH];
 uint8_t snakeLength;
 bool    butt_flag, pizdetc, missDelete = false;
 volatile bool apple_flag;
+static uint32_t snakeFinishAt;
+static bool snakeFinishing, snakeFinishCleared;
 
 // 28/28 «Змейка» (MC_SNAKE).
 // Змейка движется, подбирает еду и растёт.
 // Скорость меняет шаг движения. Направления задаются в разделе игр.
 void snakeRoutine() {
+  if (!loadingFlag && snakeFinishing) {
+    const uint32_t elapsed = millis() - snakeFinishAt;
+    if (elapsed < 150) {
+      FastLED.setBrightness(elapsed / 10);
+      return;
+    }
+    if (elapsed < 250) return;
+    if (!snakeFinishCleared) {
+      FastLED.clear();
+      FastLED.setBrightness(globalBrightness);
+      snakeFinishCleared = true;
+    }
+    if (elapsed < 500) return;
+    snakeFinishing = false;
+    gameOverFlag = true;
+    setTimersForMode(MC_SNAKE);
+  }
   if (loadingFlag || gameOverFlag) {
     FastLED.clear();
     loadingFlag = false;
+    snakeFinishing = false;
     newGameSnake();
     // modeCode = MC_SNAKE;
     putApple();
@@ -89,28 +109,13 @@ void snakeRoutine() {
 
   // если он настал
   if (pizdetc) {
-    gameOverFlag = true;
     pizdetc = false;
-
-    // ну в общем плавно моргнуть, типо змейке "больно"
-    for (uint8_t bright = 0; bright < 15; bright++) {
-      FastLED.setBrightness(bright);
-      for (uint16_t i = 0; i < NUM_LEDS; i++) {
-        leds[i] = CRGB::GLOBAL_COLOR_2;
-      }
-      FastLEDshow();
-      delay(10);
-    }
-
-    delay(100);
-    FastLED.clear();
-    FastLED.setBrightness(globalBrightness);
-
-    //if (!gameDemo) {
-      //displayScore(snakeLength - START_LENGTH);
-      //FastLEDshow();
-    //}
-    delay(250);    
+    snakeFinishing = true;
+    snakeFinishCleared = false;
+    snakeFinishAt = millis();
+    effectTimer.setInterval(10);
+    FastLED.setBrightness(0);
+    fill_solid(leds, NUM_LEDS, CRGB::GLOBAL_COLOR_2);
   }
 }
 

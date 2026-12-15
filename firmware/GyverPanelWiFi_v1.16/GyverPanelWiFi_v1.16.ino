@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.41")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.42")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -162,7 +162,6 @@ void setup() {
         Serial.printf("[WiFi] disconnect reason=%u\n", unsigned(event.reason));
       });
     #endif
-    delay(300);
   #endif
 
   #if defined(ESP8266)
@@ -424,10 +423,6 @@ void setup() {
   // Подключение к сети
   connectToNetwork();
 
-  #if (USE_E131 == 1)
-    InitializeE131();
-  #endif
-  
   #if (USE_MQTT == 1)
   // Настройка соединения с MQTT сервером
   stopMQTT = !useMQTT;
@@ -438,11 +433,6 @@ void setup() {
   mqtt.setServer(mqtt_server, mqtt_port);
   mqtt.setCallback(callback);
   mqtt.setSocketTimeout(1);
-  uint32_t t = millis();
-  checkMqttConnection();
-  if (millis() - t > MQTT_CONNECT_TIMEOUT) {
-    nextMqttConnectTime = millis() + MQTT_RECONNECT_PERIOD;
-  }
   String msg = F("START");
   SendMQTT(msg, TOPIC_STA);
   #endif
@@ -486,13 +476,6 @@ void setup() {
     else if (error == OTA_RECEIVE_ERROR) DEBUGLN(F("Не удалось получить данные"));
     else if (error == OTA_END_ERROR)     DEBUGLN(F("Ошибка завершения сессии"));
   });
-
-  ArduinoOTA.begin();
-
-  // UDP-клиент на указанном порту
-  udp.begin(localPort);
-  startPanelHttp();
-  DEBUGLN(F("[BOOT] HTTP started"));
 
   // Настройка внешнего дисплея TM1637
   #if (USE_TM1637 == 1)
@@ -572,6 +555,8 @@ static void pollWifiSerialDiagnostics() {
 
 void loop() {
   pollWifiSerialDiagnostics();
+  pollWiFiConnection();
+  pollUdpAcks();
   pollPanelHttp();
   pollEffectSync();
   if (wifi_connected) {
@@ -600,14 +585,94 @@ void loop() {
 
 // -----------------------------------------
 
-void startWiFi(uint32_t waitTime) { 
-  
+enum class WiFiStage : uint8_t { Idle, StationReset, StationConnecting, AccessPointRetry };
+static WiFiStage wifiStage = WiFiStage::Idle;
+static uint32_t wifiStageAt, wifiWaitTime, wifiLastCheck;
+static int wifiPreviousStatus;
+static uint8_t apAttempts;
+static bool wifiShowIp, wifiRebindServices;
+
+void showIpAfterWiFi() {
+  wifiShowIp = true;
+}
+
+static void finishWiFiConnection() {
+  wifiStage = WiFiStage::Idle;
+  if (wifi_connected || ap_connected) {
+    static bool servicesStarted;
+    if (!servicesStarted) {
+      ArduinoOTA.begin();
+      startPanelHttp();
+      DEBUGLN(F("[BOOT] HTTP started"));
+      servicesStarted = true;
+    }
+    if (wifiRebindServices) {
+      wifiRebindServices = false;
+      udp.stop();
+      udp.begin(localPort);
+      DEBUG(F("UDP-сервер на порту "));
+      DEBUGLN(localPort);
+      #if (USE_E131 == 1)
+        DisposeE131();
+        InitializeE131();
+      #endif
+    }
+  }
+  if (wifiShowIp) {
+    wifiShowIp = false;
+    showCurrentIP(true);
+  }
+}
+
+void startWiFi(uint32_t waitTime) {
   DEBUGLN(F("[WiFi] starting station"));
   WiFi.persistent(false);
   WiFi.disconnect(true);
   set_wifi_connected(false);
-  
-  delay(10);               // Иначе получаем Core 1 panic'ed (Cache disabled but cached memory region accessed)
+  ap_connected = false;
+  wifiStageAt = millis();
+  wifiWaitTime = waitTime;
+  wifiRebindServices = true;
+  wifiStage = WiFiStage::StationReset;
+}
+
+static void trySoftAP() {
+  ++apAttempts;
+  ap_connected = WiFi.softAP(apName, apPass);
+  if (ap_connected) {
+    DEBUG(F("Точка доступа создана. IP адрес: "));
+    DEBUGLN(WiFi.softAPIP());
+  } else if (apAttempts < 11) {
+    WiFi.softAPdisconnect(true);
+    wifiStageAt = millis();
+    wifiStage = WiFiStage::AccessPointRetry;
+    return;
+  } else {
+    DEBUGLN(F("Не удалось создать WiFi точку доступа."));
+  }
+  finishWiFiConnection();
+}
+
+void startSoftAP() {
+  WiFi.softAPdisconnect(true);
+  ap_connected = false;
+  apAttempts = 0;
+  trySoftAP();
+}
+
+static void finishStation(bool connected) {
+  set_wifi_connected(connected);
+  if (connected) {
+    DEBUG(F("WiFi подключен. IP адрес: "));
+    DEBUGLN(WiFi.localIP());
+  } else {
+    WiFi.mode(WIFI_AP);
+  }
+  if (!connected || useSoftAP) startSoftAP();
+  else finishWiFiConnection();
+}
+
+static void beginStation() {
   WiFi.mode(WIFI_STA);
   ap_connected = false;
 #if defined(ESP8266)
@@ -615,133 +680,86 @@ void startWiFi(uint32_t waitTime) {
 #else
   WiFi.setHostname(host_name.c_str());
 #endif
- 
-  // Пытаемся соединиться с роутером в сети
-  if (ssid.length() > 0) {
-    DEBUG(F("[WiFi] SSID=["));
-    DEBUG(ssid);
-    DEBUG(F("], SSID bytes="));
-    DEBUG(ssid.length());
-    DEBUG(F(", password bytes="));
-    DEBUGLN(pass.length());
 
-    if (IP_STA[0] + IP_STA[1] + IP_STA[2] + IP_STA[3] > 0) {
-      WiFi.config(IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]),  // 192.168.0.106
-                  IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], GTW),        // 192.168.0.1
-                  IPAddress(255, 255, 255, 0),                            // Mask
-                  IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], GTW),        // DNS1 192.168.0.1
-                  IPAddress(8, 8, 8, 8));                                 // DNS2 8.8.8.8                  
-      DEBUG(F(" -> "));
-      DEBUG(IP_STA[0]);
-      DEBUG(".");
-      DEBUG(IP_STA[1]);
-      DEBUG(".");
-      DEBUG(IP_STA[2]);
-      DEBUG(".");
-      DEBUG(IP_STA[3]);                  
-    } else {
-      const IPAddress automatic(0, 0, 0, 0);
-      WiFi.config(automatic, automatic, automatic);
-    }
-    WiFi.begin(ssid.c_str(), pass.c_str());
-  
-    // Проверка соединения (таймаут 180 секунд, прерывается при необходимости нажатием кнопки)
-    // Такой таймаут нужен в случае, когда отключают электричество, при последующем включении устройство стартует быстрее
-    // чем роутер успеет загрузиться и создать сеть. При коротком таймауте устройство не найдет сеть и создаст точку доступа,
-    // не сможет получить время, погоду и т.д.
-    bool     stop_waiting = false;
-    uint32_t start_wifi_check = millis();
-    uint32_t last_wifi_check = 0;
-    int previousStatus = -1;
-    while (!(stop_waiting || wifi_connected)) {
-      pollWifiSerialDiagnostics();
-      delay(0);
-      if (millis() - last_wifi_check > 250) {
-        last_wifi_check = millis();
+
+  if (!ssid.length()) {
+    DEBUGLN(F("[WiFi] no saved SSID; starting access point"));
+    finishStation(false);
+    return;
+  }
+  DEBUG(F("[WiFi] SSID=["));
+  DEBUG(ssid);
+  DEBUG(F("], SSID bytes="));
+  DEBUG(ssid.length());
+  DEBUG(F(", password bytes="));
+  DEBUGLN(pass.length());
+
+  if (IP_STA[0] + IP_STA[1] + IP_STA[2] + IP_STA[3] > 0) {
+    WiFi.config(IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]),  // 192.168.0.106
+                IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], GTW),        // 192.168.0.1
+                IPAddress(255, 255, 255, 0),                            // Mask
+                IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], GTW),        // DNS1 192.168.0.1
+                IPAddress(8, 8, 8, 8));                                 // DNS2 8.8.8.8
+    DEBUG(F(" -> "));
+    DEBUG(IP_STA[0]);
+    DEBUG(".");
+    DEBUG(IP_STA[1]);
+    DEBUG(".");
+    DEBUG(IP_STA[2]);
+    DEBUG(".");
+    DEBUG(IP_STA[3]);
+  } else {
+    const IPAddress automatic(0, 0, 0, 0);
+    WiFi.config(automatic, automatic, automatic);
+  }
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  wifiStageAt = millis();
+  wifiLastCheck = wifiStageAt - 250;
+  wifiPreviousStatus = -1;
+  wifiStage = WiFiStage::StationConnecting;
+}
+
+void pollWiFiConnection() {
+  const uint32_t now = millis();
+  switch (wifiStage) {
+    case WiFiStage::Idle:
+      return;
+    case WiFiStage::StationReset:
+      // ESP32 needs time to complete the disconnect before selecting STA again.
+      if (now - wifiStageAt >= 10) beginStation();
+      return;
+    case WiFiStage::AccessPointRetry:
+      if (wifi_connected && !useSoftAP) finishWiFiConnection();
+      else if (now - wifiStageAt >= 500) trySoftAP();
+      return;
+    case WiFiStage::StationConnecting:
+      if (now - wifiLastCheck >= 250) {
+        wifiLastCheck = now;
         const int status = WiFi.status();
-        if (status != previousStatus) {
+        if (status != wifiPreviousStatus) {
           DEBUG(F("[WiFi] status="));
           DEBUGLN(status);
-          previousStatus = status;
+          wifiPreviousStatus = status;
         }
-        set_wifi_connected(status == WL_CONNECTED);
-        if (wifi_connected) {
-          // Подключение установлено
-          DEBUGLN();
-          DEBUG(F("WiFi подключен. IP адрес: "));
-          DEBUGLN(WiFi.localIP());
-          break;
+        if (status == WL_CONNECTED) {
+          finishStation(true);
+          return;
         }
-
       }
-      if (millis() - start_wifi_check > waitTime) {
-        // Время ожидания подключения к сети вышло
-        break;
-      }
-      delay(0);
-      // Опрос состояния кнопки
       tickPanelPowerButton();
       if (butt.hasClicks()) {
         butt.getClicks();
-        DEBUGLN();
-        DEBUGLN(F("Нажата кнопка.\nОжидание подключения к сети WiFi прервано."));  
-        stop_waiting = true;
-        break;
+        DEBUGLN(F("Ожидание подключения к сети WiFi прервано кнопкой."));
+      } else if (now - wifiStageAt >= wifiWaitTime) {
+        DEBUGLN(F("Не удалось подключиться к сети WiFi."));
+      } else {
+        return;
       }
-      delay(0);
-    }
-    DEBUGLN();
-
-    if (!wifi_connected && !stop_waiting)
-      DEBUGLN(F("Не удалось подключиться к сети WiFi."));
+      finishStation(false);
+      return;
   }
-
-  if (!ssid.length()) DEBUGLN(F("[WiFi] no saved SSID; starting access point"));
-  if (!wifi_connected) WiFi.mode(WIFI_AP);
-  if (!wifi_connected || useSoftAP) startSoftAP();
-}
-
-void startSoftAP() {
-  WiFi.softAPdisconnect(true);
-  ap_connected = false;
-
-  DEBUG(F("Создание точки доступа "));
-  DEBUG(apName);
-  
-  ap_connected = WiFi.softAP(apName, apPass);
-
-  for (uint8_t j = 0; j < 10; j++ ) {    
-    delay(0);
-    if (ap_connected) {
-      DEBUGLN();
-      DEBUG(F("Точка доступа создана. Сеть: '"));
-      DEBUG(apName);
-      DEBUGLN(F("'."));
-      DEBUG(F("IP адрес: "));
-      DEBUGLN(WiFi.softAPIP());
-      break;
-    }    
-    
-    WiFi.enableAP(false);
-    WiFi.softAPdisconnect(true);
-    delay(500);
-    
-    DEBUG(".");
-    ap_connected = WiFi.softAP(apName, apPass);
-  }  
-  DEBUGLN();  
-
-  if (!ap_connected) 
-    DEBUGLN(F("Не удалось создать WiFi точку доступа."));
 }
 
 void connectToNetwork() {
-  // Limit boot-time station retries so the setup page becomes available promptly.
   startWiFi(20000);
-
-  // Сообщить UDP порт, на который ожидаются подключения
-  if (wifi_connected || ap_connected) {
-    DEBUG(F("UDP-сервер на порту "));
-    DEBUGLN(localPort);
-  }
 }

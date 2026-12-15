@@ -140,8 +140,7 @@ void lightBallsRoutine() {
     USE_SEGMENTS_PAINTBALL = getEffectScaleParamValue2(MC_PAINTBALL);
   }
   
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+
   
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
 
@@ -180,7 +179,7 @@ void lightBallsRoutine() {
     uint8_t d4 = ms / 97;
     
     for (uint8_t ii = 0; ii < seg_num; ii++) {
-      delay(0); // Для предотвращения ESP8266 Watchdog Timer      
+      yield(); // Для предотвращения ESP8266 Watchdog Timer
       uint8_t cx = dir_mx == 0 ? (seg_offset * (ii + 1) + seg_size * ii) : 0;
       uint8_t cy = dir_mx == 0 ? 0 : (seg_offset * (ii + 1) + seg_size * ii);
       uint8_t color_shift = ii * 50;
@@ -245,8 +244,7 @@ void swirlRoutine() {
     USE_SEGMENTS_SWIRL = getEffectScaleParamValue2(MC_SWIRL);
   }
 
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+
 
   uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
 
@@ -284,7 +282,7 @@ void swirlRoutine() {
     uint8_t d6 = ms / 41;
     
     for (uint8_t ii = 0; ii < seg_num; ii++) {
-      delay(0); // Для предотвращения ESP8266 Watchdog Timer      
+      yield(); // Для предотвращения ESP8266 Watchdog Timer
       uint8_t cx = dir_mx == 0 ? (seg_offset * (ii + 1) + seg_size * ii) : 0;
       uint8_t cy = dir_mx == 0 ? 0 : (seg_offset * (ii + 1) + seg_size * ii);
       uint8_t color_shift = ii * 50;
@@ -1501,7 +1499,7 @@ void lightersRoutine3() {
     CRGB color = CHSV( random8(), 255, 255);
     leds[ pos ] = color;
   }
-  delay(100);
+
 
 }
 
@@ -1547,8 +1545,7 @@ void flickerRoutine() {
     hue_time = (uint32_t)((uint32_t)random16() << 16) + (uint32_t)random16();    
   }
 
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+
 
   // uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
   // adjust the intra-frame time values
@@ -1588,7 +1585,6 @@ void starsRoutine() {
     FastLED.clear();  // очистить
   }
 
-  delay(5);  
   fader(STARS_FADE_STEP);
 
   uint8_t spd = getEffectSpeedValue(thisMode);
@@ -2173,8 +2169,7 @@ void pacificaRoutine()
     loadingFlag = false;
   }
 
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+
 
   // uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
 
@@ -2286,8 +2281,7 @@ void shadowsRoutine() {
     loadingFlag = false;
   }
 
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+
 
   static uint16_t sPseudotime = 0;
   static uint16_t sLastMillis = 0;
@@ -2552,8 +2546,7 @@ void prizmataAuto() {
 
     dir_mx = pWIDTH >= pHEIGHT ? 0 : 1;                                 // 0 - квадратные сегменты расположены горизонтально, 1 - вертикально
 
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+
   
   EVERY_N_MILLIS(33) {
      hue++;
@@ -2581,8 +2574,7 @@ void prizmataAuto() {
 // ****************************** СИНУСЫ ГОРИЗОНТАЛЬНЫЕ*****************************
 
 void prizmataHorizontal() {
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+
   
   EVERY_N_MILLIS(33) {
      hue++;
@@ -2604,7 +2596,6 @@ void prizmataHorizontal() {
 
 void prizmataVertical() {
 
-  delay(5);
   
   EVERY_N_MILLIS(33) {
      hue++;
@@ -3827,7 +3818,6 @@ void twinkleRoutine()
     chooseNextColorPalette(gTargetPalette);
   }    
 
-  delay(5);
 
   EVERY_N_SECONDS( SECONDS_PER_PALETTE ) { 
     chooseNextColorPalette( gTargetPalette ); 
@@ -4099,7 +4089,6 @@ FASTLED_USING_NAMESPACE
 //
 // -Mark Kriegsman, December 2014
 
-#define FRAMES_PER_SECOND  120
 
 uint8_t gHue = 0; // rotating "base color" used by many of the patterns
 
@@ -4155,13 +4144,6 @@ void confettiRoutine()
     FastLED.clear();    
   }  
 
-  delay(5);
-
-    // send the 'leds' array out to the actual LED strip
-  FastLED.show();  
-  // insert a delay to keep the framerate modest
-  FastLED.delay(1000/FRAMES_PER_SECOND); 
-
   // do some periodic updates
   EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
   // random colored speckles that blink in and fade smoothly
@@ -4180,13 +4162,6 @@ void sinelonRoutine()
     loadingFlag = false;     
     FastLED.clear();    
   }  
-
-  delay(5);
-
-    // send the 'leds' array out to the actual LED strip
-  FastLED.show();  
-  // insert a delay to keep the framerate modest
-  FastLED.delay(1000/FRAMES_PER_SECOND); 
 
   // do some periodic updates
   EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
@@ -4219,13 +4194,6 @@ void sinelone2Routine()
     FastLED.clear();    
   } 
 
-  delay(5); 
-
-    // send the 'leds' array out to the actual LED strip
-  FastLED.show();  
-  // insert a delay to keep the framerate modest
-  //FastLED.delay(1000/FRAMES_PER_SECOND); 
-
   // do some periodic updates
   EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
   // a colored dot sweeping back and forth, with fading trails
@@ -4244,13 +4212,6 @@ void bpmRoutine()
     loadingFlag = false;     
     FastLED.clear();    
   }  
-
-  delay(5);
-
-    // send the 'leds' array out to the actual LED strip
-  FastLED.show();  
-  // insert a delay to keep the framerate modest
-  FastLED.delay(1000/FRAMES_PER_SECOND); 
 
   // do some periodic updates
   EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
@@ -4273,11 +4234,6 @@ void juggleRoutine()
     loadingFlag = false;     
     FastLED.clear();    
   }  
-  delay(5);
-    // send the 'leds' array out to the actual LED strip
-  FastLED.show();  
-  // insert a delay to keep the framerate modest
-  //FastLED.delay(1000/FRAMES_PER_SECOND); 
 
   // do some periodic updates
   EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
@@ -4289,7 +4245,6 @@ void juggleRoutine()
     dothue += 32;
   }
 }
-
 
 // ***************************** ВЕЛИКОЛЕПИЕ *****************************
 
@@ -4303,11 +4258,9 @@ void prideRoutine()
     loadingFlag = false;     
     FastLED.clear();    
   }
-  delay(5);  
-  pride();
-  FastLED.show();  
-}
 
+  pride();
+}
 
 // This function draws rainbows with an ever-changing,
 // widely-varying set of parameters.
@@ -4403,14 +4356,10 @@ void twinkle2Routine()
     FastLED.clear();
   }
 
-  delay(5);
-  
   chooseColorPalette();
   colortwinkles();
-  FastLED.show();  
-  FastLED.delay(20);
-}
 
+}
 
 CRGBPalette16 gPalette;
 
@@ -4492,7 +4441,6 @@ CRGB makeDarker( const CRGB& color, fract8 howMuchDarker)
   return newcolor;
 }
 
-
 // One direction bit per LED in the active matrix.
 bool getPixelDirection(uint16_t i) {
   return bitRead(directionFlags[i / 8], i % 8);
@@ -4501,7 +4449,6 @@ bool getPixelDirection(uint16_t i) {
 void setPixelDirection(uint16_t i, bool dir) {
   bitWrite(directionFlags[i / 8], i % 8, dir);
 }
-
 
 // ***************************** SOFT TWINKLES *****************************
 
@@ -4517,11 +4464,9 @@ void softTwinklesRoutine() {
     FastLED.clear();    
   }
 
-  delay(5);  
   // Soft, warm white twinkles all along the LEDs
   softtwinkles();
-  FastLED.show();
-  FastLED.delay(20);
+
 }
 
 // For this animation to work, the Red component of this

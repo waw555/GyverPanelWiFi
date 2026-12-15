@@ -359,8 +359,14 @@ void FastLEDshow() {
   static unsigned long prevTimer = 0;
   #if (USE_E131 == 1)
   if (workMode == MASTER && (syncMode == PHYSIC || syncMode == LOGIC)) {
-    sendE131Screen();
-    delay(e131_send_delay);
+    static uint32_t lastSentAt;
+    static bool sentFrame;
+    const uint32_t now = millis();
+    if (!sentFrame || now - lastSentAt >= e131_send_delay) {
+      sendE131Screen();
+      lastSentAt = now;
+      sentFrame = true;
+    }
   }
   #endif
   // Если выводить на матрицу чаще 5 мс - она мерцает
@@ -744,7 +750,9 @@ void prevModeHandler() {
 
 void setTimersForMode(uint8_t aMode) {
 
-  if (aMode == MC_MATRIX_LEGACY) {
+  if (aMode == MC_LIGHTERS3) {
+    effectTimer.setInterval(max(100, int(getEffectSpeedValue(aMode))));
+  } else if (aMode == MC_MATRIX_LEGACY) {
     effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 33, 180));
   } else if (aMode == MC_NEON_WAVE) {
     effectTimer.setInterval(25);
@@ -792,6 +800,10 @@ void setTimersForMode(uint8_t aMode) {
       if (aMode == MC_ARKANOID) {
         effectTimer.setInterval(50);
         gameTimer.setInterval(efSpeed);  
+      } else if (aMode == MC_SINELON || aMode == MC_CONFETTI || aMode == MC_BPM) {
+        effectTimer.setInterval(13);
+      } else if (aMode == MC_TWINKLE2 || aMode == MC_SOFTTWINKLES) {
+        effectTimer.setInterval(25);
       } else {
         effectTimer.setInterval(10);
       }

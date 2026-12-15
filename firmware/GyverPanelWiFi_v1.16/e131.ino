@@ -587,7 +587,7 @@ void commandTurnOnOff(bool turnedOff) {
   if (!packet) return;
   packet->property_values[4] = turnedOff ? 0 : 1;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);  
   //DEBUGLN("SEND CMD_TURNONOFF");
 }
@@ -598,7 +598,7 @@ void commandSetBrightness(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_BRIGHTNESS");
 }
@@ -609,7 +609,7 @@ void commandSetSpecialBrightness(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_SPCBRIGHTNESS");
 }
@@ -620,7 +620,7 @@ void commandSetImmediateText(String str) {
   if (!packet) return;
   str.getBytes(&packet->property_values[4], str.length() + 1);  
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_RUNTEXT");
 }
@@ -630,7 +630,7 @@ void commandStopText() {
   e131_packet_t *packet = makeCommandPacket(CMD_STOPTEXT);
   if (!packet) return;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);      
   //DEBUGLN("SEND CMD_STOPTEXT");
 }
@@ -646,7 +646,7 @@ void commandSetCurrentTime(uint8_t hh, uint8_t mm, uint8_t ss, uint8_t dd, uint8
   packet->property_values[8] = nn;
   packet->property_values[9] = yy % 100;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_SPCBRIGHTNESS");
 }
@@ -670,7 +670,7 @@ void commandSetMode(int8_t value) {
   packet->property_values[13] = pHEIGHT;
   
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_EFFECT");
 }
@@ -681,7 +681,7 @@ void commandSetSpecialMode(int8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_SPCEFFECT");
 }
@@ -692,7 +692,7 @@ void commandSetEffectSpeed(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_SPEED");
 }
@@ -703,7 +703,7 @@ void commandSetEffectContrast(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_CONTRAST");
 }
@@ -714,7 +714,7 @@ void commandSetEffectParam(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_PARAM1");
 }
@@ -725,7 +725,7 @@ void commandSetEffectParam2(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_PARAM2");
 }
@@ -739,7 +739,7 @@ void commandSetGlobalColor(uint32_t col) {
   packet->property_values[5] = color.g;
   packet->property_values[6] = color.b;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_COLOR");
 }
@@ -751,7 +751,7 @@ void commandSetDimension(uint8_t w, uint8_t h) {
   packet->property_values[4] = w;
   packet->property_values[5] = h;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);    
   //DEBUGLN("SEND CMD_DIMENSION");  
 }
@@ -762,7 +762,7 @@ void commandSetTextSpeed(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);      
   //DEBUGLN("SEND CMD_TEXTSPEED");  
 }
@@ -773,7 +773,7 @@ void commandSetClockSpeed(uint8_t value) {
   if (!packet) return;
   packet->property_values[4] = value;
   e131->sendPacket(packet, syncGroup * 7 + 1, 170);
-  delay(5);
+
   free(packet);      
   //DEBUGLN("SEND CMD_CLOCKSPEED");
 }

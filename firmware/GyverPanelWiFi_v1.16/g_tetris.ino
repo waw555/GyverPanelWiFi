@@ -72,46 +72,38 @@ const int8_t figures[7][12][2] PROGMEM = {
   }
 };
 
+enum class TetrisPhase : uint8_t { Playing, Floor, Walls, Highlight, Fade, GameOver };
+static TetrisPhase tetrisPhase = TetrisPhase::Playing;
+static uint32_t tetrisFrameAt;
+static uint8_t tetrisFrame, tetrisFirstLine;
+
 // 29/29 «Тетрис» (MC_TETRIS).
 // Падающие фигуры нужно поворачивать и укладывать в заполненные линии.
 // Скорость задаёт игровой таймер падения; направления и ОК используются для игры.
 void tetrisRoutine() {
   if (loadingFlag || gameOverFlag) {
-    // modeCode = MC_TETRIS;
     FastLED.clear();
     loadingFlag = false;
+    gameOverFlag = false;
+    tetrisPhase = TetrisPhase::Playing;
 
     if (FULL_SCREEN == 1) {
       left_offset = 0;
       right_offset = pWIDTH;
+      newGameTetris();
     } else {
-      left_offset = pWIDTH > pHEIGHT ? ((pWIDTH - pHEIGHT) / 2) : 0;
-      right_offset = pWIDTH > pHEIGHT ? pWIDTH - ((pWIDTH - pHEIGHT) / 2) - (pWIDTH % 2 == 0 ? 1 : 0) : pWIDTH - 1;
-      
-    // -----------------------------------
-    // Рисуем стакан
-    // -----------------------------------
-      uint8_t center = pWIDTH / 2;
-      int8_t xl = center;
-      int8_t xr = center;
-    
-      CRGB color = 0x1E1E1E;
-      while (xl >= left_offset || xr <= right_offset) {
-        if (xl >= left_offset) drawPixelXY(xl, 0, color);
-        if (xr <= right_offset) drawPixelXY(xr, 0, color);
-        delay(25);
-        FastLEDshow();
-        xl--; xr++;
-      }
-      for (uint8_t i = 0; i < pHEIGHT; i++) {
-        drawPixelXY(left_offset, i, color);
-        drawPixelXY(right_offset, i, color);
-        delay(25);
-        FastLEDshow();
-      }      
+      left_offset = pWIDTH > pHEIGHT ? (pWIDTH - pHEIGHT) / 2 : 0;
+      right_offset = pWIDTH > pHEIGHT ? pWIDTH - left_offset - (pWIDTH % 2 == 0 ? 1 : 0) : pWIDTH - 1;
+      tetrisPhase = TetrisPhase::Floor;
+      tetrisFrameAt = millis() - 25;
+      tetrisFrame = 0;
+      effectTimer.setInterval(6);
     }
+  }
 
-    newGameTetris();
+  if (tetrisPhase != TetrisPhase::Playing) {
+    advanceTetrisAnimation();
+    return;
   }
 
   bool timerReady = gameTimer.isReady();
@@ -149,16 +141,13 @@ void tetrisRoutine() {
     if (!checkArea(0)) {            // проверяем столкновение с другими фигурами
       if (height >= pHEIGHT - 2) {   // проиграл по высоте
         gameOverTetris();           // игра окончена, очистить всё
-        gameOverFlag = true;
       } else {                      // если не достигли верха
         fixFigure();                // зафиксировать
-        checkAndClear();            // проверить ряды и очистить если надо
-        newGameTetris();            // Запустить новую фигуру
+        if (!beginTetrisLineClear()) newGameTetris();
       }
     } else if (height == 0) {       // если достигли дна
       fixFigure();                  // зафиксировать
-      checkAndClear();              // проверить ряды и очистить если надо
-      newGameTetris();              // Запустить новую фигуру
+      if (!beginTetrisLineClear()) newGameTetris();
     } else {                                // если путь свободен
       height--;                             // идём вниз
       redrawFigure(ang, pos, prev_height);  // перерисовка
@@ -183,74 +172,98 @@ void checkTetrisButtons() {
   }
 }
 
-// поиск и очистка заполненных уровней
-void checkAndClear() {
-  linesToClear = 1;                 // счётчик заполненных строк по вертикали. Искусственно принимаем 1 для работы цикла
-  bool    full_flag = true;         // флаг заполненности
-  uint8_t y_st = 1;
-  uint8_t x_st = left_offset + 1;
-  uint8_t x_en = right_offset - 1;
-  
-  while (linesToClear != 0) {       // чисти чисти пока не будет чисто!
-    linesToClear = 0;
-    uint8_t lineNum = 255;          // высота, с которой начинаются заполненные строки (искусственно увеличена)
-    for (uint8_t Y = y_st; Y < pHEIGHT; Y++) {   // сканируем по высоте
-      full_flag = true;                   // поднимаем флаг. Будет сброшен, если найдём чёрный пиксель
-      for (uint8_t X = x_st; X <= x_en; X++) {  // проходимся по строкам
-        if ((uint32_t)getPixColorXY(X, Y) == (uint32_t)0x000000) {  // если хоть один пиксель чёрный
-          full_flag = false;                                 // считаем строку неполной
-        }
-      }
-      if (full_flag) {        // если нашлась заполненная строка
-        linesToClear++;       // увеличиваем счётчик заполненных строк
-        if (lineNum == 255)   // если это первая найденная строка
-          lineNum = Y;        // запоминаем высоту. Значение 255 было просто "заглушкой"
-      } else {                // если строка не полная
-        if (lineNum != 255)   // если lineNum уже не 255 (значит строки были найдены!!)
-          break;              // покинуть цикл
+// Find the next contiguous group of filled rows and animate it.
+bool beginTetrisLineClear() {
+  const int left = left_offset + 1;
+  const int right = right_offset - 1;
+  if (left > right) return false;
+
+  linesToClear = 0;
+  for (uint8_t y = 1; y < pHEIGHT; ++y) {
+    bool full = true;
+    for (int x = left; x <= right; ++x) {
+      if (!getPixColorXY(x, y)) {
+        full = false;
+        break;
       }
     }
-    if (linesToClear > 0) {             // если найденных полных строк больше 1
-      lineCleanCounter += linesToClear;   // суммируем количество очищенных линий (игровой "счёт")
-
-      // заполняем весь блок найденных строк белым цветом слева направо
-      for (uint8_t X = x_st; X <= x_en; X++) {
-        for (uint8_t i = 0; i < linesToClear; i++) {
-          leds[getPixelNumber(X, lineNum + i)] = CHSV(0, 0, 255);         // закрашиваем его белым
-        }
-        FastLEDshow();
-        delay(5);     // задержка между пикселями слева направо
-      }
-      delay(10);
-
-      // теперь плавно уменьшаем яркость всего белого блока до нуля
-      for (uint8_t val = 0; val <= 30; val++) {
-        for (uint8_t X = x_st; X <= x_en; X++) {
-          for (uint8_t i = 0; i < linesToClear; i++) {
-            int16_t idx = getPixelNumber(X, lineNum + i);
-            if (idx >= 0) leds[idx] = CHSV(0, 0, 240 - 8 * val);  // гасим белый цвет
-          }
-        }
-        FastLEDshow();
-        delay(5);       // задержка между сменой цвета
-      }
-      delay(10);
-
-      // и теперь смещаем вниз все пиксели выше уровня с первой найденной строкой
-      for (uint8_t i = 0; i < linesToClear; i++) {
-        for (uint8_t Y = lineNum; Y < pHEIGHT - 1; Y++) {
-          for (uint8_t X = x_st; X <= x_en; X++) {
-            drawPixelXY(X, Y, getPixColorXY(X, Y + 1));      // сдвигаем вниз
-          }
-          //FastLEDshow();   // Почему-то этот show() рисует весь "стакан", прижатым к правому краю матрицы, хотя на широких матрицах всё действо происходит по центру
-                             // и предыдущие show() в циклах выше рисуют все точки в правильном месте
-        }
-        // delay(200);       // задержка между "сдвигами" всех пикселей на один уровень - убрал, так как отрисовка выше убрана
-      }
+    if (!full) {
+      if (linesToClear) break;
+      continue;
     }
+    if (!linesToClear) tetrisFirstLine = y;
+    ++linesToClear;
   }
+  if (!linesToClear) return false;
+
+  lineCleanCounter += linesToClear;
+  tetrisPhase = TetrisPhase::Highlight;
+  tetrisFrame = left;
+  tetrisFrameAt = millis() - 6;
+  effectTimer.setInterval(6);
+  return true;
 }
 
+void advanceTetrisAnimation() {
+  const uint32_t now = millis();
+  const uint32_t elapsed = now - tetrisFrameAt;
+  switch (tetrisPhase) {
+    case TetrisPhase::Floor: {
+      if (elapsed < 25) return;
+      tetrisFrameAt = now;
+      const int left = int(pWIDTH / 2) - tetrisFrame;
+      const int right = int(pWIDTH / 2) + tetrisFrame;
+      if (left >= left_offset) drawPixelXY(left, 0, CRGB(0x1E1E1E));
+      if (right <= right_offset) drawPixelXY(right, 0, CRGB(0x1E1E1E));
+      if (left <= left_offset && right >= right_offset) {
+        tetrisPhase = TetrisPhase::Walls;
+        tetrisFrame = 0;
+      } else {
+        ++tetrisFrame;
+      }
+      return;
+    }
+    case TetrisPhase::Walls:
+      if (elapsed < 25) return;
+      tetrisFrameAt = now;
+      drawPixelXY(left_offset, tetrisFrame, CRGB(0x1E1E1E));
+      drawPixelXY(right_offset, tetrisFrame, CRGB(0x1E1E1E));
+      if (++tetrisFrame == pHEIGHT) newGameTetris();
+      return;
+    case TetrisPhase::Highlight:
+      if (elapsed < 6) return;
+      tetrisFrameAt = now;
+      for (uint8_t i = 0; i < linesToClear; ++i) {
+        drawPixelXY(tetrisFrame, tetrisFirstLine + i, CRGB::White);
+      }
+      if (++tetrisFrame == right_offset) tetrisPhase = TetrisPhase::Fade;
+      return;
+    case TetrisPhase::Fade: {
+      if (elapsed < 10) return;
+      const uint32_t step = (elapsed - 10) / 5;
+      for (int x = left_offset + 1; x < right_offset; ++x) {
+        if (step <= 30) {
+          const uint8_t shade = 240 - 8 * step;
+          for (uint8_t i = 0; i < linesToClear; ++i) {
+            drawPixelXY(x, tetrisFirstLine + i, CRGB(shade, shade, shade));
+          }
+        } else {
+          for (uint8_t y = tetrisFirstLine; y < pHEIGHT; ++y) {
+            const int source = y + linesToClear;
+            drawPixelXY(x, y, source < pHEIGHT ? getPixColorXY(x, source) : 0);
+          }
+        }
+      }
+      if (step > 30 && !beginTetrisLineClear()) newGameTetris();
+      return;
+    }
+    case TetrisPhase::GameOver:
+      if (elapsed >= 270) gameOverFlag = true;
+      return;
+    case TetrisPhase::Playing:
+      return;
+  }
+}
 
 // функция фиксации фигуры
 void fixFigure() {
@@ -261,27 +274,15 @@ void fixFigure() {
 // проигрыш
 void gameOverTetris() {
   FastLED.clear();
-
-  // тут можно вывести счёт lineCleanCounter
-  if (!gameDemo) {
-    //displayScore(lineCleanCounter);
-    //FastLEDshow();
-  }
-  delay(250);
-
-  lineCleanCounter = 0;   // сброс счёта
-  FastLED.clear();
-
-  gameOverFlag = true;
+  lineCleanCounter = 0;
   gamePaused = !gameDemo;
-
-  delay(20);
+  tetrisFrameAt = millis();
+  tetrisPhase = TetrisPhase::GameOver;
 }
 
 // новый раунд
 void newGameTetris() {
-  delay(10);
-  
+  tetrisPhase = TetrisPhase::Playing;
   gameOverFlag = false;
 
   setTimersForMode(MC_TETRIS);   // восстановить скорость
@@ -307,7 +308,6 @@ void newGameTetris() {
   }
       
   down_flag = false;  // разрешаем ускорять кнопкой "вниз"
-  delay(10);
 }
 
 // управление фигурами вправо и влево

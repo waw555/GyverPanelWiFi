@@ -59,7 +59,7 @@ void sendNTPpacket(IPAddress& address) {
   udp.write((const uint8_t*) packetBuffer, NTP_PACKET_SIZE);  
   udp.endPacket();
   udp.flush();
-  delay(0);
+  yield();
 }
 
 void parseNTP() {
@@ -1212,7 +1212,7 @@ void checkAlarmTime() {
        }
     }
     
-    delay(0); // Для предотвращения ESP8266 Watchdog Timer
+    yield(); // Для предотвращения ESP8266 Watchdog Timer
     
     // При наступлении времени срабатывания будильника, если он еще не выключен пользователем - запустить режим часов и звук будильника
     if (alrmWeekDay == w && alrmHour == h && alrmMinute == m && isAlarming) {
@@ -1240,7 +1240,7 @@ void checkAlarmTime() {
 
     }
 
-    delay(0); // Для предотвращения ESP8266 Watchdog Timer
+    yield(); // Для предотвращения ESP8266 Watchdog Timer
 
     // Если рассвет начинался и остановлен пользователем и время начала рассвета уже прошло - сбросить флаги, подготовив их к следующему циклу
     if (isAlarmStopped && ((w * 1000L + h * 60L + m) > (alrmWeekDay * 1000L + alrmHour * 60L + alrmMinute + alarmDuration))) {
@@ -1286,10 +1286,10 @@ void checkAlarmTime() {
     #endif
   }
 
-  delay(0); // Для предотвращения ESP8266 Watchdog Timer
+  yield(); // Для предотвращения ESP8266 Watchdog Timer
 
     
-  delay(0); // Для предотвращения ESP8266 Watchdog Timer    
+  yield(); // Для предотвращения ESP8266 Watchdog Timer
 }
 
 void stopAlarm() {
@@ -1319,7 +1319,7 @@ void stopAlarm() {
     } else {
        setEffect(saveMode);
     }
-    delay(0);    
+    yield();
     sendPageParams(95);  // Параметры, статуса IsAlarming (AL:1), чтобы изменить в смартфоне отображение активности будильника
 
     #if (USE_MQTT == 1)

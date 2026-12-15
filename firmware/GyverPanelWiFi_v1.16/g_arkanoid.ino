@@ -20,6 +20,10 @@ int8_t  velX_ark, velY_ark, shelf_x;
 timerMinim popTimeout(500);
 timerMinim shelfTimer(150);
 
+static uint32_t arkanPhaseAt;
+static uint16_t arkanWaitMs;
+static bool arkanRestart;
+
 void newGameArkan() {
   arkScore = 0;
   generateBlocks();
@@ -45,8 +49,19 @@ void arkanoidRoutine() {
     shelfMAX = pWIDTH - SHELF_LENGTH;
     buttons = 4;
     newGameArkan();    
-    FastLEDshow();
-    delay(500);
+    arkanPhaseAt = millis();
+    arkanWaitMs = 500;
+    arkanRestart = false;
+  }
+
+  if (arkanWaitMs) {
+    if (millis() - arkanPhaseAt < arkanWaitMs) return;
+    arkanWaitMs = 0;
+    if (arkanRestart) {
+      FastLED.clear();
+      newGameArkan();
+      return;
+    }
   }
 
   if (gameDemo) {
@@ -92,8 +107,7 @@ void arkanoidRoutine() {
     // проверка на пробитие дна
     if (posY_ark < 9) {
       gameOverArkan();
-      //posY_ark = 0;
-      //velY_ark = -velY_ark;
+      return;
     }
 
     // проверка на ударение с площадкой
@@ -204,9 +218,9 @@ void generateBlocks() {
 void gameOverArkan() {
   //displayScore(arkScore);
   //FastLEDshow();
-  delay(150);
-  FastLED.clear();
-  newGameArkan();
+  arkanPhaseAt = millis();
+  arkanWaitMs = 150;
+  arkanRestart = true;
 }
 
 void shelfRight() {

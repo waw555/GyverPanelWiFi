@@ -17,6 +17,10 @@ bool     mazeMode = false;
 bool     mazeStarted = false;
 uint16_t maxSolves;
 char    *maze;
+static uint32_t mazeFrameAt;
+static uint8_t mazeRow;
+static bool mazeIntro, mazeFinishing;
+static bool mazeFinishCleared;
 
 void newGameMaze() {
   playerPos[0] = !SHIFT;
@@ -29,33 +33,27 @@ void newGameMaze() {
   GenerateMaze(maze, MAZE_WIDTH, MAZE_HEIGHT);    // генерировать лабиринт обычным способом
   SolveMaze(maze, MAZE_WIDTH, MAZE_HEIGHT);       // найти путь
 
-  if (!(GAMEMODE || mazeMode)) {
-    for (uint8_t y = 0; y < MAZE_HEIGHT; y++) {
-      for (uint8_t x = 0; x < MAZE_WIDTH; x++) {
-        switch (maze[(y + SHIFT) * MAZE_WIDTH + (x + SHIFT)]) {
-          case 1:  drawPixelXY(x, y, GLOBAL_COLOR_1); break;
-          case 2:
-            // drawPixelXY(x, y, GLOBAL_COLOR_1);    // рисовать путь к выходу
-            break;
-          default: drawPixelXY(x, y, 0x000000); break;
-        }
-      }
-      // Отображаем сгенерированный лабиринт строка за строкой
-      FastLEDshow();
-      delay(25);
+  mazeRow = 0;
+  mazeFinishing = false;
+  mazeIntro = true;
+  mazeFrameAt = millis() - 25;
+  effectTimer.setInterval(25);
+}
+
+static bool drawMazeIntro() {
+  const uint32_t now = millis();
+  if (now - mazeFrameAt < 25) return false;
+  mazeFrameAt = now;
+  const bool limitedView = GAMEMODE || mazeMode;
+  const uint8_t width = limitedView ? min(uint8_t(FOV), MAZE_WIDTH) : MAZE_WIDTH;
+  const uint8_t height = limitedView ? min(uint8_t(FOV), MAZE_HEIGHT) : MAZE_HEIGHT;
+  if (mazeRow < height) {
+    for (uint8_t x = 0; x < width; ++x) {
+      const char cell = maze[(mazeRow + SHIFT) * MAZE_WIDTH + (x + SHIFT)];
+      drawPixelXY(x, mazeRow, cell == 1 ? GLOBAL_COLOR_1 : 0x000000);
     }
-  } else {
-    for (uint8_t y = 0; y < FOV; y++) {
-      for (uint8_t x = 0; x < FOV; x++) {
-        switch (maze[(y + SHIFT) * MAZE_WIDTH + (x + SHIFT)]) {
-          case 1:  drawPixelXY(x, y, GLOBAL_COLOR_1);  break;
-          case 2:
-            // drawPixelXY(x, y, GLOBAL_COLOR_1);    // рисовать путь к выходу
-            break;
-          default: drawPixelXY(x, y, 0x000000);  break;
-        }
-      }
-    }
+    ++mazeRow;
+    return false;
   }
 
   // Отрисовка - с видимыми границами по периметру (настройки SHIFT выше)
@@ -67,16 +65,26 @@ void newGameMaze() {
   
   drawPixelXY(playerPos[0], playerPos[1], GLOBAL_COLOR_2);
 
-  FastLEDshow();
-  delay(25);
-
-  mazeStarted = false;  
+  mazeStarted = false;
+  setTimersForMode(MC_MAZE);
+  return true;
 }
 
 // 27/27 «Лабиринт» (MC_MAZE).
 // Генерирует лабиринт. В демо проходит его автоматически, в игре принимает направления.
 // Скорость регулирует интервал обновления лабиринта. Управление в разделе игр.
 void mazeRoutine() {
+  if (!loadingFlag && mazeFinishing) {
+    if (millis() - mazeFrameAt < 250) return;
+    if (!mazeFinishCleared) {
+      FastLED.clear();
+      mazeFinishCleared = true;
+      mazeFrameAt = millis();
+      return;
+    }
+    mazeFinishing = false;
+    gameOverFlag = true;
+  }
   if (loadingFlag || gameOverFlag) {  
     FastLED.clear();
     loadingFlag = false;
@@ -88,12 +96,17 @@ void mazeRoutine() {
     if (MAZE_HEIGHT % 2 == 0) MAZE_HEIGHT--;
     maxSolves = MAZE_WIDTH * MAZE_WIDTH * 5;
     if (!maze) maze = (char*)malloc(MAZE_WIDTH * MAZE_HEIGHT * sizeof(char));
+    if (!maze) return;
     newGameMaze();
     // modeCode = MC_MAZE;
   }
 
+  if (mazeIntro) {
+    mazeIntro = !drawMazeIntro();
+    return;
+  }
   if (gameDemo && !gamePaused) demoMaze();
-  buttonsTickMaze();
+  if (!mazeFinishing) buttonsTickMaze();
 }
 
 void mazeRoutineRelease() {
@@ -152,15 +165,10 @@ void movePlayer(int8_t nowX, int8_t nowY, int8_t prevX, int8_t prevY) {
   drawPixelXY(nowX, nowY, GLOBAL_COLOR_2);
 
   if ((nowX == (MAZE_WIDTH - 2) - SHIFT) && (nowY == (MAZE_HEIGHT - 1) - SHIFT)) {
-    gameOverFlag = true;
-    FastLEDshow();
-    delay(250);
-    FastLED.clear();
-    //if (!gameDemo) {
-      //displayScore((millis() - labTimer) / 1000);
-      //FastLEDshow();
-    //}
-    delay(250);
+    mazeFinishing = true;
+    mazeFinishCleared = false;
+    mazeFrameAt = millis();
+    effectTimer.setInterval(25);
     return;
   }
 
@@ -226,7 +234,7 @@ void smartMaze() {
         if (maze[MAZE_WIDTH + x] == 2) line++;
       if (line > MAX_STRAIGHT) sum = 0;
     }
-    delay(0);
+    yield();
   }
 }
 
@@ -258,7 +266,7 @@ void makeHoles() {
       maze[y * MAZE_WIDTH + x] = 0;                     // сделать стенку проходом (пробить дыру)
       holes++;                                          // увеличить счётчик число дыр в стенах
     }
-    delay(0);
+    yield();
   }
 }
 

@@ -586,10 +586,7 @@ void weatherRoutine() {
     flip_y = false;
           
     fade_weather_phase = init_weather ? 1 : 0;                         // плавное появление картинки
-  }  
-
-  // Если совсем задержки нет - матрица мерцает от постоянного обновления
-  delay(5);
+  }
 
   #if (USE_WEATHER == 1)     
     if (useWeather > 0) {

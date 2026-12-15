@@ -332,8 +332,7 @@ void resetPanelEffect(uint8_t effect) {
 static void panelRestart() {
   saveSettings();
   panelHttp.send(202, "application/json", "{\"restarting\":true}");
-  panelRestartAt = millis();
-  panelRestartPending = true;
+  schedulePanelRestart();
 }
 
 static void effectSyncStatus() {
@@ -1305,6 +1304,11 @@ void startPanelHttp() {
   });
   panelHttp.on("/api/v1/control", HTTP_POST, panelWrite);
   panelHttp.begin();
+}
+
+void schedulePanelRestart() {
+  panelRestartAt = millis();
+  panelRestartPending = true;
 }
 
 void pollPanelHttp() {
