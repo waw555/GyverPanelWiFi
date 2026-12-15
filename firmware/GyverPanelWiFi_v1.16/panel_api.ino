@@ -1357,12 +1357,67 @@ static void finishPanelFirmware() {
   panelRestart();
 }
 
+#if defined(ESP8266)
+// Send the large page a piece at a time, leaving a loop iteration for rendering.
+static WiFiClient panelPageClient;
+static size_t panelPageOffset, panelPageHeaderSize;
+static uint32_t panelPageProgressAt;
+static char panelPageHeader[128];
+
+static void startPanelPage() {
+  panelPageClient = panelHttp.client();
+  panelPageClient.setSync(false);
+  panelPageClient.setTimeout(1);
+  panelPageHeaderSize = snprintf(panelPageHeader, sizeof(panelPageHeader),
+      "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %u\r\n"
+      "Connection: close\r\n\r\n", unsigned(sizeof(PANEL_WEB) - 1));
+  panelPageOffset = 0;
+  panelPageProgressAt = millis();
+}
+
+static bool pollPanelPage() {
+  if (!panelPageClient) {
+    panelPageClient = WiFiClient();
+    return false;
+  }
+  if (millis() - panelPageProgressAt >= 5000) {
+    panelPageClient.stop(1);
+    panelPageClient = WiFiClient();
+    return false;
+  }
+  const size_t total = panelPageHeaderSize + sizeof(PANEL_WEB) - 1;
+  const size_t capacity = panelPageClient.availableForWrite();
+  if (capacity) {
+    uint8_t bytes[1024];
+    const size_t count = min(min(capacity, sizeof(bytes)), total - panelPageOffset);
+    size_t headerCount = 0;
+    if (panelPageOffset < panelPageHeaderSize) {
+      headerCount = min(count, panelPageHeaderSize - panelPageOffset);
+      memcpy(bytes, panelPageHeader + panelPageOffset, headerCount);
+    }
+    if (count > headerCount) {
+      memcpy_P(bytes + headerCount, PANEL_WEB + panelPageOffset + headerCount - panelPageHeaderSize,
+               count - headerCount);
+    }
+    const size_t written = panelPageClient.write(bytes, count);
+    panelPageOffset += written;
+    if (written) panelPageProgressAt = millis();
+    if (panelPageOffset == total) panelPageClient = WiFiClient();
+  }
+  return true;
+}
+#endif
+
 void startPanelHttp() {
   const char *keys[] = {"X-Panel-Control"};
   // Match the array overload on both ESP8266 2.x and 3.x.
   panelHttp.collectHeaders(static_cast<const char **>(keys), size_t(1));
   panelHttp.on("/", HTTP_GET, []() {
+#if defined(ESP8266)
+    startPanelPage();
+#else
     panelHttp.send_P(200, "text/html; charset=utf-8", PANEL_WEB);
+#endif
   });
   panelHttp.on("/api/v1/preferences", HTTP_GET, panelPreferences);
   panelHttp.on("/api/v1/text", HTTP_GET, panelReadText);
@@ -1401,6 +1456,9 @@ void schedulePanelRestart() {
 }
 
 void pollPanelHttp() {
-  panelHttp.handleClient();
   if (panelRestartPending && millis() - panelRestartAt >= 500) ESP.restart();
+#if defined(ESP8266)
+  if (pollPanelPage()) return;
+#endif
+  panelHttp.handleClient();
 }

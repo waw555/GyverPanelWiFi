@@ -480,7 +480,7 @@ async function effect(){
   $('knobs').replaceChildren();
   $('textAutoControl').hidden=!text;
   $('effectActions').hidden=text;
-  if(text)return;
+  if(text){await loadText();return;}
   if(!selected)return;
   const s=await request('effect?id='+selected);
   if(current===selection)show(s);
@@ -997,44 +997,73 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='games'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
-run(async()=>{
+const loadedViews=new Set();
+let panelState, effectNames, preferencesRendered=false, loadedEffectSelection=false;
+let viewLoad=Promise.resolve();
+
+async function loadView(view){
+  if(loadedViews.has(view)||view!==activeView)return;
+  initializing=true;
   const errors=[];
   const load=async(label,action)=>{
+    if(view!==activeView)return;
     try{return await action()}catch(error){errors.push(label+' — '+error.message);}
   };
   try{
-    const state=await load('Панель',()=>request('status'));
-    if(state){
-      status(state);
-      if(Number.isFinite(state.freeHeap)){
-        const memory=$('panelMemory');
-        memory.textContent='Свободная ОЗУ '+Math.round(state.freeHeap/1024)+' КБ'
-          +(Number.isFinite(state.maxFreeBlock)?' · непрерывный блок '+Math.round(state.maxFreeBlock/1024)+' КБ':'');
-        memory.hidden=false;
+    if(!panelState){
+      panelState=await load('Панель',()=>request('status'));
+      if(panelState){
+        status(panelState);
+        if(Number.isFinite(panelState.freeHeap)){
+          const memory=$('panelMemory');
+          memory.textContent='Свободная ОЗУ '+Math.round(panelState.freeHeap/1024)+' КБ'
+            +(Number.isFinite(panelState.maxFreeBlock)?' · непрерывный блок '+Math.round(panelState.maxFreeBlock/1024)+' КБ':'');
+          memory.hidden=false;
+        }
       }
     }
-    const names=(await load('Список эффектов',()=>request('effects'))||'').split(',');
-    names.forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});
-    const text=new Option('Бегущая строка','text');
-    $('effects').add(text,names[0]?1:0);
-    if(state?.scrollingText)$('effects').value='text';
-    else if(state&&names[state.effect])$('effects').value=state.effect;
-    await load('Эффект',effect);
-    await load('Подключение выводов',()=>loadPins(state?.nodeMcu));
-    await load('Wi-Fi и точка доступа',loadNetwork);
-    await load('Настройки и расписание',async()=>{
-      const p=await request('preferences');
-      showTimeSettings(p);
-      renderPreferences(p,names);
-      if('weather' in p)await load('Погода',loadWeather);
-    });
-    await load('Бегущая строка',loadText);
-    await load('Общее полотно',loadWall);
-    await load('Синхронизация',loadEffectSync);
-    await load('Карты',loadMaps);
+    if(!effectNames&&view!=='games'){
+      const names=await load('Список эффектов',()=>request('effects'));
+      if(typeof names==='string')effectNames=names.split(',');
+    }
+    if(view==='effects'&&effectNames){
+      if(!loadedEffectSelection){
+        effectNames.forEach((name,id)=>{if(name)$('effects').append(new Option(name,id));});
+        $('effects').add(new Option('Бегущая строка','text'),effectNames[0]?1:0);
+        if(panelState?.scrollingText)$('effects').value='text';
+        else if(panelState&&effectNames[panelState.effect])$('effects').value=panelState.effect;
+        loadedEffectSelection=true;
+      }
+      await load('Эффект',effect);
+    }
+    if(['alarm','schedule','settings'].includes(view)&&effectNames&&!preferencesRendered){
+      await load('Настройки и расписание',async()=>{
+        const p=await request('preferences');
+        showTimeSettings(p);
+        renderPreferences(p,effectNames);
+        $('weatherSection').dataset.available=String('weather' in p);
+        preferencesRendered=true;
+      });
+    }
+    if(view==='settings'){
+      await load('Подключение выводов',()=>loadPins(panelState?.nodeMcu));
+      await load('Wi-Fi и точка доступа',loadNetwork);
+      if($('weatherSection').dataset.available==='true')await load('Погода',loadWeather);
+      await load('Бегущая строка',loadText);
+      await load('Общее полотно',loadWall);
+      await load('Синхронизация',loadEffectSync);
+      await load('Карты',loadMaps);
+    }
     if(errors.length)$('message').textContent=errors.join(' ');
+    else if(view===activeView)loadedViews.add(view);
   }finally{initializing=false;}
-})();
+}
+function queueViewLoad(){
+  const view=activeView;
+  viewLoad=viewLoad.then(()=>loadView(view));
+}
+window.addEventListener('hashchange',queueViewLoad);
+queueViewLoad();
 
 </script></html>
 )PANEL";
