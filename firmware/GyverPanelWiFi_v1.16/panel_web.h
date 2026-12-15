@@ -11,9 +11,9 @@ input[type=range]{width:100%;padding:0;accent-color:var(--accent);min-height:30p
 input[type=checkbox]{min-height:0;accent-color:var(--accent);width:1.1em;height:1.1em;vertical-align:middle}
 input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var(--accent);color:#132820;font-weight:650}button:disabled{opacity:.55}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}output{color:var(--accent)}summary{cursor:pointer;font-weight:650;padding:10px 0}details+details{border-top:1px solid var(--line)}
-#message{min-height:1.5em;color:#e8c799}.arrows{display:grid;grid-template-columns:repeat(3,56px);gap:6px;margin-top:8px}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#settingsView section>form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:4px 16px}
-#settingsView section>form>button{justify-self:start;align-self:end;margin-top:8px}
+#message{min-height:1.5em;color:#e8c799}#gamesView .row{justify-content:center}.arrows{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}.arrows button{min-height:56px;font-size:1.15rem}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#settingsView section>form,#wallForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:4px 16px}
+#settingsView section>form>button,#wallForm>button{justify-self:start;align-self:end;margin-top:8px}
 #settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
 #effectSyncPeers{grid-column:1/-1} .bottom-nav{position:fixed;inset:auto 0 0;background:#191f28;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
 .bottom-nav a{width:min(20%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:clamp(.65rem,3.2vw,.84rem)}
@@ -39,7 +39,9 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <div id="effectsView">
 <section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary" disabled>Включить</button><button id="previousEffect" disabled>Предыдущий</button><button id="nextEffect" disabled>Следующий</button></div></div>
 <label id="textAutoControl" hidden><input id="textAuto" type="checkbox"> Автоматический режим</label>
-<div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div></section>
+<div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div>
+<div id="textControls" hidden><label>Воспроизведение <select id="textSource"></select></label>
+<p id="textLimit"></p><div id="textLines"></div></div></section>
 <section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
 <button id="syncEffects">Синхронизировать настройки эффектов</button>
 <p id="effectSyncStatus" role="status"></p></section>
@@ -59,22 +61,22 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <div id="settingsView" hidden>
 <p id="panelMemory" hidden></p>
 <section><h2>Панель</h2><label class="percent-slider"><span>Глобальная яркость</span><output id="brightnessPercent" for="brightness">0%</output><input id="brightness" type="range" min="0" max="100" aria-label="Глобальная яркость панели"></label><div class="row"><button id="savePanel">Сохранить яркость</button><button id="togglePanel" disabled>Выключить матрицу</button><button id="restartPanel">Перезагрузить панель</button></div></section>
-<section><h2>Тест подключения</h2><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
-<div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
-<section><h2>Размер и разводка</h2><div class="row"><label>Ширина сегмента <input id="width" type="number" min="4" max="64"></label><label>Высота сегмента <input id="height" type="number" min="4" max="64"></label></div>
+<section><h2>Размер и подключение</h2><div class="row"><label>Ширина сегмента <input id="width" type="number" min="4" max="64"></label><label>Высота сегмента <input id="height" type="number" min="4" max="64"></label></div>
 <label>Старт <select id="angle"><option>Снизу слева</option><option>Сверху слева</option><option>Сверху справа</option><option>Снизу справа</option></select></label>
 <label>Направление <select id="direction"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
-<label>Разводка <select id="layout"><option>Зигзаг</option><option>Параллельная</option></select></label><details><summary>Составная матрица</summary><div class="row"><label>Сегментов по ширине <input id="columns" type="number" min="1" max="15"></label><label>Сегментов по высоте <input id="rows" type="number" min="1" max="15"></label></div>
+<label>Разводка <select id="layout"><option>Зигзаг</option><option>Параллельная</option></select></label><details><summary>Составная матрица и общее полотно</summary><h3>Сегменты матрицы</h3><div class="row"><label>Сегментов по ширине <input id="columns" type="number" min="1" max="15"></label><label>Сегментов по высоте <input id="rows" type="number" min="1" max="15"></label></div>
 <label>Первый сегмент <select id="segmentAngle"><option>Снизу слева</option><option>Сверху слева</option><option>Сверху справа</option><option>Снизу справа</option></select></label>
 <label>Направление сегментов <select id="segmentDirection"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
-<label>Разводка сегментов <select id="segmentLayout"><option>Зигзаг</option><option>Параллельная</option></select></label></details>
-<button id="saveGeometry">Сохранить и перезапустить</button><div id="maps" hidden><label>Карта индексов <select id="mapIndex"></select></label><button id="saveMap">Применить карту и перезапустить</button></div></section>
-<section><h2>Общее полотно</h2><form id="wallForm">
+<label>Разводка сегментов <select id="segmentLayout"><option>Зигзаг</option><option>Параллельная</option></select></label>
+<h3>Общее полотно</h3><form id="wallForm">
 <label>Роль <select name="role"><option value="0">Отдельная панель</option><option value="1">Ведущая, слева</option><option value="2">Ведомая, справа</option></select></label>
 <label>IP второй панели <input name="peer" inputmode="decimal" placeholder="Например, 192.168.1.25"></label>
 <label id="wallWidth">Ширина правой панели <input name="peerWidth" type="number" min="4" max="32" value="12"></label>
 <button>Сохранить полотно и перезапустить</button></form>
-<p id="wallStatus" role="status"></p></section>
+<p id="wallStatus" role="status"></p></details>
+<button id="saveGeometry">Сохранить размер и перезапустить</button><div id="maps" hidden><label>Карта индексов <select id="mapIndex"></select></label><button id="saveMap">Применить карту и перезапустить</button></div>
+<h3>Тест подключения</h3><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
+<div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
 <section><h2>Синхронизация настроек эффектов</h2><form id="effectSyncForm">
 <label>IP ведущей панели <input name="source" placeholder="Заполняется на ведомой"></label>
 <div id="effectSyncPeers"></div>
@@ -129,8 +131,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <div class="row"><button class="primary">Сохранить погоду</button><button type="button" id="weatherRefresh">Обновить погоду</button></div>
 </form><p id="weatherStatus" role="status"></p></section>
 <section><h2>Настройки панели</h2><div id="preferences"></div>
-<div id="textControls"><h3>Бегущая строка</h3><label>Воспроизведение <select id="textSource"></select></label>
-<p id="textLimit"></p><div id="textLines"></div></div></section>
+</section>
 <section><h2>Обновление прошивки</h2><form id="firmwareUpload">
 <label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
 </form><div id="firmwareTransfer" class="row" hidden><progress id="firmwareProgress" max="100" value="0" aria-label="Передача файла прошивки"></progress><output id="firmwarePercent">0%</output></div><p id="firmwareStatus" role="status"></p></section>
@@ -479,6 +480,7 @@ async function effect(){
   settings=null;
   $('knobs').replaceChildren();
   $('textAutoControl').hidden=!text;
+  $('textControls').hidden=!text;
   $('effectActions').hidden=text;
   if(text){await loadText();return;}
   if(!selected)return;
@@ -1079,7 +1081,6 @@ async function loadView(view){
       await load('Подключение выводов',()=>loadPins(panelState?.nodeMcu));
       await load('Wi-Fi и точка доступа',loadNetwork);
       if($('weatherSection').dataset.available==='true')await load('Погода',loadWeather);
-      await load('Бегущая строка',loadText);
       await load('Общее полотно',loadWall);
       await load('Синхронизация',loadEffectSync);
       await load('Карты',loadMaps);
