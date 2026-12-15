@@ -16,7 +16,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 #settingsView section>form>button{justify-self:start;align-self:end;margin-top:8px}
 #settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
 #effectSyncPeers{grid-column:1/-1} .bottom-nav{position:fixed;inset:auto 0 0;background:#191f28;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
-.bottom-nav a{width:min(25%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:.84rem}
+.bottom-nav a{width:min(20%,250px);display:grid;justify-items:center;gap:3px;padding:10px 0;color:var(--muted);text-decoration:none;font-size:clamp(.65rem,3.2vw,.84rem)}
 .bottom-nav a[aria-current=page]{color:var(--accent);background:#24323b}
 .bottom-nav .icon{font-size:1.32rem;line-height:1}[hidden]{display:none!important}
 .percent-slider{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}
@@ -42,9 +42,12 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
 <button id="syncEffects">Синхронизировать настройки эффектов</button>
 <p id="effectSyncStatus" role="status"></p></section>
+
+
+</div>
+<div id="gamesView" hidden>
 <section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option></select><button id="startGame">Выбрать игру</button></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
-
 </div>
 <div id="alarmView" hidden>
 <section><h2>Будильник</h2><div id="alarmPreferences"></div></section>
@@ -136,6 +139,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 </main>
 <nav class="bottom-nav" aria-label="Разделы панели">
 <a href="#effects" data-view="effects" aria-current="page"><span class="icon" aria-hidden="true">✦</span>Эффекты</a>
+<a href="#games" data-view="games"><span class="icon" aria-hidden="true">▦</span>Игры</a>
 <a href="#alarm" data-view="alarm"><span class="icon" aria-hidden="true">⏰</span>Будильник</a>
 <a href="#schedule" data-view="schedule"><span class="icon" aria-hidden="true">◷</span>Расписание</a>
 <a href="#settings" data-view="settings"><span class="icon" aria-hidden="true">⚙</span>Настройки</a>
@@ -145,7 +149,7 @@ const $=id=>document.getElementById(id);
 let activeView='effects';
 function openView(){
   const requested=location.hash.slice(1);
-  activeView=['effects','alarm','schedule','settings'].includes(requested)?requested:'effects';
+  activeView=['effects','games','alarm','schedule','settings'].includes(requested)?requested:'effects';
   document.querySelectorAll('[data-view]').forEach(link=>{
     const current=link.dataset.view===activeView;
     $(link.dataset.view+'View').hidden=!current;
@@ -961,7 +965,7 @@ $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('
 $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').selectedIndex});gameActive=true;$('message').textContent='Игра выбрана. Нажмите ОК или стрелку.'});
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
-document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='effects'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
+document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='games'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
 run(async()=>{
   const errors=[];
   const load=async(label,action)=>{
