@@ -635,6 +635,58 @@ static bool panelSavePreference() {
   return false;
 }
 
+static bool panelScheduleEffect(const String &key, long &value) {
+  return panelInteger(panelHttp.arg(key), value) && value >= -3 && value <= MAX_EFFECT &&
+         (value <= 0 || !removedEffect(value - 1));
+}
+
+static bool panelSaveSchedule() {
+  long sunrise, sunset;
+  int times[4];
+  long effects[4];
+  if (!panelScheduleEffect("sunriseEffect", sunrise) || !panelScheduleEffect("sunsetEffect", sunset)) return false;
+  for (uint8_t i = 0; i < 4; ++i) {
+    const String key = "schedule" + String(i + 1);
+    long time;
+    if (!panelInteger(panelHttp.arg(key + "Time"), time) || time < 0 || time >= 1440 ||
+        !panelScheduleEffect(key + "Effect", effects[i])) return false;
+    times[i] = time;
+  }
+  set_dawn_effect_id(sunrise);
+  set_dusk_effect_id(sunset);
+#define PANEL_APPLY_SLOT(n) \
+  set_AM##n##_hour(times[n - 1] / 60); \
+  set_AM##n##_minute(times[n - 1] % 60); \
+  set_AM##n##_effect_id(effects[n - 1]);
+  PANEL_APPLY_SLOT(1)
+  PANEL_APPLY_SLOT(2)
+  PANEL_APPLY_SLOT(3)
+  PANEL_APPLY_SLOT(4)
+#undef PANEL_APPLY_SLOT
+  return true;
+}
+
+static bool panelSaveAlarm() {
+  const int days = panelNumber("alarmDays", 127);
+  const int dawn = panelNumber("dawnDuration", 59);
+  const int duration = panelNumber("alarmDuration", 10);
+  const int effect = panelNumber("alarmEffect", MAX_EFFECT - 1);
+  if (days < 0 || dawn < 1 || duration < 1 || effect < 0 || removedEffect(effect)) return false;
+  int times[7];
+  for (uint8_t i = 0; i < 7; ++i) {
+    long time;
+    if (!panelInteger(panelHttp.arg("alarmTime" + String(i + 1)), time) || time < 0 || time >= 1440) return false;
+    times[i] = time;
+  }
+  set_alarmWeekDay(days);
+  set_dawnDuration(dawn);
+  set_alarmDuration(duration);
+  set_alarmEffect(effect);
+  for (uint8_t i = 0; i < 7; ++i) set_alarmTime(i + 1, times[i] / 60, times[i] % 60);
+  calculateDawnTime();
+  return true;
+}
+
 static void panelReadText() {
   if (!panelHttp.hasArg("index")) {
     StaticJsonDocument<JSON_OBJECT_SIZE(4) + JSON_ARRAY_SIZE(STANDALONE_TEXT_LINES)> doc;
@@ -817,6 +869,15 @@ static void panelWrite() {
       if (!loadEepromFromFile(storage)) { panelError(500, "Ошибка восстановления настроек"); return; }
       panelRestart();
     }
+    return;
+  } else if (action == "schedule" || action == "alarm") {
+    const bool saved = action == "schedule" ? panelSaveSchedule() : panelSaveAlarm();
+    if (!saved) {
+      panelError(400, "Проверьте время и настройки");
+      return;
+    }
+    saveSettings();
+    panelHttp.send(200, "application/json", "{}");
     return;
   } else if (action == "stopAlarm") {
     stopAlarm();

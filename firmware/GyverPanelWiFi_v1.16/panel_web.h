@@ -21,6 +21,17 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 .bottom-nav .icon{font-size:1.32rem;line-height:1}[hidden]{display:none!important}
 .percent-slider{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}
 .percent-slider input{grid-column:1/-1}.percent-slider output{text-align:right;font-variant-numeric:tabular-nums}
+.timing-list{display:grid;gap:6px;margin:0 0 14px}
+.timing-row{display:grid;grid-template-columns:6.25rem 7rem minmax(0,1fr);align-items:center;gap:8px}
+.timing-row>select,.timing-row>input{width:100%;min-width:0}
+.timing-row.solar>select{grid-column:2/-1}
+.alarm-fields,.alarm-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:6px 16px;margin-bottom:14px}
+.alarm-fields label,.alarm-day label{margin:0}
+.alarm-fields label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+.alarm-fields label:first-child{grid-column:1/-1;grid-template-columns:auto minmax(0,1fr)}
+.alarm-fields input[type=number]{width:5rem}
+.alarm-day{display:grid;grid-template-columns:1fr 7rem;align-items:center;gap:8px}
+@media(max-width:440px){.timing-row{grid-template-columns:7rem minmax(0,1fr);gap:4px 8px}.timing-row:not(.solar)>span{grid-column:1/-1}.timing-row.solar>select{grid-column:2}}
 </style>
 <h1>GyverPanelWiFi</h1><p id="identity">Подключение…</p><p id="message" role="status"></p>
 <main>
@@ -750,8 +761,6 @@ const preferenceGroups={
   'Питание и автосмена':{current:'Лимит тока, мА (0 — без ограничения)',manual:'Ручной выбор эффекта',random:'Случайный порядок',autoplay:'Длительность эффекта, с',idle:'Возврат к автосмене, мин',color:'Цвет лампы'},
   'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',displayOff:'Гасить TM1637 вместе с панелью'},
   'Бегущая строка':{textOverlay:'Строка поверх эффектов',textPeriod:'Интервал показа, с',textColorMode:'Режим цвета (0–2)',textColor:'Цвет строки',textSpeed:'Скорость прокрутки'},
-  'Будильник':{alarmDays:'Маска дней (пн = 1, вт = 2, ср = 4, чт = 8, пт = 16, сб = 32, вс = 64)',dawnDuration:'Длительность рассвета, мин',alarmDuration:'Длительность будильника, мин',alarmEffect:'Эффект рассвета'},
-  'Расписание':{sunriseEffect:'Режим на рассвете',sunsetEffect:'Режим на закате'},
   'Синхронизация E1.31':{syncMode:'Режим работы (0 — отдельно, 1 — ведущая, 2 — ведомая)',syncData:'Данные (0 — физический порядок, 1 — координаты, 2 — команды)',syncGroup:'Группа'},
   'MQTT':{mqttEnabled:'MQTT включён',mqttServer:'Сервер',mqttPort:'Порт',mqttUser:'Пользователь',mqttPassword:'Пароль',mqttPrefix:'Префикс темы'}
 };
@@ -760,28 +769,18 @@ function renderPreferences(state,names){
   for(const [title,fields] of Object.entries(preferenceGroups)){
     const group=document.createElement('details'), summary=document.createElement('summary');
     summary.textContent=title;group.append(summary);
-    const add=(field,label,initial,day)=>{
+    const add=(field,label,initial)=>{
       const form=document.createElement('form'), caption=document.createElement('label');
-      const schedule=/^schedule\dEffect$/.test(field)||['sunriseEffect','sunsetEffect'].includes(field);
-      const useSelect=schedule||field==='alarmEffect';
-      const input=document.createElement(useSelect?'select':'input'), button=document.createElement('button');
-      if(useSelect){
-        if(schedule) input.append(new Option('Выключить панель',-2),new Option('Ночные часы',-1),new Option('Пропустить',-3),new Option('Случайный эффект',0));
-        names.forEach((name,index)=>{if(name)input.append(new Option(name,schedule?index+1:index));});
-        input.value=initial;
-      }else if(day){
-        input.type='time';input.required=true;
-        input.value=String(Math.floor(initial/60)).padStart(2,'0')+':'+String(initial%60).padStart(2,'0');
-      }else if(typeof initial==='boolean'||flagFields.has(field)){input.type='checkbox';input.checked=Boolean(initial);}
+      const input=document.createElement('input'), button=document.createElement('button');
+      if(typeof initial==='boolean'||flagFields.has(field)){input.type='checkbox';input.checked=Boolean(initial);}
       else if(['color','textColor','clockColor'].includes(field)){input.type='color';input.value='#'+initial.toString(16).padStart(6,'0');}
       else {input.type=field==='mqttPassword'?'password':typeof initial==='number'?'number':'text';input.value=initial;}
       caption.append(label+' ',input);button.textContent='Сохранить';form.className='row';form.append(caption,button);group.append(form);
       form.onsubmit=event=>{event.preventDefault();run(async()=>{
         let value=input.value;
-        if(input.type==='checkbox')value=+input.checked;
+      if(input.type==='checkbox')value=+input.checked;
         if(input.type==='color')value=parseInt(value.slice(1),16);
-        if(day){const [hours,minutes]=value.split(':').map(Number);value=hours*60+minutes;}
-        const response=await write({action:'preference',field,value,...(day?{day}:{})});
+        const response=await write({action:'preference',field,value});
         if(input.type==='password')input.value='';
         $('message').textContent=response.restarting?'Настройка сохранена. Панель перезапускается.':'Сохранено в панели';
       })();};
@@ -790,22 +789,92 @@ function renderPreferences(state,names){
       if(field in state)add(field,label,state[field]);
       else if(field==='mqttPassword'&&'mqttServer' in state)add(field,label,'');
     }
-    if(title==='Будильник'){
-      const stop=document.createElement('button');stop.textContent='Остановить будильник';
-      stop.onclick=run(async()=>{await write({action:'stopAlarm'});$('message').textContent='Будильник остановлен';});
-      group.append(stop);
-      const days=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
-      state.alarmTimes.forEach((value,i)=>add('alarmTime',days[i],value,i+1));
-    }
-    if(title==='Расписание'){
-      for(let i=1;i<=4;i++)for(const [part,label] of [['Hour','Часы'],['Minute','Минуты'],['Effect','Эффект']]){
-        const field='schedule'+i+part;add(field,'Режим '+i+' · '+label,state[field]);
-      }
-    }
-    const container=$({Будильник:'alarmPreferences',Расписание:'schedulePreferences'}[title]||'preferences');
-    if(group.children.length>1)container.append(group);
-    if(container.id!=='preferences')group.open=true;
+    if(group.children.length>1)$('preferences').append(group);
   }
+  renderSchedule(state,names);
+  renderAlarm(state,names);
+}
+function timeInput(name,minutes,title){
+  const input=document.createElement('input');
+  input.type='time';input.name=name;input.required=true;
+  input.value=[Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
+  input.setAttribute('aria-label',title);
+  return input;
+}
+function timingEffect(name,value,title,names,schedule){
+  const select=document.createElement('select');
+  select.name=name;select.required=true;select.setAttribute('aria-label',title);
+  if(schedule)select.append(new Option('Пропустить',-3),new Option('Выключить панель',-2),new Option('Ночные часы',-1),new Option('Случайный эффект',0));
+  names.forEach((effect,index)=>{if(effect)select.append(new Option(effect,schedule?index+1:index));});
+  select.value=value;
+  if(select.selectedIndex<0)select.selectedIndex=0;
+  return select;
+}
+function timingForm(container,action){
+  const form=document.createElement('form');
+  const controls=document.createElement('div'), actions=document.createElement('div');
+  actions.className='row';
+  const save=document.createElement('button');
+  save.className='primary';save.textContent='Сохранить';save.type='submit';actions.append(save);
+  form.append(controls,actions);
+  $(container).replaceChildren(form);
+  form.onsubmit=event=>{event.preventDefault();run(async()=>{
+    save.disabled=true;
+    try{
+      const data={};
+      for(const [key,value] of new FormData(form)){
+        if(key.startsWith('day'))data.alarmDays=(data.alarmDays||0)|Number(value);
+        else if(key.endsWith('Time')||key.startsWith('alarmTime')){
+          const [hour,minute]=value.split(':').map(Number);data[key]=hour*60+minute;
+        }else data[key]=Number(value);
+      }
+      if(action==='alarm')data.alarmDays??=0;
+      await write({action,...data});
+      $('message').textContent='Сохранено в панели';
+    }finally{save.disabled=false;}
+  })();};
+  return {controls,actions};
+}
+function renderSchedule(state,names){
+  const {controls}=timingForm('schedulePreferences','schedule');
+  controls.className='timing-list';
+  for(let i=1;i<=4;i++){
+    const row=document.createElement('div'), label=document.createElement('span'), key='schedule'+i;
+    row.className='timing-row';label.textContent='Режим '+i;
+    row.append(label,timeInput(key+'Time',state[key+'Hour']*60+state[key+'Minute'],'Время режима '+i),
+      timingEffect(key+'Effect',state[key+'Effect'],'Эффект режима '+i,names,true));
+    controls.append(row);
+  }
+  for(const [key,title] of [['sunriseEffect','Рассвет'],['sunsetEffect','Закат']]){
+    const row=document.createElement('div'), label=document.createElement('span');
+    row.className='timing-row solar';label.textContent=title;
+    row.append(label,timingEffect(key,state[key],title,names,true));controls.append(row);
+  }
+}
+function renderAlarm(state,names){
+  const {controls,actions}=timingForm('alarmPreferences','alarm');
+  const fields=document.createElement('div'), days=document.createElement('div');
+  fields.className='alarm-fields';days.className='alarm-days';
+  const effect=document.createElement('label');
+  effect.append('Эффект рассвета',timingEffect('alarmEffect',state.alarmEffect,'Эффект рассвета',names,false));fields.append(effect);
+  for(const [key,title,max] of [['dawnDuration','Рассвет, мин',59],['alarmDuration','Будильник, мин',10]]){
+    const label=document.createElement('label'), input=document.createElement('input');
+    input.type='number';input.name=key;input.min=1;input.max=max;input.value=state[key];input.required=true;
+    label.append(title,input);fields.append(label);
+  }
+  const namesOfDays=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
+  namesOfDays.forEach((day,i)=>{
+    const row=document.createElement('div'), label=document.createElement('label'), checkbox=document.createElement('input');
+    row.className='alarm-day';checkbox.type='checkbox';checkbox.name='day'+i;
+    checkbox.value=1<<i;checkbox.checked=Boolean(state.alarmDays & (1<<i));
+    label.append(checkbox,' '+day);
+    row.append(label,timeInput('alarmTime'+(i+1),state.alarmTimes[i],'Время · '+day));days.append(row);
+  });
+  controls.append(fields,days);
+  const stop=document.createElement('button');
+  stop.type='button';stop.textContent='Остановить будильник';
+  stop.onclick=run(async()=>{await write({action:'stopAlarm'});$('message').textContent='Будильник остановлен';});
+  actions.append(stop);
 }
 async function loadText(){
   const {limit,lines,autoplay,source:selected}=await request('text');
