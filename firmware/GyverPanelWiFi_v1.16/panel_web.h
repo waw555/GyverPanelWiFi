@@ -37,7 +37,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <h1>GyverPanelWiFi</h1><p id="identity">Подключение…</p><p id="message" role="status"></p>
 <main>
 <div id="effectsView">
-<section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><button id="activate" class="primary">Включить</button></div>
+<section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary" disabled>Включить</button><button id="previousEffect" disabled>Предыдущий</button><button id="nextEffect" disabled>Следующий</button></div></div>
 <label id="textAutoControl" hidden><input id="textAuto" type="checkbox"> Автоматический режим</label>
 <div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div></section>
 <section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
@@ -966,12 +966,41 @@ async function loadMaps(){
   if(sd)$('backupStorage').append(new Option('SD-карта','SD'));
 }
 
-$('effects').onchange=run(effect);
-$('activate').onclick=run(async()=>{
-  const id=$('effects').value;
-  status(await write(id==='text'?{action:'scrollText',configured:1}:{action:'select',id}));
-  gameActive=false;
-});
+const effectPicker=$('effects');
+const effectButtons=[$('activate'),$('previousEffect'),$('nextEffect')];
+function enableEffectButtons(){
+  effectButtons[0].disabled=!effectPicker.value;
+  const hasEffects=Array.from(effectPicker.options).some(option=>option.value!=='text'&&!option.disabled);
+  effectButtons[1].disabled=effectButtons[2].disabled=!hasEffects;
+}
+async function activateEffect(id,updatePicker=false){
+  if(!id||effectPicker.disabled)return;
+  effectPicker.disabled=true;
+  effectButtons.forEach(button=>button.disabled=true);
+  try{
+    status(await write(id==='text'?{action:'scrollText',configured:1}:{action:'select',id}));
+    gameActive=false;
+    if(updatePicker){
+      effectPicker.value=id;
+      await effect();
+    }
+  }finally{
+    effectPicker.disabled=false;
+    enableEffectButtons();
+  }
+}
+function stepEffect(step){
+  const options=effectPicker.options, count=options.length;
+  for(let distance=1;distance<=count;distance++){
+    const index=(effectPicker.selectedIndex+step*distance+count*2)%count;
+    const candidate=options[index];
+    if(candidate.value!=='text'&&!candidate.disabled)return activateEffect(candidate.value,true);
+  }
+}
+effectPicker.onchange=run(effect);
+effectButtons[0].onclick=run(()=>activateEffect(effectPicker.value));
+effectButtons[1].onclick=run(()=>stepEffect(-1));
+effectButtons[2].onclick=run(()=>stepEffect(1));
 $('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,...(settings.colorChange||{}),...('radarMarks' in settings?{radarBrightness:settings.radarBrightness,radarGridBrightness:settings.radarGridBrightness}:{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+panelOn})));
@@ -1033,6 +1062,7 @@ async function loadView(view){
         if(panelState?.scrollingText)$('effects').value='text';
         else if(panelState&&effectNames[panelState.effect])$('effects').value=panelState.effect;
         loadedEffectSelection=true;
+        enableEffectButtons();
       }
       await load('Эффект',effect);
     }
