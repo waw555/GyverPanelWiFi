@@ -613,13 +613,37 @@ void saveDefaults() {
   putCurrentManualMode(-1);             // Текущий вручную включенный режим
 }
 
+// This effect has a separate record to keep the legacy EEPROM layout intact.
+static uint8_t pyramidSettings[5];
+static bool pyramidSettingsDirty;
+
+void loadPyramidSettings() {
+  File file = LittleFS.open("/pyramid.cfg", "r");
+  uint8_t data[sizeof(pyramidSettings)];
+  if (file && file.size() == sizeof(data) && file.read(data, sizeof(data)) == sizeof(data) && data[4] >= 10) {
+    memcpy(pyramidSettings, data, sizeof(data));
+  }
+}
+
 bool commitPanelSettings() {
   saveSettingsTimer.reset();
-  if (!eepromModified) return true;
-  EEPROMwrite(0, EEPROM_OK);
-  if (!EEPROM.commit()) return false;
-  DEBUGLN(F("Настройки сохранены в EEPROM"));
-  eepromModified = false;
+  if (eepromModified) {
+    EEPROMwrite(0, EEPROM_OK);
+    if (!EEPROM.commit()) return false;
+    DEBUGLN(F("Настройки сохранены в EEPROM"));
+    eepromModified = false;
+  }
+  if (pyramidSettingsDirty && spiffs_ok) {
+    File file = LittleFS.open("/pyramid.tmp", "w");
+    if (!file) return false;
+    const bool written = file.write(pyramidSettings, sizeof(pyramidSettings)) == sizeof(pyramidSettings);
+    file.close();
+    if (!written || !LittleFS.rename("/pyramid.tmp", "/pyramid.cfg")) {
+      LittleFS.remove("/pyramid.tmp");
+      return false;
+    }
+    pyramidSettingsDirty = false;
+  }
   return true;
 }
 
@@ -2039,11 +2063,18 @@ void putNightClockBrightness(uint8_t brightness) {
 // ----------------------------------------------------------
 
 uint8_t EEPROMread(uint16_t addr) {    
+  if (addr >= EEPROM_MAX && addr < EEPROM_MAX + sizeof(pyramidSettings)) return pyramidSettings[addr - EEPROM_MAX];
   return EEPROM.read(addr);
 }
 
 void EEPROMwrite(uint16_t addr, uint8_t value) {
   if (EEPROMread(addr) == value) return;
+  if (addr >= EEPROM_MAX && addr < EEPROM_MAX + sizeof(pyramidSettings)) {
+    pyramidSettings[addr - EEPROM_MAX] = value;
+    pyramidSettingsDirty = true;
+    saveSettingsTimer.reset();
+    return;
+  }
   EEPROM.write(addr, value);
   eepromModified = true;
   saveSettingsTimer.reset();

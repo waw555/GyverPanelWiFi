@@ -463,7 +463,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_CHRISTMAS_TREE: case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_NEON_WAVE:
     case MC_RAINBOW2: case MC_RAINBOW3: case MC_CIRCUS_MARQUEE: case MC_COLOR_WAVES:
     case MC_DISCO_STROBE: case MC_FIREWORKS_XY: case MC_MAP_TWINKLE:
-    case MC_CUBE_3D: case MC_PLANET_3D: case MC_TRAIN: case MC_AIRPLANE:
+    case MC_CUBE_3D: case MC_PLANET_3D: case MC_PYRAMID_3D: case MC_TRAIN: case MC_AIRPLANE:
     case MC_MARQUEE_OVERLAY: case MC_PALETTE_BEAT: case MC_PALETTE_CROSSFADE: case MC_FIREWORKS_2025:
     case MC_APPLAUSE: case MC_MATRIX_ATTRACT: case MC_MATRIX_EXPLOSION: case MC_MATRIX_GRAVITY_SPARKS:
     case MC_MATRIX_GRAVITY_BALLS: case MC_MATRIX_BOID_FOUNTAIN: case MC_MATRIX_DISTORTION:
@@ -496,6 +496,7 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_FILL_COLOR) return DEFAULT_LAMP_CONTRAST;
   if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
   if (mode == MC_CIRCUS_MARQUEE) return 108;
+  if (mode == MC_PYRAMID_3D) return 133;
   if (mode == MC_NEON_WAVE) return 133;
   if (mode == MC_CARDIOGRAM_LEGACY || isNewPanelEffect(mode) || (mode >= MC_CUBE_3D && mode <= MC_AIRPLANE)) return 133;
   if (mode == MC_STARS2) return 157;
@@ -524,7 +525,7 @@ uint8_t defaultEffectDensity(uint8_t mode) {
     case MC_NOISE_RAINBOW_STRIP: case MC_NOISE_ZEBRA: case MC_NOISE_FOREST:
     case MC_NOISE_OCEAN: case MC_LIGHTERS: return effectPercent(20);
     case MC_FIRE: case MC_AIRPLANE: return 0;
-    case MC_TRAIN: case MC_PLANET_ORBITS: case MC_MATRIX_COLOR_WAVE: return 128;
+    case MC_TRAIN: case MC_PLANET_ORBITS: case MC_MATRIX_COLOR_WAVE: case MC_PYRAMID_3D: return 128;
     case MC_FIREWORKS_VOLLEY: return 8;
     case MC_CARDIOGRAM_SWEEP: return 255;
     default: return 50;
@@ -1836,7 +1837,7 @@ void dawnProcedure() {
   if (effect == MC_DAWN_ALARM) {
     // Если устройство лампа (DEVICE_TYPE == 0) - матрица свернута в "трубу" - рассвет - огонек, бегущий вкруговую по спирали
     // Если устройство плоская матрица в рамке (DEVICE_TYPE == 1) - рассвет - огонек, бегущий по спирали от центра матрицы к краям на плоскости
-    effect = DEVICE_TYPE == 0 ? MC_DAWN_ALARM_SPIRAL : MC_DAWN_ALARM_SQUARE;
+    effect = MC_DAWN_ALARM_INTERNAL;
   }
 
   // Если эффект "Лампа" и цвет - черный (остался от "выключено" - выбрать цвет лампы из сохраненных эффектов "Цветная лампа"
@@ -4641,7 +4642,7 @@ void processImportedEffect(uint8_t mode) {
     renderPanelTravel(mode);
     return;
   }
-  if (mode == MC_CUBE_3D || mode == MC_PLANET_3D) {
+  if (mode == MC_CUBE_3D || mode == MC_PLANET_3D || mode == MC_PYRAMID_3D) {
     renderProjection(mode);
     return;
   }

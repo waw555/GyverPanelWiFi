@@ -68,6 +68,43 @@ static void renderPlanet3D(uint16_t phase, uint8_t brightness) {
   }
 }
 
+// A square-based pyramid in perspective. A dimmer rear edge shows its depth.
+static void renderPyramid3D(uint16_t phase, uint8_t size, uint8_t hue) {
+  static const int8_t vertices[5][3] = {
+    {-1,-1,-1}, {1,-1,-1}, {1,-1,1}, {-1,-1,1}, {0,1,0}
+  };
+  struct Point { float x, y, depth; };
+  Point points[5];
+  const float angle = phase * (6.2831853f / 65536.0f);
+  const float sinYaw = sinf(angle), cosYaw = cosf(angle);
+  const float sinTilt = 0.30f + 0.12f * sinYaw;
+  const float cosTilt = sqrtf(1.0f - sinTilt * sinTilt);
+  const float radius = (minDim - 1) * (0.20f + size / 2900.0f);
+  const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
+  for (uint8_t i = 0; i < 5; ++i) {
+    const auto &v = vertices[i];
+    const float x = v[0] * cosYaw - v[2] * sinYaw;
+    const float z = v[0] * sinYaw + v[2] * cosYaw;
+    const float y = v[1] * cosTilt - z * sinTilt;
+    const float depth = v[1] * sinTilt + z * cosTilt;
+    const float scale = radius * 4.0f / (4.0f + depth);
+    points[i] = {cx + x * scale, cy + y * scale, depth};
+  }
+  for (uint8_t i = 0; i < 4; ++i) {
+    const Point &a = points[i];
+    for (uint8_t end : {uint8_t((i + 1) & 3), uint8_t(4)}) {
+      const Point &b = points[end];
+      const uint8_t light = constrain(int(163 - 28 * (a.depth + b.depth)), 40, 240);
+      const CRGB color = CHSV(hue + (end == 4 ? i * 18 : 0), 205, light);
+      const uint16_t steps = 1 + uint16_t(2 * max(fabsf(b.x - a.x), fabsf(b.y - a.y)));
+      for (uint16_t step = 0; step <= steps; ++step) {
+        const float fraction = float(step) / steps;
+        drawPixelXYF(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction, color);
+      }
+    }
+  }
+}
+
 static void renderProjection(uint8_t mode) {
   static uint16_t phase;
   if (loadingFlag) {
@@ -79,5 +116,6 @@ static void renderProjection(uint8_t mode) {
   const uint8_t brightness = 255;
   FastLED.clear();
   if (mode == MC_CUBE_3D) renderCube3D(phase, brightness, 50, 0);
+  else if (mode == MC_PYRAMID_3D) renderPyramid3D(phase, getEffectScaleParamValue(mode), getEffectScaleParamValue2(mode));
   else renderPlanet3D(phase, brightness);
 }

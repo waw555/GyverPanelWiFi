@@ -474,9 +474,10 @@ void processEffect(uint8_t aMode) {
     case MC_SDCARD:              sdcardRoutine(); break;
     #endif
 
-    // Спец.режимы так же как и обычные вызываются в customModes (MC_DAWN_ALARM_SPIRAL и MC_DAWN_ALARM_SQUARE)
-    case MC_DAWN_ALARM_SPIRAL:   dawnLampSpiral(); break;
-    case MC_DAWN_ALARM_SQUARE:   dawnLampSquare(); break;
+    case MC_DAWN_ALARM_INTERNAL:
+      if (DEVICE_TYPE == 0) dawnLampSpiral();
+      else dawnLampSquare();
+      break;
     default:
       if (isImportedEffect(aMode)) processImportedEffect(aMode);
       break;
@@ -578,9 +579,7 @@ void releaseEffectResources(uint8_t aMode) {
     case MC_SDCARD:              sdcardRoutineRelease(); break;
     #endif
 
-    // Спец.режимы так же как и обычные вызываются в customModes (MC_DAWN_ALARM_SPIRAL и MC_DAWN_ALARM_SQUARE)
-    case MC_DAWN_ALARM_SPIRAL:   break;
-    case MC_DAWN_ALARM_SQUARE:   break;
+    case MC_DAWN_ALARM_INTERNAL: break;
   }
 
   #if (DEBUG_MEM == 1)
