@@ -53,26 +53,33 @@ static void renderTennis(uint8_t light, uint8_t size, uint8_t palette, uint8_t s
     paddle += constrain(desired - paddle, -step * 0.75f, step * 0.75f);
   };
   track(ball.left, ball.vx < 0, top * 0.55f);
-  track(ball.right, ball.vx > 0, top * 0.45f);
-  ball.x += step * ball.vx;
-  ball.y += step * ball.vy;
-  if (ball.y < 0 || ball.y > top) {
-    ball.y = ball.y < 0 ? -ball.y : 2 * top - ball.y;
-    ball.vy = -ball.vy;
+  if (gameDemo) track(ball.right, ball.vx > 0, top * 0.45f);
+  else {
+    if (buttons == 0) ball.right = min(top - half, ball.right + 1);
+    if (buttons == 2) ball.right = max(half, ball.right - 1);
+    buttons = 4;
   }
-  if (ball.x <= 1 || ball.x >= right) {
-    const bool left = ball.x <= 1;
-    const float offset = ball.y - (left ? ball.left : ball.right);
-    if (fabsf(offset) <= half + 0.45f) {
-      ball.x = left ? 1 : right;
-      ball.vx = left ? 1 : -1;
-      ball.vy = constrain(ball.vy * 0.72f + offset * 0.40f, -1.15f, 1.15f);
-      if (fabsf(ball.vy) < 0.25f) ball.vy = ball.vy < 0 ? -0.43f : 0.43f;
-    } else {
-      ball.x = right * 0.5f;
-      ball.y = top * 0.5f;
-      ball.vx = left ? 1 : -1;
-      ball.vy = random8(2) ? 0.67f : -0.67f;
+  if (gameDemo || !gamePaused) {
+    ball.x += step * ball.vx;
+    ball.y += step * ball.vy;
+    if (ball.y < 0 || ball.y > top) {
+      ball.y = ball.y < 0 ? -ball.y : 2 * top - ball.y;
+      ball.vy = -ball.vy;
+    }
+    if (ball.x <= 1 || ball.x >= right) {
+      const bool left = ball.x <= 1;
+      const float offset = ball.y - (left ? ball.left : ball.right);
+      if (fabsf(offset) <= half + 0.45f) {
+        ball.x = left ? 1 : right;
+        ball.vx = left ? 1 : -1;
+        ball.vy = constrain(ball.vy * 0.72f + offset * 0.40f, -1.15f, 1.15f);
+        if (fabsf(ball.vy) < 0.25f) ball.vy = ball.vy < 0 ? -0.43f : 0.43f;
+      } else {
+        ball.x = right * 0.5f;
+        ball.y = top * 0.5f;
+        ball.vx = left ? 1 : -1;
+        ball.vy = random8(2) ? 0.67f : -0.67f;
+      }
     }
   }
   for (int y = 0; y < pHEIGHT; ++y) {

@@ -192,7 +192,7 @@ void pollPanelDirections() {
     }
     if (isTurnedOff) continue;
     const bool playing = !gameDemo && (thisMode == MC_MAZE || thisMode == MC_SNAKE ||
-                                      thisMode == MC_TETRIS || thisMode == MC_ARKANOID);
+                                      thisMode == MC_TETRIS || thisMode == MC_ARKANOID || thisMode == MC_TENNIS_DEMO);
     if (playing) {
       buttons = i - 1;
       gamePaused = false;

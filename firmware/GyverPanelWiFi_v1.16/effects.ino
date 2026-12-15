@@ -4544,7 +4544,6 @@ void mountainRoutine() {
     FastLED.clear();    
   }
   draw();
-  LEDS.show();
 
 }
 

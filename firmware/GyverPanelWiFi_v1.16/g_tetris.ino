@@ -120,7 +120,7 @@ void tetrisRoutine() {
     stepRight();
   }
 
-  if (buttons == 0) {
+  if (buttons == 0 || buttons == 5) {
     buttons = 4;
     if (checkArea(3)) {       // проверка возможности поворота
       prev_ang = ang;         // запоминаем старый угол

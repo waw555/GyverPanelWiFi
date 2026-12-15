@@ -33,12 +33,21 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 .alarm-fields input[type=number]{width:5rem}
 .alarm-day{display:grid;grid-template-columns:1fr 7rem;align-items:center;gap:8px}
 @media(max-width:440px){.timing-row{grid-template-columns:7rem minmax(0,1fr);gap:4px 8px}.timing-row:not(.solar)>span{grid-column:1/-1}.timing-row.solar>select{grid-column:2}}
+#knobs label:has(>select),#settingsView label:has(>select,>input:not([type=checkbox]):not([type=range])){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;
+}
+#knobs label>select,#settingsView label>select,#settingsView label>input:not([type=checkbox]):not([type=range]){
+  width:100%;min-width:0;margin:0;
+}
+#settingsView section>form,#wallForm{grid-template-columns:minmax(0,1fr)}
+#settingsView .row>label{flex-basis:100%}
+#settingsView .preference-block{margin:0}
 </style>
 <h1>GyverPanelWiFi</h1><p id="identity">Подключение…</p><p id="message" role="status"></p>
 <main>
 <div id="effectsView">
 <section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary" disabled>Включить</button><button id="previousEffect" disabled>Предыдущий</button><button id="nextEffect" disabled>Следующий</button></div></div>
-<label id="textAutoControl" hidden><input id="textAuto" type="checkbox"> Автоматический режим</label>
+
 <div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div>
 <div id="textControls" hidden><label>Воспроизведение <select id="textSource"></select></label>
 <p id="textLimit"></p><div id="textLines"></div></div></section>
@@ -49,7 +58,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 
 </div>
 <div id="gamesView" hidden>
-<section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option></select><button id="startGame">Выбрать игру</button></div>
+<section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option><option>Теннис</option></select><button id="startGame">Выбрать игру</button></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
 </div>
 <div id="alarmView" hidden>
@@ -64,7 +73,11 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <section><h2>Размер и подключение</h2><div class="row"><label>Ширина сегмента <input id="width" type="number" min="4" max="64"></label><label>Высота сегмента <input id="height" type="number" min="4" max="64"></label></div>
 <label>Старт <select id="angle"><option>Снизу слева</option><option>Сверху слева</option><option>Сверху справа</option><option>Снизу справа</option></select></label>
 <label>Направление <select id="direction"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
-<label>Разводка <select id="layout"><option>Зигзаг</option><option>Параллельная</option></select></label><details><summary>Составная матрица и общее полотно</summary><h3>Сегменты матрицы</h3><div class="row"><label>Сегментов по ширине <input id="columns" type="number" min="1" max="15"></label><label>Сегментов по высоте <input id="rows" type="number" min="1" max="15"></label></div>
+<label>Разводка <select id="layout"><option>Зигзаг</option><option>Параллельная</option></select></label>
+<button id="saveGeometry">Сохранить размер и перезапустить</button><div id="maps" hidden><label>Карта индексов <select id="mapIndex"></select></label><button id="saveMap">Применить карту и перезапустить</button></div>
+<h3>Тест подключения</h3><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
+<div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
+<section><h2>Составная матрица и общее полотно</h2><h3>Сегменты матрицы</h3><div class="row"><label>Сегментов по ширине <input id="columns" type="number" min="1" max="15"></label><label>Сегментов по высоте <input id="rows" type="number" min="1" max="15"></label></div>
 <label>Первый сегмент <select id="segmentAngle"><option>Снизу слева</option><option>Сверху слева</option><option>Сверху справа</option><option>Снизу справа</option></select></label>
 <label>Направление сегментов <select id="segmentDirection"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
 <label>Разводка сегментов <select id="segmentLayout"><option>Зигзаг</option><option>Параллельная</option></select></label>
@@ -73,10 +86,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <label>IP второй панели <input name="peer" inputmode="decimal" placeholder="Например, 192.168.1.25"></label>
 <label id="wallWidth">Ширина правой панели <input name="peerWidth" type="number" min="4" max="32" value="12"></label>
 <button>Сохранить полотно и перезапустить</button></form>
-<p id="wallStatus" role="status"></p></details>
-<button id="saveGeometry">Сохранить размер и перезапустить</button><div id="maps" hidden><label>Карта индексов <select id="mapIndex"></select></label><button id="saveMap">Применить карту и перезапустить</button></div>
-<h3>Тест подключения</h3><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
-<div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
+<p id="wallStatus" role="status"></p></section>
 <section><h2>Синхронизация настроек эффектов</h2><form id="effectSyncForm">
 <label>IP ведущей панели <input name="source" placeholder="Заполняется на ведомой"></label>
 <div id="effectSyncPeers"></div>
@@ -130,19 +140,20 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <label><input name="nightColor" type="checkbox"> Цвет температуры ночью</label>
 <div class="row"><button class="primary">Сохранить погоду</button><button type="button" id="weatherRefresh">Обновить погоду</button></div>
 </form><p id="weatherStatus" role="status"></p></section>
-<section><h2>Настройки панели</h2><div id="preferences"></div>
-</section>
+<div id="preferences"></div>
 <section><h2>Обновление прошивки</h2><form id="firmwareUpload">
 <label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
 </form><div id="firmwareTransfer" class="row" hidden><progress id="firmwareProgress" max="100" value="0" aria-label="Передача файла прошивки"></progress><output id="firmwarePercent">0%</output></div><p id="firmwareStatus" role="status"></p></section>
 <section><h2>Резервная копия настроек</h2><label>Хранилище <select id="backupStorage"><option value="FS">Память панели</option></select></label>
-<div class="row"><button id="backup">Сохранить копию</button><button id="restore">Восстановить копию</button></div></section>
+<div class="row"><button id="downloadBackup">Скачать на ПК</button><button id="backup">Сохранить на панели</button><button id="restore">Восстановить с панели</button></div>
+<form id="backupUpload"><label>Копия EEPROM с ПК <input type="file" accept=".bin" required></label><button>Восстановить из файла</button></form>
+<p>Копия EEPROM включает настройки матрицы и эффектов, сохранённые в EEPROM. Отдельные файлы LittleFS в неё не входят.</p></section>
 </div>
 </main>
 <nav class="bottom-nav" aria-label="Разделы панели">
 <a href="#effects" data-view="effects" aria-current="page"><span class="icon" aria-hidden="true">✦</span>Эффекты</a>
 <a href="#games" data-view="games"><span class="icon" aria-hidden="true">▦</span>Игры</a>
-<a href="#alarm" data-view="alarm"><span class="icon" aria-hidden="true">⏰</span>Будильник</a>
+<a href="#alarm" data-view="alarm"><span class="icon" aria-hidden="true">◴</span>Будильник</a>
 <a href="#schedule" data-view="schedule"><span class="icon" aria-hidden="true">◷</span>Расписание</a>
 <a href="#settings" data-view="settings"><span class="icon" aria-hidden="true">⚙</span>Настройки</a>
 </nav>
@@ -470,16 +481,15 @@ function show(s){
     input.oninput=()=>{settings.pause=+input.value;refresh();};
     refresh();label.append(title,output,input);$('knobs').append(label);
   }
-  if('trainCars' in s&&'wall' in s)wallEffectOption(s.wall);
-  effectFlag('autoplay','Автоматический режим');
-  if(!('trainCars' in s)&&'wall' in s)wallEffectOption(s.wall);
+  if('wall' in s)wallEffectOption(s.wall);
+  const demo=effectFlag('autoplay','Демо режим');
+  demo.disabled=s.demoAllowed===false;
 }
 async function effect(){
   const selected=$('effects').value, current=++selection;
   const text=selected==='text';
   settings=null;
   $('knobs').replaceChildren();
-  $('textAutoControl').hidden=!text;
   $('textControls').hidden=!text;
   $('effectActions').hidden=text;
   if(text){await loadText();return;}
@@ -802,31 +812,50 @@ const preferenceGroups={
   'MQTT':{mqttEnabled:'MQTT включён',mqttServer:'Сервер',mqttPort:'Порт',mqttUser:'Пользователь',mqttPassword:'Пароль',mqttPrefix:'Префикс темы'}
 };
 function renderPreferences(state,names){
-  const flagFields=new Set(['clockOrientation']);
+  const flags=new Set(['clockOrientation']);
+  const container=$('preferences');
+  container.replaceChildren();
   for(const [title,fields] of Object.entries(preferenceGroups)){
-    const group=document.createElement('details'), summary=document.createElement('summary');
-    summary.textContent=title;group.append(summary);
-    const add=(field,label,initial)=>{
-      const form=document.createElement('form'), caption=document.createElement('label');
-      const input=document.createElement('input'), button=document.createElement('button');
-      if(typeof initial==='boolean'||flagFields.has(field)){input.type='checkbox';input.checked=Boolean(initial);}
-      else if(['color','textColor','clockColor'].includes(field)){input.type='color';input.value='#'+initial.toString(16).padStart(6,'0');}
-      else {input.type=field==='mqttPassword'?'password':typeof initial==='number'?'number':'text';input.value=initial;}
-      caption.append(label+' ',input);button.textContent='Сохранить';form.className='row';form.append(caption,button);group.append(form);
-      form.onsubmit=event=>{event.preventDefault();run(async()=>{
-        let value=input.value;
-      if(input.type==='checkbox')value=+input.checked;
-        if(input.type==='color')value=parseInt(value.slice(1),16);
-        const response=await write({action:'preference',field,value});
-        if(input.type==='password')input.value='';
-        $('message').textContent=response.restarting?'Настройка сохранена. Панель перезапускается.':'Сохранено в панели';
-      })();};
-    };
+    const section=document.createElement('section'), heading=document.createElement('h2');
+    section.className='preference-block';
+    heading.textContent=title;section.append(heading);
+    const form=document.createElement('form'), inputs=[];
+    const legacy=title==='MQTT';
     for(const [field,label] of Object.entries(fields)){
-      if(field in state)add(field,label,state[field]);
-      else if(field==='mqttPassword'&&'mqttServer' in state)add(field,label,'');
+      if(!(field in state)&&!(field==='mqttPassword'&&'mqttServer' in state))continue;
+      const initial=state[field], caption=document.createElement('label'), input=document.createElement('input');
+      input.name=field;
+      if(typeof initial==='boolean'||flags.has(field)){input.type='checkbox';input.checked=Boolean(initial);}
+      else if(['color','textColor','clockColor'].includes(field)){input.type='color';input.value='#'+initial.toString(16).padStart(6,'0');}
+      else {input.type=field==='mqttPassword'?'password':typeof initial==='number'?'number':'text';input.value=initial??'';}
+      caption.append(label,input);
+      inputs.push(input);form.append(caption);
     }
-    if(group.children.length>1)$('preferences').append(group);
+    if(!inputs.length)continue;
+    const save=document.createElement('button');save.textContent='Сохранить';save.className='primary';
+    form.append(save);section.append(form);container.append(section);
+    const valueOf=input=>input.type==='checkbox'?+input.checked:
+      input.type==='color'?parseInt(input.value.slice(1),16):input.value;
+    form.onsubmit=event=>{event.preventDefault();run(async()=>{
+      save.disabled=true;
+      try{
+        const data=Object.fromEntries(inputs.map(input=>[input.name,valueOf(input)]));
+        const response=await write({action:'preferenceBlock',...data});
+        $('message').textContent=response.restarting?'Настройки сохранены. Панель перезапускается.':'Сохранено в панели';
+      }finally{save.disabled=false;}
+    })();};
+    if(legacy){
+      form.onsubmit=null;save.remove();
+      for(const input of inputs){
+        const button=document.createElement('button');button.type='button';button.textContent='Сохранить';
+        button.onclick=run(async()=>{
+          await write({action:'preference',field:input.name,value:valueOf(input)});
+          if(input.type==='password')input.value='';
+          $('message').textContent='Настройки сохранены. Панель перезапускается.';
+        });
+        input.parentElement.after(button);
+      }
+    }
   }
   renderSchedule(state,names);
   renderAlarm(state,names);
@@ -914,12 +943,11 @@ function renderAlarm(state,names){
   actions.append(stop);
 }
 async function loadText(){
-  const {limit,lines,autoplay,source:selected}=await request('text');
+  const {limit,lines,source:selected}=await request('text');
   const source=$('textSource'), container=$('textLines');
   source.replaceChildren(...lines.map((_,i)=>new Option('Строка '+(i+1),i)),new Option('Случайный режим (сохранённые строки)',lines.length));
   source.value=selected;
   source.dataset.saved=source.value;
-  $('textAuto').checked=autoplay;
   container.replaceChildren();
   $('textLimit').textContent='До '+limit+' символов на строку';
   lines.forEach((value,i)=>{
@@ -937,11 +965,6 @@ async function loadText(){
     label.append(input);row.append(label,save);container.append(row);
   });
 }
-$('textAuto').onchange=run(async()=>{
-  const input=$('textAuto'), enabled=input.checked;
-  try {const saved=await write({action:'textSettings',autoplay:+enabled});input.checked=saved.autoplay;}
-  catch(error){input.checked=!enabled;throw error;}
-});
 $('textSource').onchange=run(async()=>{
   const source=$('textSource');
   source.disabled=true;
@@ -949,6 +972,26 @@ $('textSource').onchange=run(async()=>{
   catch(error){source.value=source.dataset.saved;throw error;}
   finally{source.disabled=false;}
 });
+$('downloadBackup').onclick=run(async()=>{
+  const response=await fetch('/api/v1/backup',{headers:{'X-Panel-Control':'1'},cache:'no-store'});
+  if(!response.ok)throw Error(await response.text());
+  const file=await response.blob();
+  if(file.size!==4096)throw Error('Получена неполная резервная копия');
+  const url=URL.createObjectURL(file), link=document.createElement('a');
+  link.href=url;link.download='GyverPanelWiFi-eeprom.bin';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $('message').textContent='Копия EEPROM готова к скачиванию';
+});
+$('backupUpload').onsubmit=event=>{
+  event.preventDefault();
+  const file=event.target.querySelector('input').files[0];
+  if(!file||!confirm('Восстановить настройки EEPROM из файла и перезапустить панель?'))return;
+  run(async()=>{
+    if(file.size!==4096)throw Error('Размер файла EEPROM должен быть 4096 байт');
+    await uploadFile('backup',file);
+    $('message').textContent='Копия восстановлена. Панель перезапускается.';
+  })();
+};
 $('backup').onclick=run(async()=>{await write({action:'backup',storage:$('backupStorage').value});$('message').textContent='Копия сохранена';});
 $('restore').onclick=run(async()=>{
   if(!confirm('Заменить текущие настройки сохранённой копией?'))return;

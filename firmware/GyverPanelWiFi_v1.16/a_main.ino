@@ -4138,7 +4138,7 @@ void resetModesExt() {
 }
 
 void setEffect(uint8_t eff) {
-  if (removedEffect(eff) || (eff >= MAX_EFFECT && eff < SPECIAL_EFFECTS_START)) return;
+  if ((eff >= MAX_EFFECT && eff < SPECIAL_EFFECTS_START) || eff > INT8_MAX) return;
   resetModes();
   
   if (eff == MC_TEXT)

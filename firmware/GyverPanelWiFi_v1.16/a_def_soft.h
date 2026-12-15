@@ -316,7 +316,11 @@ inline bool isNewPanelEffect(int effect) {
 }
 
 inline bool defaultEffectUsage(uint8_t effect) {
-  return !removedEffect(effect) && effect != MC_DISCO_STROBE && effect != MC_MARQUEE_OVERLAY && effect != MC_FIREWORKS_VOLLEY;
+  switch (effect) {
+    case MC_SNOW: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE:
+    case MC_MATRIX: case MC_BALLS: case MC_STARFALL: case MC_SPARKLES: return true;
+    default: return false;
+  }
 }
 
 #define MAX_SPEC_EFFECT         11         // количество эффектов быстрого доступа определенных в прошивке -> 0..10

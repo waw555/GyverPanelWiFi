@@ -139,6 +139,7 @@ static void panelSettings(uint8_t effect) {
   if (panelWallEffectSupported(effect)) doc["wall"] = panelWallEffectEnabled(effect);
 
   doc["autoplay"] = getEffectUsage(effect);
+  doc["demoAllowed"] = defaultEffectUsage(effect);
   doc["textOverlay"] = getEffectTextOverlayUsage(effect);
   doc["clockOverlay"] = getEffectClockOverlayUsage(effect);
   doc["speed"] = 255 - getEffectSpeed(effect);
@@ -649,6 +650,38 @@ static bool panelSavePreference() {
   return false;
 }
 
+// The four preference forms submit a whole block. Validate before applying any field.
+static bool panelSavePreferenceBlock(bool &restart) {
+  bool any = false;
+#define CHECK_BLOCK(key, current, write, low, high) \
+  if (panelHttp.hasArg(key)) { \
+    long value; \
+    if (!panelInteger(panelHttp.arg(key), value) || value < (low) || value > (high)) return false; \
+    any = true; \
+  }
+  PANEL_GENERAL_SETTINGS(CHECK_BLOCK)
+  PANEL_CLOCK_SETTINGS(CHECK_BLOCK)
+  PANEL_TEXT_SETTINGS(CHECK_BLOCK)
+  PANEL_SYNC_SETTINGS(CHECK_BLOCK)
+#undef CHECK_BLOCK
+  if (!any) return false;
+#define APPLY_BLOCK(key, current, write, low, high) \
+  if (panelHttp.hasArg(key)) { const long value = panelHttp.arg(key).toInt(); write; }
+  PANEL_GENERAL_SETTINGS(APPLY_BLOCK)
+  PANEL_CLOCK_SETTINGS(APPLY_BLOCK)
+  PANEL_TEXT_SETTINGS(APPLY_BLOCK)
+  PANEL_SYNC_SETTINGS(APPLY_BLOCK)
+#undef APPLY_BLOCK
+  restart = panelHttp.hasArg("syncMode") || panelHttp.hasArg("syncData") || panelHttp.hasArg("syncGroup");
+  checkClockOrigin();
+  setTimersForMode(thisMode);
+  if (isNightClock && panelHttp.hasArg("nightBrightness")) {
+    set_specialBrightness(nightClockBrightness);
+    FastLED.setBrightness(specialBrightness);
+  }
+  return true;
+}
+
 static bool panelScheduleEffect(const String &key, long &value) {
   return panelInteger(panelHttp.arg(key), value) && value >= -3 && value <= MAX_EFFECT &&
          (value <= 0 || !removedEffect(value - 1));
@@ -831,6 +864,18 @@ static void panelWrite() {
     panelHttp.send(202, "application/json", "{}");
     return;
 #endif
+  } else if (action == "preferenceBlock") {
+    bool restart = false;
+    if (!panelSavePreferenceBlock(restart)) {
+      panelError(400, "Недопустимое значение настройки");
+    } else if (!commitPanelSettings()) {
+      panelError(500, "Не удалось сохранить настройки");
+    } else if (restart) {
+      panelRestart();
+    } else {
+      panelHttp.send(200, "application/json", "{}");
+    }
+    return;
   } else if (action == "preference") {
     if (!panelSavePreference()) {
       panelError(400, "Недопустимое значение настройки");
@@ -1251,8 +1296,8 @@ static void panelWrite() {
     panelRestart();
     return;
   } else if (action == "game") {
-    const int game = panelNumber("game", 3);
-    static const uint8_t modes[] = {MC_MAZE, MC_SNAKE, MC_TETRIS, MC_ARKANOID};
+    const int game = panelNumber("game", 4);
+    static const uint8_t modes[] = {MC_MAZE, MC_SNAKE, MC_TETRIS, MC_ARKANOID, MC_TENNIS_DEMO};
     if (game < 0) {
       panelError(400, "Invalid game");
       return;
@@ -1265,7 +1310,7 @@ static void panelWrite() {
   } else if (action == "key") {
     const int key = panelNumber("key", 4);
     if (key < 0 || gameDemo || !(thisMode == MC_MAZE || thisMode == MC_SNAKE ||
-                               thisMode == MC_TETRIS || thisMode == MC_ARKANOID)) {
+                               thisMode == MC_TETRIS || thisMode == MC_ARKANOID || thisMode == MC_TENNIS_DEMO)) {
       panelError(409, "Start a game first");
       return;
     }
@@ -1413,6 +1458,65 @@ static bool pollPanelPage() {
 }
 #endif
 
+static void downloadPanelBackup() {
+  if (!panelUploadAllowed()) { panelError(403, "Требуется заголовок управления"); return; }
+  if (!commitPanelSettings()) { panelError(500, "Не удалось сохранить настройки"); return; }
+  panelHttp.sendHeader("Content-Disposition", "attachment; filename=GyverPanelWiFi-eeprom.bin");
+  panelHttp.sendHeader("Cache-Control", "no-store");
+  panelHttp.setContentLength(EEPROM_MAX);
+  panelHttp.send(200, "application/octet-stream", "");
+  auto client = panelHttp.client();
+  uint8_t block[256];
+  for (uint16_t offset = 0; offset < EEPROM_MAX; offset += sizeof(block)) {
+    const size_t count = min(sizeof(block), size_t(EEPROM_MAX - offset));
+    for (size_t i = 0; i < count; ++i) block[i] = EEPROMread(offset + i);
+    if (client.write(block, count) != count) break;
+  }
+}
+
+static uint8_t *panelBackupUpload;
+static size_t panelBackupSize;
+
+static void clearPanelBackupUpload() {
+  delete[] panelBackupUpload;
+  panelBackupUpload = nullptr;
+  panelBackupSize = 0;
+}
+
+static void receivePanelBackup() {
+  HTTPUpload &upload = panelHttp.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    clearPanelBackupUpload();
+    if (panelUploadAllowed()) panelBackupUpload = new (std::nothrow) uint8_t[EEPROM_MAX];
+  } else if (upload.status == UPLOAD_FILE_WRITE && panelBackupUpload) {
+    if (upload.currentSize > EEPROM_MAX - panelBackupSize) {
+      clearPanelBackupUpload();
+      return;
+    }
+    memcpy(panelBackupUpload + panelBackupSize, upload.buf, upload.currentSize);
+    panelBackupSize += upload.currentSize;
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    clearPanelBackupUpload();
+  }
+}
+
+static void finishPanelBackup() {
+  if (!panelUploadAllowed()) {
+    clearPanelBackupUpload();
+    panelError(403, "Требуется заголовок управления");
+    return;
+  }
+  if (!panelBackupUpload || panelBackupSize != EEPROM_MAX || panelBackupUpload[0] != EEPROM_OK) {
+    clearPanelBackupUpload();
+    panelError(400, "Неверный файл резервной копии EEPROM");
+    return;
+  }
+  for (uint16_t i = 0; i < EEPROM_MAX; ++i) EEPROMwrite(i, panelBackupUpload[i]);
+  clearPanelBackupUpload();
+  if (!commitPanelSettings()) { panelError(500, "Ошибка восстановления EEPROM"); return; }
+  panelRestart();
+}
+
 void startPanelHttp() {
   const char *keys[] = {"X-Panel-Control"};
   // Match the array overload on both ESP8266 2.x and 3.x.
@@ -1424,6 +1528,8 @@ void startPanelHttp() {
     panelHttp.send_P(200, "text/html; charset=utf-8", PANEL_WEB);
 #endif
   });
+  panelHttp.on("/api/v1/backup", HTTP_GET, downloadPanelBackup);
+  panelHttp.on("/api/v1/backup", HTTP_POST, finishPanelBackup, receivePanelBackup);
   panelHttp.on("/api/v1/preferences", HTTP_GET, panelPreferences);
   panelHttp.on("/api/v1/text", HTTP_GET, panelReadText);
   panelHttp.on("/api/v1/maps", HTTP_GET, []() {
