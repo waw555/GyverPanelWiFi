@@ -35,7 +35,7 @@ void mapTwinkleRoutine() {
     if (!mapTwinkleStates) return;
     loadingFlag = false;
   }
-  const uint8_t background = scale8(getEffectContrastValue(MC_MAP_TWINKLE), 64);
+  const uint8_t background = scale8(effectBrightnessScale(getEffectContrastValue(MC_MAP_TWINKLE)), 64);
   const uint8_t peak = scale8(getEffectScaleParamValue2(MC_MAP_TWINKLE), 128);
   for (uint16_t i = 0; i < NUM_LEDS; ++i) {
     uint8_t &phase = mapTwinkleStates[i];

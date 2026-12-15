@@ -285,7 +285,7 @@ static void renderReferenceEffect(uint8_t mode) {
   const uint8_t step = 12 + (255 - getEffectSpeedValue(mode)) / 3;
   phase += step;
   const bool newTurn = (phase & 4095) < step;
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
+  const uint8_t brightness = 255;
   const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t style = getEffectScaleParamValue2(mode);
   FastLED.clear();

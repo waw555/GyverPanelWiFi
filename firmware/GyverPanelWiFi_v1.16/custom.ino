@@ -355,6 +355,17 @@ void doEffectWithOverlay(uint8_t aMode) {
   FastLEDshow();
 }
 
+uint8_t currentEffectOutputScale() {
+  // Map Twinkle applies contrast to the background only, before matrix output.
+  if (thisMode < 0 || thisMode >= MAX_EFFECT || thisMode == MC_MAP_TWINKLE) return 255;
+  return effectBrightnessScale(getEffectContrastValue(thisMode));
+}
+
+uint8_t panelOutputBrightness() {
+  const uint8_t ceiling = min(globalBrightness, FastLED.getBrightness());
+  return panelBrightnessProduct(ceiling, currentEffectOutputScale());
+}
+
 void FastLEDshow() {
   static unsigned long prevTimer = 0;
   #if (USE_E131 == 1)
@@ -371,14 +382,7 @@ void FastLEDshow() {
   #endif
   // Если выводить на матрицу чаще 5 мс - она мерцает
   if (millis() - prevTimer > 5) {
-    const uint8_t brightness = FastLED.getBrightness();
-    if (thisMode >= 0 && thisMode < MAX_EFFECT && thisMode < MC_GENERATIVE_FIRST &&
-        thisMode != MC_CARDIOGRAM_LEGACY && thisMode != MC_MAP_TWINKLE) {
-      const int contrast = getEffectContrastValue(thisMode);
-      FastLED.show(min(255, brightness * contrast / 128));
-    } else {
-      FastLED.show();
-    }
+    FastLED.show(panelOutputBrightness());
     prevTimer = millis();
   }
 }

@@ -190,7 +190,7 @@ void DrawSlide() {
   bool     drawBlack, allBlack;
   int8_t   lim, counter;
   
-  uint8_t  effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t  effectBrightness = 255;
   FastLED.clear();
 
   // Показ полной картинки

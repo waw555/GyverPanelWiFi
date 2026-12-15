@@ -577,12 +577,13 @@ uint32_t getColorInt(CRGB color) {
   return color.r << 16 | color.g << 8 | color.b;
 }
 
-// Вычисление значения яркости эффектов по отношению к общей яркости
-// Общая яркость регулируется через FastLED.setBrightness(); 
-// Вычисленная яркость эффекта влияет на компонент яркости V в модели HCSV
-uint8_t getBrightnessCalculated(uint8_t brightness, uint8_t contrast) {
-  // В данном варианте общая яркость не учитывается в расчете
-  return map8(contrast, 16, 255);
+// Keep the stored range (10–255) and decode it as the web slider's 0–100%.
+uint8_t effectBrightnessScale(uint8_t contrast) {
+  return contrast <= 10 ? 0 : (uint16_t(contrast - 10) * 255 + 122) / 245;
+}
+
+uint8_t panelBrightnessProduct(uint8_t ceiling, uint8_t scale) {
+  return (uint16_t(ceiling) * scale + 127) / 255;
 }
 
 String getMonthString(uint8_t month) {

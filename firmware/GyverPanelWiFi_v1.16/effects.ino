@@ -101,7 +101,7 @@ void snowRoutine() {
   // сдвигаем всё вниз
   shiftDown();
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   for (uint8_t x = 0; x < pWIDTH; x++) {
     // заполняем случайно верхнюю строку
@@ -142,7 +142,7 @@ void lightBallsRoutine() {
   
 
   
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   // Apply some blurring to whatever's already on the matrix
   // Note that we never actually clear the matrix, we just constantly
@@ -246,7 +246,7 @@ void swirlRoutine() {
 
 
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   // Apply some blurring to whatever's already on the matrix
   // Note that we never actually clear the matrix, we just constantly
@@ -365,7 +365,7 @@ uint8_t cubeSizeFromScale(uint8_t scale) {
 // 12×14: 2–4 пикселя. 16×16: 2–5 пикселей.
 void ballRoutine() {
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   
   if (loadingFlag) {
     for (uint8_t i = 0; i < 2; i++) {
@@ -583,7 +583,7 @@ void rainbowRoutine() {
 // *********** радуга диагональная ***********
 
 void rainbowDiagonal() {
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   hue += 2;
   for (uint8_t x = 0; x < pWIDTH; x++) {
     for (uint8_t y = 0; y < pHEIGHT; y++) {
@@ -597,7 +597,7 @@ void rainbowDiagonal() {
 // *********** радуга горизонтальная ***********
 
 void rainbowHorizontal() {
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   hue += 2;
   for (uint8_t j = 0; j < pHEIGHT; j++) {
     CHSV thisColor = CHSV((uint8_t)(hue + j * map8(getEffectScaleParamValue(MC_RAINBOW),1,pWIDTH)), 255, effectBrightness);
@@ -609,7 +609,7 @@ void rainbowHorizontal() {
 // *********** радуга вертикальная ***********
 
 void rainbowVertical() {
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   hue += 2;
   for (uint8_t i = 0; i < pWIDTH; i++) {
     CHSV thisColor = CHSV((uint8_t)(hue + i * map8(getEffectScaleParamValue(MC_RAINBOW),1,pHEIGHT)), 255, effectBrightness);
@@ -630,7 +630,7 @@ void rainbowRotate() {
   const int32_t spread = map8(getEffectScaleParamValue(MC_RAINBOW), 16, 255);
   const int32_t dx = int32_t(cos16(angle)) * spread / maxDim;
   const int32_t dy = int32_t(sin16(angle)) * spread / maxDim;
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  const uint8_t brightness = 255;
   for (uint8_t y = 0; y < pHEIGHT; ++y) {
     for (uint8_t x = 0; x < pWIDTH; ++x) {
       const int32_t offset = dx * (2 * x - pWIDTH + 1) + dy * (2 * y - pHEIGHT + 1);
@@ -651,7 +651,7 @@ void colorsRoutine() {
     // modeCode = MC_COLORS;
     FastLED.clear();  // очистить
   }
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   hue += map8(getEffectScaleParamValue(MC_COLORS),1,10);
   CHSV hueColor = CHSV(hue, 255, effectBrightness);
   for (uint16_t i = 0; i < NUM_LEDS; i++) {
@@ -686,7 +686,7 @@ void cyclonRoutine() {
     FastLED.clear();  // очистить
   }
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   uint8_t actualBrightness = map(effectBrightness, 32,255, 125,250);
   
   // Уменьшаем яркость на каждом кадре, до добавления новой головы.
@@ -869,7 +869,7 @@ void drawFrame(uint8_t pcnt) {
   const CRGB base = customColor ? fireBaseColor() : CRGB::Black;
   int nextv;
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   //each row interpolates with the one before it
   for (uint8_t y = pHEIGHT - 1; y > 0; y--) {
@@ -934,7 +934,7 @@ void matrixRoutine() {
     frame = 0;
   }
   ++frame;
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  const uint8_t brightness = 255;
   const uint8_t density = getEffectScaleParamValue(MC_MATRIX);
   FastLED.clear();
   for (uint8_t x = 0; x < pWIDTH; ++x) {
@@ -966,7 +966,7 @@ void legacyMatrixRoutine() {
     FastLED.clear();
   }
 
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_MATRIX_LEGACY));
+  const uint8_t brightness = 255;
   const uint8_t spawn = map8(255 - getEffectScaleParamValue(MC_MATRIX_LEGACY), 5, 15);
   const uint8_t decay = pHEIGHT < 10 ? 64 : pHEIGHT < 14 ? 32 : 16;
   for (uint8_t x = 0; x < pWIDTH; ++x) {
@@ -1037,7 +1037,7 @@ void trafficRoutine() {
 
   uint8_t  cnt;
   uint16_t density;
-  uint8_t  effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t  effectBrightness = 255;
 
   // Сгенерировать начало новых дорожек для верха и низа
   density = map8(255 - getEffectScaleParamValue(thisMode), 1, pWIDTH * 2) * 5;  
@@ -1228,7 +1228,7 @@ void ballsRoutine() {
     }
   }
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   if (!BALL_TRACK)    // если режим БЕЗ следов шариков
     FastLED.clear();  // очистить
@@ -1278,7 +1278,7 @@ void starfallRoutine() {
     FastLED.clear();  // очистить
   }
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   STAR_DENSE = map8(getEffectScaleParamValue(MC_STARFALL),15,120);
   
   // заполняем головами комет левую и верхнюю линию
@@ -1329,7 +1329,7 @@ void sparklesRoutine() {
     FastLED.clear();  // очистить
   }
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   uint8_t sparklesCount = map8(getEffectScaleParamValue(MC_SPARKLES),1,25);
   
   for (uint8_t i = 0; i < sparklesCount; i++) {
@@ -1374,7 +1374,7 @@ void lightersRoutine() {
     }
   }
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   FastLED.clear();
 
   if (++loopCounter > 20) loopCounter = 0;
@@ -1548,9 +1548,6 @@ void flickerRoutine() {
     hue_time = (uint32_t)((uint32_t)random16() << 16) + (uint32_t)random16();    
   }
 
-
-
-  // uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
   // adjust the intra-frame time values
   hue_speed = map8(255-getEffectSpeedValue(MC_FLICKER), 1, 5);
 
@@ -1594,7 +1591,7 @@ void starsRoutine() {
   if (loopCounter++ < map8(spd, 0, 65)) return;
   loopCounter = 0;
     
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   uint8_t fadeBrightness =  effectBrightness / 4 * 3;  
   const uint8_t count = map8(255 - getEffectScaleParamValue(thisMode), 1, 12);
   const uint8_t color = uint16_t(random8(count)) * 256 / count;
@@ -1677,28 +1674,10 @@ void stars2Routine() {
   if (loadingFlag) automaticVariant = random8(4);
   const uint8_t variant = getEffectScaleParamValue2(thisMode);
   drawRays = variant < 4 ? variant : automaticVariant;
-  uint8_t contrast = getEffectContrastValue(thisMode);
-  uint8_t delta2 = 0;
-
-  uint8_t delta = 255 - globalBrightness;  
-  if (drawRays < 2) {
-    if (delta > 200) delta2 = delta / 3; else
-    if (delta > 150) delta2 = delta / 4; else
-    if (delta > 100) delta2 = delta / 5; else
-    if (delta > 50 ) delta2 = delta / 6; else
-                     delta2 = delta / 7;
-  } else {
-    if (delta > 200) delta2 = delta / 4; else
-    if (delta > 150) delta2 = delta / 5; else
-    if (delta > 100) delta2 = delta / 6; else
-    if (delta > 50 ) delta2 = delta / 7; else
-                     delta2 = delta / 8;
-  }
- 
-  uint8_t backBrightness = BACK_BRIGHTNESS + delta2;
-  uint8_t starBrightness = constrain(STAR_BRIGHTNESS + delta2, STAR_BRIGHTNESS, 255);
-  uint8_t maxEffectBrightness = constrain(contrast, 2 * starBrightness, 255);
-  uint8_t maxFadeBrightness = maxEffectBrightness / 4 * 3;  
+  constexpr uint8_t backBrightness = BACK_BRIGHTNESS;
+  constexpr uint8_t starBrightness = STAR_BRIGHTNESS;
+  constexpr uint8_t maxEffectBrightness = 255;
+  constexpr uint8_t maxFadeBrightness = maxEffectBrightness / 4 * 3;
 
   if (loadingFlag) {
     // modeCode = MC_STARS2;
@@ -2115,7 +2094,7 @@ void fillColorProcedure() {
   }
   loadingFlag = false;
   wasCycling = cycling;
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   uint8_t bright = isAlarming && !isAlarmStopped 
     ? dawnBrightness
@@ -2171,10 +2150,6 @@ void pacificaRoutine()
     // modeCode = MC_PACIFICA;
     loadingFlag = false;
   }
-
-
-
-  // uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
 
   // Increment the four "color index start" counters, one for each wave layer.
   // Each is incremented at a different speed, and the speeds vary over time.
@@ -2301,7 +2276,7 @@ void shadowsRoutine() {
   uint16_t ms = millis();
   uint16_t deltams = ms - sLastMillis ;
   
-  uint8_t  effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t  effectBrightness = 255;
 
   sLastMillis  = ms;
   sPseudotime += deltams * msmultiplier;
@@ -2385,7 +2360,7 @@ void paletteRoutine() {
     FastLED.clear();
   }
   
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   for (uint8_t c = 0; c < num_x; c++) {
     uint8_t block_x = off_x + c * BLOCK_SIZE;
@@ -2487,7 +2462,7 @@ void analyzerRoutine() {
   const uint8_t bars = min(pWIDTH, uint8_t(5));
   const uint8_t configuredStyle = getEffectScaleParamValue2(MC_ANALYZER);
   const uint8_t style = configuredStyle < 4 ? configuredStyle : autoStyle;
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  const uint8_t brightness = 255;
   FastLED.clear();
   for (uint8_t bar = 0; bar < bars; ++bar) {
     uint8_t amplitude;
@@ -2559,7 +2534,7 @@ void prizmataAuto() {
 
   // Отрисовка режима происходит на максимальной скорости. Значение effectSpeed влияет на параметр BPM функции beatsin8
   uint8_t spd = map8(255-getEffectSpeedValue(MC_PRIZMATA), 12, 64);   
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   if (dir_mx == 0) {
     for (uint8_t x = 0; x < pWIDTH; x++) {
@@ -2587,7 +2562,7 @@ void prizmataHorizontal() {
 
   // Отрисовка режима происходит на максимальной скорости. Значение effectSpeed влияет на параметр BPM функции beatsin8
   uint8_t spd = map8(255-getEffectSpeedValue(MC_PRIZMATA), 12, 64);   
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
     for (uint8_t y = 0; y < pHEIGHT; y++) {
       uint8_t x = beatsin8(spd + y, 0, pWIDTH-1);
@@ -2608,7 +2583,7 @@ void prizmataVertical() {
 
   // Отрисовка режима происходит на максимальной скорости. Значение effectSpeed влияет на параметр BPM функции beatsin8
   uint8_t spd = map8(255-getEffectSpeedValue(MC_PRIZMATA), 12, 64);   
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   for (uint8_t x = 0; x < pWIDTH; x++) {
       uint8_t y = beatsin8(spd + x, 0,pHEIGHT-1);
@@ -2648,7 +2623,7 @@ void munchRoutine() {
     FastLED.clear();
   }
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   for (uint8_t x = 0; x < minDimLocal; x++) {
     for (uint8_t y = 0; y < minDimLocal; y++) {
@@ -2694,7 +2669,7 @@ void rain(uint8_t backgroundDepth, uint8_t spawnFreq, uint8_t tailLength, bool s
   static uint16_t noiseY = random16();
   static uint16_t noiseZ = random16();
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   
   fadeToBlackBy( leds, NUM_LEDS, 255-tailLength);
 
@@ -2864,7 +2839,7 @@ void fire2Routine() {
   // Add entropy to random number generator; we use a lot of it.
   random16_add_entropy(random(256));
 
-  uint8_t effectBrightness = map8(getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode)), 32,128);
+  constexpr uint8_t effectBrightness = 128;
 
   // Loop for each column individually
   for (uint8_t x = 0; x < pWIDTH; x++) {
@@ -2934,7 +2909,7 @@ void arrowsRoutine() {
     arrowSetupForMode(arrow_mode, true);
   }
   
-  uint8_t effectBrightness = map8(getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode)), 32,255);  
+  constexpr uint8_t effectBrightness = 255;
 
   fader(65);
   CHSV color;
@@ -3362,7 +3337,7 @@ void rubikRoutine() {
     FastLED.clear();
   }
   
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   
   if (phase == 0) {
     // Взять из массива порядка размещения плашек очередную позицию, из массива цветов - цвет  и вывести на матрицу очередную плашку    
@@ -3831,8 +3806,6 @@ void twinkleRoutine()
   }
   CRGBSet pixels(leds, NUM_LEDS);
   drawTwinkles(pixels);
-
-  FastLED.show();
 }
 
 
@@ -4634,7 +4607,6 @@ void draw() {
 void processImportedEffect(uint8_t mode) {
   if (mode == MC_MATRIX_SPIRAL_ORBITS) {
     matrixEffectsRoutine(mode);
-    nscale8(leds, NUM_LEDS, getEffectContrastValue(mode));
     return;
   }
   if (mode == MC_NEON_WAVE) {
@@ -4651,7 +4623,6 @@ void processImportedEffect(uint8_t mode) {
   }
   if (mode == MC_FIREWORKS_GLITTER) {
     fireworksXYRoutine(true);
-    nscale8(leds, NUM_LEDS, getEffectContrastValue(mode));
     return;
   }
   if (mode == MC_TRAIN || mode == MC_AIRPLANE) {

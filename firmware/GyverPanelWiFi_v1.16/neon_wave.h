@@ -20,7 +20,7 @@ static void renderNeonWave() {
   }
   const uint16_t interval = 25 + uint16_t(getEffectSpeedValue(MC_NEON_WAVE)) * 150 / 255;
   const uint8_t frame = ((millis() - started) / interval) & 7;
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_NEON_WAVE));
+  const uint8_t brightness = 255;
   CRGB colors[] = {CRGB(0, 160, 120), CRGB(24, 35, 90), CRGB(0, 0, 0)};
   for (auto &color : colors) color.nscale8_video(brightness);
   for (uint8_t y = 0; y < pHEIGHT; ++y) {

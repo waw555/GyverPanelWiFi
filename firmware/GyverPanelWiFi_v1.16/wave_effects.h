@@ -274,7 +274,7 @@ static void matrixCardiogramSweep() {
     current.count = mode ? min(mode, maximum) : random8(1, maximum + 1);
     current.seed = flags & ECG_RANDOM ? random16(1, 65535) : 0;
   }
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_CARDIOGRAM_SWEEP));
+  const uint8_t brightness = 255;
   FastLED.clear();
   const float width = pWIDTH - 1;
   const float head = width * min(elapsed, duration) / duration;
@@ -328,7 +328,7 @@ static void matrixCardiogramLegacy() {
     cycleStarted = now - elapsed;
   }
 
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(MC_CARDIOGRAM_LEGACY));
+  const uint8_t brightness = 255;
   const uint8_t grid = scale8_video(map8(getEffectScaleParamValue2(MC_CARDIOGRAM_LEGACY), 8, 48), brightness);
   FastLED.clear();
   for (int16_t y = 0; y < pHEIGHT; ++y) {

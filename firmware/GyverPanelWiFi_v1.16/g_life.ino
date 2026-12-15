@@ -43,7 +43,7 @@ void setXY (uint8_t **world, uint8_t x, uint8_t y, bool val) {
 */
 void init_world(uint8_t **world) {
 
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
   CRGB color = CRGB(effectBrightness, effectBrightness, effectBrightness);
 
   // Отрисовываем имеющимися средствами на игровом боле произвольное двухзначное число
@@ -78,7 +78,7 @@ void init_world(uint8_t **world) {
    Вывести на экран игровое поле
 */
 void print_world(uint8_t **world) {
-  uint8_t effectBrightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(thisMode));
+  uint8_t effectBrightness = 255;
 
   for (uint8_t x = 0; x < pWIDTH; x++) {
     for (uint8_t y = 0; y < pHEIGHT; y++) {

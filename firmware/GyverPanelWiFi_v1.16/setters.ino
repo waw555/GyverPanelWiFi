@@ -39,8 +39,11 @@ void set_globalBrightness(uint8_t value) {
     commandSetBrightness(value);
   #endif
   if (globalBrightness == value) return;
+  const bool normalOutput = !specialMode && !isAlarming && !isAlarmActive &&
+                            FastLED.getBrightness() == globalBrightness;
   putMaxBrightness(value);
   globalBrightness = getMaxBrightness();
+  if (normalOutput) FastLED.setBrightness(globalBrightness);
   addKeyToChanged("BR");
 }
 

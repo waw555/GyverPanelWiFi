@@ -266,7 +266,7 @@ void process() {
         if (syncMode == PHYSIC || syncMode == LOGIC) {
           if (drawE131frame(&e131_packet, syncMode)) {
             if (CURRENT_UNIVERSE == END_UNIVERSE) {
-              FastLED.show();
+              FastLED.show(min(globalBrightness, FastLED.getBrightness()));
             }
           }
         }

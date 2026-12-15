@@ -140,7 +140,7 @@ void pollPanelWall() {
           drawPixelXY(x, y, CRGB(rgb[0], rgb[1], rgb[2]));
         }
       }
-      FastLED.show(header.brightness);
+      FastLED.show(min(globalBrightness, header.brightness));
     } else if (changed) {
       FastLED.clear(true);
     }
@@ -176,7 +176,7 @@ void sendPanelWall() {
   const uint8_t width = kind == wallwire::frame ? panelWallPeerWidth() : 0;
   const uint8_t height = kind == wallwire::frame ? pHEIGHT : 0;
   const wallwire::Header header = {wallwire::state, kind, wireEffect, width, height,
-                                   FastLED.getBrightness(), wallSession, ++wallSequence};
+                                   panelOutputBrightness(), wallSession, ++wallSequence};
   wallwire::encode(wallTx, header);
   wallSendDatagram(wallTx, wallwire::headerSize + uint16_t(width) * height * 3);
   wallFrameReady = false;
@@ -260,7 +260,7 @@ static void renderPanelAircraft(bool panoramic, uint8_t width, uint32_t now) {
   const int nose = -extent - 256 + int(elapsed / stepTime) * 256;
   const int span = direction < 2 ? pHEIGHT : direction < 4 ? width : min(width, pHEIGHT);
   const int halfWing = min(3 + (size >= 2), max(0, (span - 1) / 2));
-  const uint8_t light = getEffectContrastValue(MC_AIRPLANE);
+  constexpr uint8_t light = 255;
   const CRGB body = palette[panelPaletteIndex(getEffectScaleParamValue2(MC_AIRPLANE))];
   FastLED.clear();
   uint8_t *rgb = wallTx + wallwire::headerSize;
@@ -327,7 +327,7 @@ void renderPanelTravel(uint8_t mode) {
   constexpr int carHeight = sizeof(carriage) / sizeof(carriage[0]);
   const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t hue = getEffectScaleParamValue2(mode);
-  const uint8_t light = getEffectContrastValue(mode);
+  constexpr uint8_t light = 255;
   const uint8_t cars = 1 + (uint16_t(density) * 4 + 127) / 255;
   const CRGB body = panelExtraColor(TRAIN_RGB, getColorInt(CHSV(hue, 220, 255)));
   const int length = engineWidth + cars * carStep;

@@ -14,7 +14,7 @@ static void renderGenerativeEffect(uint8_t mode) {
   }
   const uint8_t speed = getEffectSpeedValue(mode);
   const uint8_t style = getEffectScaleParamValue2(mode);
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
+  const uint8_t brightness = 255;
   phase += 1 + (255 - speed) / 32;
   const uint8_t variant = mode - MC_GENERATIVE_FIRST;
   const uint8_t planets = mode == MC_PLANET_ORBITS ? orbitPlanetCount(getEffectScaleParamValue(mode)) : 0;

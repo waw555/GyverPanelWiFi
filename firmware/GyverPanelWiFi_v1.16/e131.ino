@@ -204,11 +204,13 @@ void sendE131Screen() {
 
   e131_packet_t *packet = e131->createPacket(host_name.c_str(), e131_cid);
   if (!packet) return;
-  
+  const uint8_t effectScale = currentEffectOutputScale();
+
   if (syncMode == PHYSIC) {
     uint16_t cnt = 0, universe = START_UNIVERSE;
     for (uint16_t idx = 0; idx < NUM_LEDS; idx++) {
       CRGB color = leds[idx];
+      color.nscale8(effectScale);
       e131->setRGB(packet,cnt,color.r,color.g,color.b);      
       cnt++;
       if (cnt == 170 || idx == NUM_LEDS-1) {
@@ -224,7 +226,8 @@ void sendE131Screen() {
     uint16_t idx = 0, cnt = 0, universe = START_UNIVERSE;
     for (int8_t y = pHEIGHT-1; y >= 0; y--) {
       for (int8_t x = 0; x < pWIDTH; x++) {
-        CRGB color = getPixColorXY(x,y);  
+        CRGB color = getPixColorXY(x,y);
+        color.nscale8(effectScale);
         e131->setRGB(packet,cnt,color.r,color.g,color.b);      
         idx++; cnt++;
         if (cnt == 170 || idx == NUM_LEDS) {

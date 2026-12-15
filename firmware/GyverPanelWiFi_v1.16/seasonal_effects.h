@@ -129,7 +129,7 @@ static void renderNeonTorus(uint16_t phase, uint8_t light, uint8_t thickness, ui
 static void renderNewPanelEffect(uint8_t mode) {
   static uint16_t phase;
   const uint8_t speed = getEffectSpeedValue(mode);
-  const uint8_t light = getEffectContrastValue(mode);
+  constexpr uint8_t light = 255;
   const uint8_t shape = getEffectScaleParamValue(mode), hue = getEffectScaleParamValue2(mode);
   if (loadingFlag) phase = 0;
   phase += 72 + 3 * uint16_t(255 - speed);

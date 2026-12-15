@@ -43,7 +43,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 </div>
 <div id="settingsView" hidden>
 <p id="panelMemory" hidden></p>
-<section><h2>Панель</h2><label class="percent-slider"><span>Яркость</span><output id="brightnessPercent" for="brightness">0%</output><input id="brightness" type="range" min="0" max="100" aria-label="Яркость панели"></label><div class="row"><button id="savePanel">Сохранить яркость</button><button id="togglePanel" disabled>Выключить матрицу</button><button id="restartPanel">Перезагрузить панель</button></div></section>
+<section><h2>Панель</h2><label class="percent-slider"><span>Глобальная яркость</span><output id="brightnessPercent" for="brightness">0%</output><input id="brightness" type="range" min="0" max="100" aria-label="Глобальная яркость панели"></label><div class="row"><button id="savePanel">Сохранить яркость</button><button id="togglePanel" disabled>Выключить матрицу</button><button id="restartPanel">Перезагрузить панель</button></div></section>
 <section><h2>Тест подключения</h2><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
 <div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
 <section><h2>Размер и разводка</h2><div class="row"><label>Ширина сегмента <input id="width" type="number" min="4" max="64"></label><label>Высота сегмента <input id="height" type="number" min="4" max="64"></label></div>
@@ -309,7 +309,7 @@ function show(s){
   settings=s;$('knobs').replaceChildren();
   const clock='clockColor' in s;
   if(s.speedEnabled!==false&&!clock)numeric('speed','Скорость',0,255);
-  numeric('contrast','Яркость',10,255);
+  numeric('contrast','Яркость',10,255).title='Доля глобальной яркости панели';
   if(clock)clockColorControls(s);
   else if('lampColor' in s)lampColorControls(s);
   else if('cubeSize' in s){cubeSizeControl();cubeColorControls(s);}

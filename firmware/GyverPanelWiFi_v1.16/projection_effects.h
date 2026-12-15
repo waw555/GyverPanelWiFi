@@ -76,7 +76,7 @@ static void renderProjection(uint8_t mode) {
   }
   if (minDim < 2) return;
   phase += 72 + 3 * uint16_t(255 - getEffectSpeedValue(mode));
-  const uint8_t brightness = getBrightnessCalculated(globalBrightness, getEffectContrastValue(mode));
+  const uint8_t brightness = 255;
   FastLED.clear();
   if (mode == MC_CUBE_3D) renderCube3D(phase, brightness, 50, 0);
   else renderPlanet3D(phase, brightness);

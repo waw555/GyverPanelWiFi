@@ -51,6 +51,6 @@ bool runPanelWiringTest() {
   if (!wiringTestPixel) leds[wiringTestPixel] = CRGB::Green;
   else if (wiringTestPixel + 1 == NUM_LEDS) leds[wiringTestPixel] = CRGB::Red;
   else leds[wiringTestPixel] = CRGB::White;
-  FastLED.show(96);
+  FastLED.show(min(globalBrightness, uint8_t(96)));
   return true;
 }
