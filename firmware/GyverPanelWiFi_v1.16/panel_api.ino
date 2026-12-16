@@ -429,10 +429,10 @@ static void saveEffectSyncConfiguration() {
     const String name = "peer" + String(index);
     valid = effectSyncParseAddress(panelHttp.arg(name), targets[index]);
     if (targets[index] == empty) continue;
-    if (source != empty || panelWallRole() == WALL_FOLLOWER) valid = false;
+    if (source != empty || wallIsFollower(panelWallRole())) valid = false;
     for (uint8_t prev = 0; prev < index; ++prev) if (targets[index] == targets[prev]) valid = false;
   }
-  if (!valid || (source != empty && panelWallRole() == WALL_LEADER)) {
+  if (!valid || (source != empty && wallIsLeader(panelWallRole()))) {
     panelError(400, "Проверьте IP, дубликаты и роль панели");
     return;
   }
@@ -451,7 +451,7 @@ static void panelWallStatus() {
 }
 
 static void panelSaveWall() {
-  const int role = panelNumber("role", WALL_FOLLOWER);
+  const int role = panelNumber("role", WALL_FOLLOWER_LEFT);
   const int width = panelNumber("peerWidth", WALL_MAX_WIDTH);
   IPAddress peer(0, 0, 0, 0);
   const String peerText = panelHttp.arg("peer");
@@ -459,11 +459,11 @@ static void panelSaveWall() {
       (!peer.fromString(peerText.c_str()) || peer[0] == 0 || peer[0] == 127 || peer[0] >= 224 ||
        peer == WiFi.localIP() || pWIDTH < 4 || pWIDTH > WALL_MAX_WIDTH ||
        pHEIGHT < 4 || pHEIGHT > WALL_MAX_WIDTH || NUM_LEDS > WALL_MAX_PIXELS ||
-       (role == WALL_LEADER && (width < 4 || width * pHEIGHT > WALL_MAX_PIXELS))))) {
+       (wallIsLeader(role) && (width < 4 || width * pHEIGHT > WALL_MAX_PIXELS))))) {
     panelError(400, "Проверьте IP и размер панелей");
     return;
   }
-  configurePanelWall(role, role == WALL_LEADER ? width : 0, peer);
+  configurePanelWall(role, wallIsLeader(role) ? width : 0, peer);
   panelRestart();
 }
 

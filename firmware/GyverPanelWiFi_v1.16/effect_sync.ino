@@ -18,14 +18,14 @@ static IPAddress effectSyncReadAddress(uint16_t address) {
 IPAddress effectSyncSource() {
   const IPAddress saved = effectSyncReadAddress(EFFECT_SYNC_ADDR + 1);
   if (saved != IPAddress(0, 0, 0, 0)) return saved;
-  return panelWallRole() == WALL_FOLLOWER ? panelWallPeer() : IPAddress(0, 0, 0, 0);
+  return wallIsFollower(panelWallRole()) ? panelWallPeer() : IPAddress(0, 0, 0, 0);
 }
 
 IPAddress effectSyncTarget(uint8_t index) {
   if (index >= EFFECT_SYNC_PEERS) return IPAddress(0, 0, 0, 0);
   const IPAddress saved = effectSyncReadAddress(EFFECT_SYNC_ADDR + 5 + index * 4);
   if (index != 0 || saved != IPAddress(0, 0, 0, 0)) return saved;
-  return panelWallRole() == WALL_LEADER ? panelWallPeer() : IPAddress(0, 0, 0, 0);
+  return wallIsLeader(panelWallRole()) ? panelWallPeer() : IPAddress(0, 0, 0, 0);
 }
 
 bool effectSyncAutomatic() { return EEPROMread(EFFECT_SYNC_ADDR) == 1; }

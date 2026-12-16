@@ -82,9 +82,9 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <label>Направление сегментов <select id="segmentDirection"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
 <label>Разводка сегментов <select id="segmentLayout"><option>Зигзаг</option><option>Параллельная</option></select></label>
 <h3>Общее полотно</h3><form id="wallForm">
-<label>Роль <select name="role"><option value="0">Отдельная панель</option><option value="1">Ведущая, слева</option><option value="2">Ведомая, справа</option></select></label>
+<label>Роль <select name="role"><option value="0">Отдельная панель</option><option value="1">Ведущая, слева</option><option value="2">Ведомая, справа</option><option value="3">Ведущая, справа</option><option value="4">Ведомая, слева</option></select></label>
 <label>IP второй панели <input name="peer" inputmode="decimal" placeholder="Например, 192.168.1.25"></label>
-<label id="wallWidth">Ширина правой панели <input name="peerWidth" type="number" min="4" max="32" value="12"></label>
+<label id="wallWidth">Ширина второй панели <input name="peerWidth" type="number" min="4" max="32" value="12"></label>
 <button>Сохранить полотно и перезапустить</button></form>
 <p id="wallStatus" role="status"></p></section>
 <section><h2>Синхронизация настроек эффектов</h2><form id="effectSyncForm">
@@ -611,7 +611,7 @@ setInterval(()=>{
 },2000);
 const wallForm=$('wallForm'), wallFields=wallForm.elements;
 wallFields.role.onchange=()=>{
-  const leader=wallFields.role.value==='1';
+  const leader=['1','3'].includes(wallFields.role.value);
   $('wallWidth').hidden=!leader;
   wallFields.peerWidth.disabled=!leader;
   wallFields.peer.required=wallFields.role.value!=='0';

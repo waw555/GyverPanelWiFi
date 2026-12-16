@@ -12,7 +12,7 @@ static uint8_t wallTx[wallwire::headerSize + WALL_MAX_PIXELS * 3];
 
 uint8_t panelWallRole() {
   const uint8_t value = EEPROMread(WALL_SETTINGS_ADDR);
-  return value <= WALL_FOLLOWER ? value : WALL_OFF;
+  return value <= WALL_FOLLOWER_LEFT ? value : WALL_OFF;
 }
 
 uint8_t panelWallPeerWidth() {
@@ -47,12 +47,12 @@ static bool wallDimensions(uint8_t width, uint8_t height) {
 }
 
 bool panelWallRendering(uint8_t effect) {
-  return !isTurnedOff && panelWallRole() == WALL_LEADER && panelWallEffectEnabled(effect) &&
+  return !isTurnedOff && wallIsLeader(panelWallRole()) && panelWallEffectEnabled(effect) &&
          wallDimensions(pWIDTH, pHEIGHT) && wallDimensions(panelWallPeerWidth(), pHEIGHT);
 }
 
 bool panelWallOwnsDisplay() {
-  if (panelWallRole() != WALL_FOLLOWER) return false;
+  if (!wallIsFollower(panelWallRole())) return false;
   if (!wallDisplay) {
     wallDisplay = true;
     FastLED.clear(true);
@@ -61,11 +61,11 @@ bool panelWallOwnsDisplay() {
 }
 
 bool panelWallPeerConfirmed() {
-  return wallSeen && millis() - (panelWallRole() == WALL_FOLLOWER ? wallReceivedAt : wallAckAt) < 2000;
+  return wallSeen && millis() - (wallIsFollower(panelWallRole()) ? wallReceivedAt : wallAckAt) < 2000;
 }
 
 uint8_t panelWallReportedKind() {
-  return panelWallRole() == WALL_FOLLOWER ? wallAppliedKind : wallLastKind;
+  return wallIsFollower(panelWallRole()) ? wallAppliedKind : wallLastKind;
 }
 
 void configurePanelWall(uint8_t role, uint8_t peerWidth, const IPAddress &peer) {
@@ -90,7 +90,7 @@ void pollPanelWall() {
     wallSocket = wallUdp.begin(wallwire::port);
     if (!wallSession) wallSession = (uint32_t(random(1, 0x7fffffff)) << 1) | 1;
   }
-  if (role == WALL_FOLLOWER && wallSeen && millis() - wallReceivedAt >= 2000) {
+  if (wallIsFollower(role) && wallSeen && millis() - wallReceivedAt >= 2000) {
     wallSeen = false;
     FastLED.clear(true);
     setPanelPower(false);
@@ -108,7 +108,7 @@ void pollPanelWall() {
     wallwire::Header header;
     if (!wallwire::decode(wallRx, size, header)) continue;
     const uint32_t now = millis();
-    if (role == WALL_LEADER) {
+    if (wallIsLeader(role)) {
       if (header.type == wallwire::ack && header.session == wallSession &&
           header.kind == wallLastKind && header.effect == wallLastEffect &&
           !wallwire::newer(header.sequence, wallSequence) &&
@@ -156,7 +156,7 @@ void pollPanelWall() {
 }
 
 void sendPanelWall() {
-  if (panelWallRole() != WALL_LEADER || !wallSocket) return;
+  if (!wallIsLeader(panelWallRole()) || !wallSocket) return;
   const uint32_t now = millis();
   const uint8_t effect = thisMode;
   const uint8_t kind = isTurnedOff ? wallwire::dark :
@@ -264,6 +264,7 @@ static void renderPanelAircraft(bool panoramic, uint8_t width, uint32_t now) {
   const CRGB body = palette[panelPaletteIndex(getEffectScaleParamValue2(MC_AIRPLANE))];
   FastLED.clear();
   uint8_t *rgb = wallTx + wallwire::headerSize;
+  const uint8_t localStart = panoramic && panelWallRole() == WALL_LEADER_RIGHT ? panelWallPeerWidth() : 0;
   const int originX = dx == 0 ? (width - 1) / 2 * 256 : centerX;
   const int originY = dy == 0 ? (pHEIGHT - 1) / 2 * 256 : centerY;
   for (uint8_t y = 0; y < pHEIGHT; ++y) {
@@ -278,7 +279,7 @@ static void renderPanelAircraft(bool panoramic, uint8_t width, uint32_t now) {
         const char pixel = aircraft[row][(along / 256) * 11 / length];
         if (pixel != '.') color = travelColor(pixel, body, light);
       }
-      if (x < pWIDTH) drawPixelXY(x, y, color);
+      if (x >= localStart && x - localStart < pWIDTH) drawPixelXY(x - localStart, y, color);
       else {
         *rgb++ = color.r;
         *rgb++ = color.g;
@@ -339,6 +340,7 @@ void renderPanelTravel(uint8_t mode) {
   const int baseline = max(0, (int(pHEIGHT) - engineHeight) / 3);
   FastLED.clear();
   uint8_t *rgb = wallTx + wallwire::headerSize;
+  const uint8_t localStart = panoramic && panelWallRole() == WALL_LEADER_RIGHT ? panelWallPeerWidth() : 0;
   for (uint8_t y = 0; y < pHEIGHT; ++y) {
     const int row = y - baseline;
     for (uint8_t x = 0; x < width; ++x) {
@@ -353,7 +355,7 @@ void renderPanelTravel(uint8_t mode) {
       }
       CRGB color = pixel == '.' ? CRGB::Black : travelColor(pixel, body, light);
       if (pixel == '.' && row == -1) color = CRGB(12, 12, 15);
-      if (x < pWIDTH) drawPixelXY(x, y, color);
+      if (x >= localStart && x - localStart < pWIDTH) drawPixelXY(x - localStart, y, color);
       else {
         *rgb++ = color.r;
         *rgb++ = color.g;

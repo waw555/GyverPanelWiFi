@@ -293,6 +293,13 @@ constexpr uint8_t DEMO_DEFAULTS_MARKER = 0x40; // Clock settings flags
 constexpr uint8_t FIREWORKS_SLOT_MARKER = 0x80;
 constexpr uint8_t FIREWORKS_MIN_TENTHS = 2, FIREWORKS_MAX_TENTHS = 80;
 constexpr uint8_t WALL_OFF = 0, WALL_LEADER = 1, WALL_FOLLOWER = 2;
+constexpr uint8_t WALL_LEADER_RIGHT = 3, WALL_FOLLOWER_LEFT = 4;
+constexpr bool wallIsLeader(uint8_t role) {
+  return role == WALL_LEADER || role == WALL_LEADER_RIGHT;
+}
+constexpr bool wallIsFollower(uint8_t role) {
+  return role == WALL_FOLLOWER || role == WALL_FOLLOWER_LEFT;
+}
 constexpr uint8_t WALL_MAX_WIDTH = 32;
 constexpr uint16_t WALL_MAX_PIXELS = 384;
 constexpr uint16_t WALL_SETTINGS_ADDR = 316;
