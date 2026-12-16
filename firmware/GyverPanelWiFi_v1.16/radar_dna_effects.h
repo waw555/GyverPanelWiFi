@@ -133,8 +133,10 @@ static void renderRadarContacts(uint8_t phase, uint8_t brightness, uint8_t trail
 // «Зелёный радар» (MC_GREEN_RADAR). Цели меняют дистанцию и выходят за пределы сектора.
 // P1 — 1–5 отметок. P2 — послесвечение. Отдельно регулируются цвет и яркость отметок и сетка.
 static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density, uint8_t style, bool entering) {
-  const int16_t radius = max(1, (min(pWIDTH, pHEIGHT) - 1) * 3 / 4);
-  const int32_t radiusSquared = int32_t(radius) * radius;
+  // Radar coordinates are doubled around the center. Inset the sweep by one LED.
+  const int16_t radius = max(1, min(pWIDTH, pHEIGHT) - 3);
+  // On even matrices the center falls between pixels, one doubled unit from either axis.
+  const int32_t radiusSquared = int32_t(radius) * radius + 1;
   const uint8_t trail = map8(style, 150, 252);
   const int16_t spacing = max(3, radius / 3);
   const uint8_t gridLevel = radarSettings[6] & RADAR_GRID_ENABLED ? radarSettings[6] & ~RADAR_GRID_ENABLED : 0;
