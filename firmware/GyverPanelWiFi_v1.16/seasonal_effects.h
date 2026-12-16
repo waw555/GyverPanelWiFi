@@ -4,8 +4,9 @@
 static void renderChristmasTree(uint16_t phase, uint8_t light, uint8_t density, uint8_t palette) {
   const int h = min(int(pHEIGHT), max(1, int(pWIDTH) * 3 / 2));
   const int bottom = (pHEIGHT - h) / 2;
-  const int center = (pWIDTH - 1) / 2;
-  const int spread = min(center, max(1, h * 2 / 5));
+  const int centerLeft = (pWIDTH - 1) / 2;
+  const int centerRight = pWIDTH / 2;
+  const int spread = min(centerLeft, max(1, h * 2 / 5));
   const int crown = max(1, h - 3);
   const uint8_t sparkle = uint8_t(phase >> 6);
   for (int fromTop = 0; fromTop < crown; ++fromTop) {
@@ -15,25 +16,28 @@ static void renderChristmasTree(uint16_t phase, uint8_t light, uint8_t density, 
     const int tierWidth = (spread * (tier + 2) + 2) / 4;
     const int radius = ((fromTop - first) * tierWidth + (last - first) / 2) / max(1, last - first);
     const int row = crown - fromTop;
-    for (int dx = -radius; dx <= radius; ++dx) {
+    for (int dx = -radius; dx <= radius + centerRight - centerLeft; ++dx) {
       const uint8_t seed = uint8_t((dx + spread) * 67 + row * 109 + dx * row * 13);
-      CRGB color(2, dx == 0 ? 108 : 63 + (seed & 31), 27);
+      CRGB color(2, dx >= 0 && dx <= centerRight - centerLeft ? 108 : 63 + (seed & 31), 27);
       if (seed < map8(density, 30, 190)) {
         const uint8_t glow = sin8(sparkle + seed * 9);
         if (glow > 96) color = CHSV(palette + seed * 23, 205, glow);
       }
       color.nscale8_video(light);
-      drawPixelXY(center + dx, bottom + row + 1, color);
+      drawPixelXY(centerLeft + dx, bottom + row + 1, color);
     }
   }
-  for (int y = 0; y < 2 && y < h; ++y) {
-    drawPixelXY(center, bottom + y, CRGB(scale8(145, light), scale8(52, light), scale8(10, light)));
-  }
+  const CRGB trunk(scale8(145, light), scale8(52, light), scale8(10, light));
   const int starY = bottom + h - 1;
-  drawPixelXY(center, starY, CHSV(35, 155, scale8_video(light, 200 + sin8(sparkle) / 5)));
+  const CRGB star = CHSV(35, 155, scale8_video(light, 200 + sin8(sparkle) / 5));
+  for (int x = centerLeft; x <= centerRight; ++x) {
+    for (int y = 0; y < 2 && y < h; ++y) drawPixelXY(x, bottom + y, trunk);
+    drawPixelXY(x, starY, star);
+  }
   if (minDim >= 10) {
-    drawPixelXY(center - 1, starY, CHSV(33, 180, scale8_video(light, 112)));
-    drawPixelXY(center + 1, starY, CHSV(33, 180, scale8_video(light, 112)));
+    const CRGB glow = CHSV(33, 180, scale8_video(light, 112));
+    drawPixelXY(centerLeft - 1, starY, glow);
+    drawPixelXY(centerRight + 1, starY, glow);
   }
 }
 
