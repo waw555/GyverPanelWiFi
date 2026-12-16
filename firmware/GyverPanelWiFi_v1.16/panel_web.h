@@ -46,7 +46,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <header class="panel-header"><h1>Gyver LED Panel WiFi</h1><div><p id="identity">Подключение…</p><p id="message" role="status"></p></div></header>
 <main>
 <div id="effectsView">
-<section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary effect-icon" aria-label="Включить" title="Включить" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button><button id="previousEffect" class="effect-icon" aria-label="Предыдущий" title="Предыдущий" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h2v14H5zm14 0L8 12l11 7z"/></svg></button><button id="nextEffect" class="effect-icon" aria-label="Следующий" title="Следующий" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button></div></div>
+<section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary effect-icon" aria-label="Включить" title="Включить" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button><button id="previousEffect" class="effect-icon" aria-label="Предыдущий" title="Предыдущий" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h2v14H5zm14 0L8 12l11 7z"/></svg></button><button id="nextEffect" class="effect-icon" aria-label="Следующий" title="Следующий" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button></div><button id="toggleEffectsPanel" disabled>Включить матрицу</button></div>
 
 <div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div>
 <div id="textControls" hidden><label>Воспроизведение <select id="textSource"></select></label>
@@ -202,8 +202,15 @@ async function request(path, data) {
   }finally{pendingRequests--;}
 }
 function run(action){return async()=>{try{$('message').textContent='';await action()}catch(error){$('message').textContent=error.message}}}
-let panelOn=false;
-function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;panelBrightness=s.brightness;showPercent($('brightness'),$('brightnessPercent'),panelBrightness,0,255);panelOn=Boolean(s.on);$('togglePanel').textContent=panelOn?'Выключить матрицу':'Включить матрицу';$('togglePanel').disabled=false;
+let panelOn=false, panelPowerReady=false, panelPowerBusy=false, firmwareUpdating=false;
+const panelPowerButtons=[$('togglePanel'),$('toggleEffectsPanel')];
+function showPanelPower(){
+  for(const button of panelPowerButtons){
+    button.textContent=panelOn?'Выключить матрицу':'Включить матрицу';
+    button.disabled=!panelPowerReady||panelPowerBusy||firmwareUpdating;
+  }
+}
+function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;panelBrightness=s.brightness;showPercent($('brightness'),$('brightnessPercent'),panelBrightness,0,255);panelOn=Boolean(s.on);panelPowerReady=true;showPanelPower();
 $('width').value=s.segmentWidth;$('height').value=s.segmentHeight;
 for(const field of ['columns','rows'])$(field).value=s[field];
 for(const field of ['angle','direction','layout','segmentAngle','segmentDirection','segmentLayout'])$(field).selectedIndex=s[field];}
@@ -537,7 +544,9 @@ $('firmwareUpload').onsubmit=async event=>{
   if(button.disabled||!file||!confirm('Установить выбранную прошивку и перезапустить панель?'))return;
   const progress=$('firmwareProgress'), label=$('firmwarePercent'), info=$('firmwareStatus');
   button.disabled=true;
-  $('restartPanel').disabled=$('togglePanel').disabled=true;
+  firmwareUpdating=true;
+  showPanelPower();
+  $('restartPanel').disabled=true;
   $('firmwareTransfer').hidden=false;
   progress.value=0;
   label.textContent='0%';
@@ -553,7 +562,9 @@ $('firmwareUpload').onsubmit=async event=>{
     info.textContent='Прошивка записана. Панель перезапускается.';
   }catch(error){
     info.textContent=error.message+'. Подтверждено '+received+' из '+file.size+' байт.';
-    button.disabled=$('restartPanel').disabled=$('togglePanel').disabled=false;
+    firmwareUpdating=false;
+    showPanelPower();
+    button.disabled=$('restartPanel').disabled=false;
   }finally{
     pendingRequests--;
   }
@@ -1116,14 +1127,19 @@ effectButtons[2].onclick=run(()=>stepEffect(1));
 $('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,...(settings.colorChange||{}),...('radarMarks' in settings?{radarBrightness:settings.radarBrightness,radarGridBrightness:settings.radarGridBrightness}:{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
 $('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+panelOn})));
-$('togglePanel').onclick=run(async()=>{
-  const button=$('togglePanel');
-  button.disabled=true;
+const togglePanelPower=run(async()=>{
+  if(!panelPowerReady||panelPowerBusy||firmwareUpdating)return;
+  panelPowerBusy=true;
+  showPanelPower();
   try{
     status(await write({action:'power',on:+!panelOn}));
     $('message').textContent=panelOn?'Матрица включена.':'Матрица выключена.';
-  }finally{button.disabled=false;}
+  }finally{
+    panelPowerBusy=false;
+    showPanelPower();
+  }
 });
+for(const button of panelPowerButtons)button.onclick=togglePanelPower;
 $('restartPanel').onclick=run(async()=>{
   if(!confirm('Перезагрузить панель?'))return;
   const button=$('restartPanel');

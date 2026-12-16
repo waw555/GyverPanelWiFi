@@ -154,7 +154,11 @@ static void matrixWaveFrame(uint8_t mode, uint32_t elapsed, MatrixPoint center, 
     const uint8_t modeDirection = getEffectScaleParamValue2(mode);
     const bool reverse = modeDirection == 1 || (modeDirection == 2 && autoReverse);
     const uint32_t tick = elapsed / 16;
-    const uint16_t advance = (tick - lastTick) * (42 + uint16_t(255 - getEffectSpeedValue(mode)) * 278 / 255);
+    const uint16_t speed = 255 - getEffectSpeedValue(mode);
+    // Keep the minimum and move the former maximum (320) to the slider midpoint.
+    const uint16_t step = speed <= 128 ? 42 + speed * 278 / 128
+                                       : 320 + (speed - 128) * 320 / 127;
+    const uint16_t advance = (tick - lastTick) * step;
     lastTick = tick;
     rotation = reverse ? rotation - advance : rotation + advance;
     FastLED.clear();
