@@ -275,6 +275,7 @@ constexpr uint8_t AIRCRAFT_AUTO = 8;
 #define MC_PYRAMID_3D (MC_FIREWORKS_GLITTER + 1)
 #define MC_TETRIS_RAIN (MC_PYRAMID_3D + 1)
 #define MAX_EFFECT (MC_TETRIS_RAIN + 1)
+constexpr uint8_t DEMO_DEFAULTS_MARKER = 0x40; // Clock settings flags
 constexpr uint8_t FIREWORKS_SLOT_MARKER = 0x80;
 constexpr uint8_t FIREWORKS_MIN_TENTHS = 2, FIREWORKS_MAX_TENTHS = 80;
 constexpr uint8_t WALL_OFF = 0, WALL_LEADER = 1, WALL_FOLLOWER = 2;

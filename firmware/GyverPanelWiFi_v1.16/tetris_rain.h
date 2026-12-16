@@ -3,7 +3,7 @@
 // Use the same seven pieces and rotations as the Tetris game.
 extern const int8_t figures[7][12][2] PROGMEM;
 
-constexpr uint8_t TETRIS_RAIN_MAX_ROWS = 5;
+constexpr uint8_t TETRIS_RAIN_MAX_ROWS = 8;
 struct TetrisRainCell { uint8_t x, y; };
 struct TetrisRainBall {
   int32_t y;
@@ -16,6 +16,8 @@ static TetrisRainBall tetrisRainBalls[3];
 static TetrisRainCell tetrisRainFlash[4];
 
 static uint8_t tetrisRainRows(uint8_t density) {
+  // Retain the original web values for heights 3, 4 and 5.
+  if (density >= 252 && density <= 254) return density - 246;
   return 3 + (uint16_t(density) * 2 + 127) / 255;
 }
 
@@ -120,7 +122,9 @@ static void renderTetrisRain() {
     if (ball.y <= floor && ball.velocity < 0) {
       if (height < rows && ball.bounces != 0) {
         ball.y = floor;
-        ball.velocity = max(55, min(155, -ball.velocity / 3));
+        const uint8_t bounceHeight = random8(3, 7);
+        // Position is advanced before gravity is applied.
+        ball.velocity = lroundf(sqrtf(512.0f * ball.gravity * bounceHeight) - 0.5f * ball.gravity);
         --ball.bounces;
       } else {
         if (height < rows) {

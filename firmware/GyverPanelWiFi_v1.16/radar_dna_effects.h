@@ -229,7 +229,9 @@ static void renderRainbowRibbon(uint8_t phase, uint8_t brightness, uint8_t densi
 // 113/114 «Цветная вертушка» (MC_COLOR_PINWHEEL).
 // Цветные лучи вращаются вокруг центра.
 // P1 — число лучей. P2 — ширина луча; скорость меняет вращение.
-static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t count, uint8_t style) {
+static void renderColorPinwheel(uint16_t rotation, uint8_t brightness, uint8_t count, uint8_t style) {
+  const uint8_t phase = rotation >> 4;
+  const uint8_t huePhase = rotation >> 6;
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   const float radius = min(cx, cy);
   const float width = 0.28f + style / 255.0f;
@@ -237,7 +239,7 @@ static void renderColorPinwheel(uint8_t phase, uint8_t brightness, uint8_t count
     const uint8_t angle = phase + 256U * ray / count;
     const float dx = (cos8(angle) - 128) / 128.0f, dy = (sin8(angle) - 128) / 128.0f;
     const float end = radius * (0.80f + sin8(phase * 2 + ray * 37) / 2000.0f);
-    const CRGB color = CHSV(256U * ray / count + phase / 4, 225, scale8_video(brightness, 165));
+    const CRGB color = CHSV(256U * ray / count + huePhase, 225, scale8_video(brightness, 165));
     for (float r = radius * 0.35f; r <= end; r += 0.45f) {
       const float x = cx + r * dx, y = cy + r * dy;
       referencePlot(x, y, color);
@@ -284,7 +286,6 @@ static void renderReferenceEffect(uint8_t mode) {
   if (pWIDTH < 1 || pHEIGHT < 1) return;
   const uint8_t step = 12 + (255 - getEffectSpeedValue(mode)) / 3;
   phase += step;
-  const bool newTurn = (phase & 4095) < step;
   const uint8_t brightness = 255;
   const uint8_t density = getEffectScaleParamValue(mode);
   const uint8_t style = getEffectScaleParamValue2(mode);
@@ -307,8 +308,8 @@ static void renderReferenceEffect(uint8_t mode) {
     }
     case MC_COLOR_PINWHEEL: {
       static uint8_t autoRays = 5;
-      if (entering || newTurn) autoRays = 5 + (autoRays - 5 + random8(1, 5)) % 5;
-      renderColorPinwheel(phase >> 4, brightness,
+      if (entering) autoRays = random8(5, 10);
+      renderColorPinwheel(phase, brightness,
                           referenceEffectOption(mode, 3) ? autoRays : pinwheelRayCount(density), style);
       break;
     }

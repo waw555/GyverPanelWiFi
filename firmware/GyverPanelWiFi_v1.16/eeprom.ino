@@ -251,7 +251,7 @@ void loadSettings() {
     }
  
     if (EEPROMread(CARDIOGRAM_LEGACY_PAUSE_ADDR) == 0) {
-      putEffectParams(MC_CARDIOGRAM_LEGACY, defaultEffectSpeed(MC_CARDIOGRAM_LEGACY), true, false, false,
+      putEffectParams(MC_CARDIOGRAM_LEGACY, defaultEffectSpeed(MC_CARDIOGRAM_LEGACY), defaultEffectUsage(MC_CARDIOGRAM_LEGACY), false, false,
                       defaultEffectDensity(MC_CARDIOGRAM_LEGACY), 0, defaultEffectContrast(MC_CARDIOGRAM_LEGACY));
       for (uint16_t address : {35, 38, 163, 166, 243, 248}) {
         if (EEPROMread(address) == MC_CARDIOGRAM_LEGACY + 1) EEPROMwrite(address, uint8_t(-3));
@@ -367,6 +367,16 @@ void loadSettings() {
     // Старое значение по умолчанию переводим на DHCP один раз.
     if (!EEPROMread(EXPLICIT_IP_ADDR) && IPAddress(IP_STA[0], IP_STA[1], IP_STA[2], IP_STA[3]) == IPAddress(192, 168, 1, 152)) {
       set_StaticIP(0, 0, 0, 0);
+    }
+    // Restore the demo defaults once to clear previously hidden selections.
+    const uint16_t demoMarkerAddress = effectSettingsAddress(MC_CLOCK) + 1;
+    if (!(EEPROMread(demoMarkerAddress) & DEMO_DEFAULTS_MARKER)) {
+      for (uint8_t effect = 0; effect < MAX_EFFECT; ++effect) {
+        putEffectUsage(effect, defaultEffectUsage(effect));
+      }
+      saveStandaloneTextConfig(false, standaloneTextSource());
+      EEPROMwrite(demoMarkerAddress, EEPROMread(demoMarkerAddress) | DEMO_DEFAULTS_MARKER);
+      saveSettings();
     }
     const String savedHost = EEPROM_string_read(PANEL_HOST_ADDR, PANEL_HOST_MAX);
     if (validPanelHostname(savedHost)) host_name = savedHost;
@@ -815,6 +825,7 @@ void putEffectParams(uint8_t effect, uint8_t spd, bool use, bool use_text_overla
   if (use_text_overlay)  value |= 0x02;
   if (use_clock_overlay) value |= 0x04;
   if (effect == MC_FIREWORKS_VOLLEY) value |= FIREWORKS_SLOT_MARKER;
+  if (effect == MC_CLOCK) value |= DEMO_DEFAULTS_MARKER;
   // Bit 7 records initialization of the controls introduced in v1.16.43.
   if (effect == MC_MAP_TWINKLE || effect == MC_MATRIX_COLOR_WAVE || effect == MC_PLANET_ORBITS) value |= 0x80;
   

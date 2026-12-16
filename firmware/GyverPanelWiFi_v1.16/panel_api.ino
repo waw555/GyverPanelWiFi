@@ -313,6 +313,7 @@ static void panelStatus() {
 }
 
 void resetPanelEffect(uint8_t effect) {
+  set_EffectUsage(effect, defaultEffectUsage(effect));
   set_EffectTextOverlayUsage(effect, false);
   set_EffectClockOverlayUsage(effect, false);
   setPanelWallEffect(effect, false);

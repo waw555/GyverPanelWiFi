@@ -27,7 +27,7 @@ static bool configuredStandaloneText() {
 }
 
 bool standaloneTextAutoplay() {
-  return false;
+  return configuredStandaloneText() && EEPROMread(STANDALONE_TEXT_CONFIG_ADDR + 1) == 1;
 }
 
 uint8_t standaloneTextSource() {

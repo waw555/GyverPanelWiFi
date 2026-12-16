@@ -11,7 +11,7 @@ input[type=range]{width:100%;padding:0;accent-color:var(--accent);min-height:30p
 input[type=checkbox]{min-height:0;accent-color:var(--accent);width:1.1em;height:1.1em;vertical-align:middle}
 input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var(--accent);color:#132820;font-weight:650}button:disabled{opacity:.55}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}output{color:var(--accent)}summary{cursor:pointer;font-weight:650;padding:10px 0}details+details{border-top:1px solid var(--line)}
-.panel-header{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 16px;align-items:center}.panel-header p{margin:0;text-align:right;font-size:.875rem;overflow-wrap:anywhere}#message{color:#e8c799}#message:empty{display:none}#gamesView .row{justify-content:center}.arrows{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}.arrows button{min-height:56px;font-size:1.15rem}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel-header{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 16px;align-items:center}.panel-header p{margin:0;text-align:right;font-size:.875rem;overflow-wrap:anywhere}.effect-icon{display:inline-grid;place-items:center;width:44px;padding:0}.effect-icon svg{width:20px;height:20px}#message{color:#e8c799}#message:empty{display:none}#gamesView .row{justify-content:center}.arrows{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}.arrows button{min-height:56px;font-size:1.15rem}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #settingsView section>form,#wallForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:4px 16px}
 #settingsView section>form>button,#wallForm>button{justify-self:start;align-self:end;margin-top:8px}
 #settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
@@ -46,11 +46,11 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <header class="panel-header"><h1>Gyver LED Panel WiFi</h1><div><p id="identity">Подключение…</p><p id="message" role="status"></p></div></header>
 <main>
 <div id="effectsView">
-<section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary" disabled>Включить</button><button id="previousEffect" disabled>Предыдущий</button><button id="nextEffect" disabled>Следующий</button></div></div>
+<section><h2>Эффекты</h2><div class="row"><select id="effects" aria-label="Эффект"></select><div class="row"><button id="activate" class="primary effect-icon" aria-label="Включить" title="Включить" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg></button><button id="previousEffect" class="effect-icon" aria-label="Предыдущий" title="Предыдущий" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h2v14H5zm14 0L8 12l11 7z"/></svg></button><button id="nextEffect" class="effect-icon" aria-label="Следующий" title="Следующий" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button></div></div>
 
 <div id="knobs"></div><div class="row" id="effectActions"><button id="saveEffect" class="primary">Сохранить эффект</button><button id="reset">По умолчанию</button></div>
 <div id="textControls" hidden><label>Воспроизведение <select id="textSource"></select></label>
-<p id="textLimit"></p><div id="textLines"></div></div></section>
+<label><input id="textDemo" type="checkbox"> Демо режим</label><p id="textLimit"></p><div id="textLines"></div></div></section>
 <section id="effectSyncAction" hidden><h2>Настройки эффектов на всех панелях</h2>
 <button id="syncEffects">Синхронизировать настройки эффектов</button>
 <p id="effectSyncStatus" role="status"></p></section>
@@ -432,7 +432,7 @@ function show(s){
         if(n)settings.density=(n-5)*50;
       });
     }
-    else if('tetrisRainRows' in s)effectCount('Высота слоя',3,5,s.tetrisRainRows,n=>Math.round((n-3)*255/2));
+    else if('tetrisRainRows' in s)effectCount('Высота слоя',3,8,s.tetrisRainRows,n=>[0,128,255,252,253,254][n-3]);
     else if('spectrumBars' in s)effectCount('Количество полос снизу',2,5,s.spectrumBars,n=>32+64*(n-2));
     else if('starsColors' in s){
       const choices=Array.from({length:12},(_,i)=>[i+1,i+1]);
@@ -1007,11 +1007,12 @@ function renderAlarm(state,names){
   actions.append(stop);
 }
 async function loadText(){
-  const {limit,lines,source:selected}=await request('text');
+  const {limit,lines,source:selected,autoplay}=await request('text');
   const source=$('textSource'), container=$('textLines');
   source.replaceChildren(...lines.map((_,i)=>new Option('Строка '+(i+1),i)),new Option('Случайный режим (сохранённые строки)',lines.length));
   source.value=selected;
   source.dataset.saved=source.value;
+  $('textDemo').checked=Boolean(autoplay);
   container.replaceChildren();
   $('textLimit').textContent='До '+limit+' символов на строку';
   lines.forEach((value,i)=>{
@@ -1029,6 +1030,15 @@ async function loadText(){
     label.append(input);row.append(label,save);container.append(row);
   });
 }
+$('textDemo').onchange=run(async()=>{
+  const checkbox=$('textDemo'), enabled=checkbox.checked;
+  checkbox.disabled=true;
+  try {
+    const saved=await write({action:'textSettings',autoplay:+enabled});
+    checkbox.checked=saved.autoplay;
+  }catch(error){checkbox.checked=!enabled;throw error;}
+  finally{checkbox.disabled=false;}
+});
 $('textSource').onchange=run(async()=>{
   const source=$('textSource');
   source.disabled=true;

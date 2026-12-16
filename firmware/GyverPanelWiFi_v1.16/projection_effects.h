@@ -77,8 +77,10 @@ static void renderPyramid3D(uint16_t phase, uint8_t size, uint8_t hue) {
   Point points[5];
   const float angle = phase * (6.2831853f / 65536.0f);
   const float sinYaw = sinf(angle), cosYaw = cosf(angle);
-  const float sinTilt = 0.30f + 0.12f * sinYaw;
+  const float sinTilt = 0.64f + 0.12f * sinYaw;
   const float cosTilt = sqrtf(1.0f - sinTilt * sinTilt);
+  const float sinRoll = 0.24f + 0.10f * cosYaw;
+  const float cosRoll = sqrtf(1.0f - sinRoll * sinRoll);
   const float radius = (minDim - 1) * (0.20f + size / 2900.0f);
   const float cx = (pWIDTH - 1) * 0.5f, cy = (pHEIGHT - 1) * 0.5f;
   for (uint8_t i = 0; i < 5; ++i) {
@@ -88,7 +90,8 @@ static void renderPyramid3D(uint16_t phase, uint8_t size, uint8_t hue) {
     const float y = v[1] * cosTilt - z * sinTilt;
     const float depth = v[1] * sinTilt + z * cosTilt;
     const float scale = radius * 4.0f / (4.0f + depth);
-    points[i] = {cx + x * scale, cy + y * scale, depth};
+    points[i] = {cx + (x * cosRoll - y * sinRoll) * scale,
+                 cy + (x * sinRoll + y * cosRoll) * scale, depth};
   }
   for (uint8_t i = 0; i < 4; ++i) {
     const Point &a = points[i];
@@ -96,11 +99,7 @@ static void renderPyramid3D(uint16_t phase, uint8_t size, uint8_t hue) {
       const Point &b = points[end];
       const uint8_t light = constrain(int(163 - 28 * (a.depth + b.depth)), 40, 240);
       const CRGB color = CHSV(hue + (end == 4 ? i * 18 : 0), 205, light);
-      const uint16_t steps = 1 + uint16_t(2 * max(fabsf(b.x - a.x), fabsf(b.y - a.y)));
-      for (uint16_t step = 0; step <= steps; ++step) {
-        const float fraction = float(step) / steps;
-        drawPixelXYF(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction, color);
-      }
+      drawLine(lroundf(a.x), lroundf(a.y), lroundf(b.x), lroundf(b.y), color);
     }
   }
 }
