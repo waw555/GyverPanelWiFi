@@ -137,6 +137,8 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
   const int16_t radius = max(1, min(pWIDTH, pHEIGHT) - 3);
   // On even matrices the center falls between pixels, one doubled unit from either axis.
   const int32_t radiusSquared = int32_t(radius) * radius + 1;
+  const int16_t innerRadius = max(0, radius - 2);
+  const int32_t rimStart = int32_t(innerRadius) * innerRadius;
   const uint8_t trail = map8(style, 150, 252);
   const int16_t spacing = max(3, radius / 3);
   const uint8_t gridLevel = radarSettings[6] & RADAR_GRID_ENABLED ? radarSettings[6] & ~RADAR_GRID_ENABLED : 0;
@@ -159,7 +161,10 @@ static void renderGreenRadar(uint8_t phase, uint8_t brightness, uint8_t density,
       } else if (!grid) {
         continue;
       }
-      const uint8_t green = scale8_video(scale8_video(fade, fade), brightness);
+      // Keep the outer pixel of the moving sector visible through the trail.
+      const bool outerSweep = distance > rimStart && distance <= radiusSquared;
+      const uint8_t level = outerSweep ? fade : scale8_video(fade, fade);
+      const uint8_t green = scale8_video(level, brightness);
       CRGB color(0, green, green >> 4);
       if (grid) color += gridColor;
       drawPixelXY(x, y, color);

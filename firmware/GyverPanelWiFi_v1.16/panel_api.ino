@@ -1395,6 +1395,40 @@ static void abortPanelFirmware() {
   panelHttp.send(200, "application/json", "{}");
 }
 
+static bool beginPanelFirmware(uint32_t size) {
+#if defined(ESP8266)
+  // Core 2.7.4 allocates 4 KiB above 8 KiB of free heap, or 256 B below it.
+  // With fragmented heap, briefly reserve free memory so it picks the small buffer.
+  constexpr uint32_t smallBufferThreshold = 2 * FLASH_SECTOR_SIZE;
+  constexpr uint32_t allocationOverhead = 16;
+  struct Reservation { Reservation *next; };
+  Reservation *reserved = nullptr;
+  if (ESP.getMaxFreeBlockSize() < FLASH_SECTOR_SIZE + allocationOverhead) {
+    while (ESP.getFreeHeap() > smallBufferThreshold && ESP.getMaxFreeBlockSize() >= 512) {
+      auto *block = static_cast<Reservation *>(malloc(256));
+      if (!block) break;
+      block->next = reserved;
+      reserved = block;
+    }
+  }
+  const uint32_t required = ESP.getFreeHeap() > smallBufferThreshold ? FLASH_SECTOR_SIZE : 256;
+  const bool enoughMemory = ESP.getMaxFreeBlockSize() >= required + allocationOverhead;
+  const bool started = enoughMemory && Update.begin(size);
+  while (reserved) {
+    auto *next = reserved->next;
+    free(reserved);
+    reserved = next;
+  }
+  if (!enoughMemory) {
+    firmwareUploadError = "Недостаточно непрерывной ОЗУ для OTA";
+    return false;
+  }
+  return started;
+#else
+  return Update.begin(size);
+#endif
+}
+
 static void receivePanelFirmware() {
   HTTPUpload &upload = panelHttp.upload();
   if (upload.status == UPLOAD_FILE_START) {
@@ -1415,18 +1449,16 @@ static void receivePanelFirmware() {
         firmwareUploadError = "Недостаточно места для OTA. Используйте сжатый OTA-файл.";
         return;
       }
-      if (ESP.getMaxFreeBlockSize() < 4608) {
-        firmwareUploadError = "Недостаточно свободной ОЗУ для записи. Перезапустите панель и повторите обновление.";
-        return;
-      }
 #endif
       if (!commitPanelSettings()) {
         firmwareUploadError = "Не удалось сохранить настройки перед обновлением";
         return;
       }
-      if (!Update.begin(size)) {
-        firmwareUpdaterError = Update.getError();
-        firmwareUploadError = "Не удалось начать запись прошивки";
+      if (!beginPanelFirmware(size)) {
+        if (!firmwareUploadError) {
+          firmwareUpdaterError = Update.getError();
+          firmwareUploadError = "Не удалось начать запись прошивки";
+        }
         return;
       }
       firmwareSession = session;
