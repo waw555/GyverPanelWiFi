@@ -3805,7 +3805,7 @@ String getStateString(String keys) {
   // В этом случае в приложении эффект не будет найден - индекс в списке комбобокса
   // будет 0 и приложение на телефоне крашится. В этом случае отправляем параметры случайного эффекта, точно из списка.
   int8_t tmp_eff = thisMode;
-  if (tmp_eff >= SPECIAL_EFFECTS_START) {
+  if (tmp_eff == MC_LOADIMAGE || tmp_eff >= SPECIAL_EFFECTS_START) {
     do { tmp_eff = random8(MAX_EFFECT); } while (removedEffect(tmp_eff));
   }
 

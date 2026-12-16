@@ -4642,8 +4642,13 @@ void draw() {
 #include "seasonal_effects.h"
 #include "neon_wave.h"
 #include "tetris_rain.h"
+#include "cars.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (mode == MC_CARS) {
+    renderCars();
+    return;
+  }
   if (mode == MC_TETRIS_RAIN) {
     renderTetrisRain();
     return;

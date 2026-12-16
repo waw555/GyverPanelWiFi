@@ -628,7 +628,7 @@ void nextModeHandler() {
   uint8_t aCnt = 0;
   const bool afterText = thisMode == MC_TEXT && standaloneText;
   const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
-  int8_t newMode = curMode;
+  int8_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : -1;
 
   while (aCnt < MAX_EFFECT) {
     // Берем следующий режим по циклу режимов
@@ -694,7 +694,7 @@ void prevModeHandler() {
   uint8_t aCnt = 0;
   const bool afterText = thisMode == MC_TEXT && standaloneText;
   const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
-  int8_t newMode = curMode;
+  int8_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : MAX_EFFECT;
 
   while (aCnt < MAX_EFFECT) {
     // Берем предыдущий режим по циклу режимов
@@ -757,7 +757,7 @@ void setTimersForMode(uint8_t aMode) {
     effectTimer.setInterval(max(100, int(getEffectSpeedValue(aMode))));
   } else if (aMode == MC_MATRIX_LEGACY) {
     effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 33, 180));
-  } else if (aMode == MC_NEON_WAVE || aMode == MC_ANALYZER) {
+  } else if (aMode == MC_NEON_WAVE || aMode == MC_ANALYZER || aMode == MC_CARS) {
     effectTimer.setInterval(25);
   } else if (aMode == MC_RAINBOW) {
     const uint8_t speed = getEffectSpeedValue(aMode);

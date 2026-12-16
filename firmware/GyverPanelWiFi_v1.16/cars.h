@@ -1,0 +1,78 @@
+#pragma once
+
+// Side views face right. Rows are stored from roof to wheels.
+static constexpr char carSprites[3][4][10] = {
+  {"         ", "  ###    ", " #oo##   ", "L#O##OH  "},
+  {"#####    ", "##### oo ", "########H", "L#O#O##O "},
+  {" ####### ", "#o#o#o#o#", "L#######H", "  O    O "}
+};
+static constexpr uint8_t carWidths[] = {7, 9, 9};
+static constexpr uint8_t carSpeed[] = {12, 8, 6};
+static constexpr uint8_t carHues[][2] = {{0, 29}, {152, 190}, {78, 105}};
+
+struct RoadLane {
+  uint32_t travel; // Pixel position in thousandths.
+  uint8_t vehicle, hue, gap;
+};
+
+static void drawRoadVehicle(int16_t left, int16_t bottom, bool right, const RoadLane &lane) {
+  const uint8_t width = carWidths[lane.vehicle];
+  const CRGB body = CHSV(lane.hue, 235, 220);
+  for (uint8_t row = 0; row < 4; ++row) {
+    for (uint8_t column = 0; column < width; ++column) {
+      const int16_t x = left + (right ? column : width - 1 - column);
+      const int16_t y = bottom + 3 - row;
+      if (x < 0 || x >= pWIDTH || y < 0 || y >= pHEIGHT) continue;
+      CRGB color;
+      switch (carSprites[lane.vehicle][row][column]) {
+        case '#': color = body; break;
+        case 'o': color = CRGB(80, 175, 255); break;
+        case 'O': color = CRGB(55, 60, 67); break;
+        case 'L': color = CRGB(255, 18, 5); break;
+        case 'H': color = CRGB(255, 235, 140); break;
+        default: continue;
+      }
+      drawPixelXY(x, y, color);
+    }
+  }
+}
+
+static void renderCars() {
+  static RoadLane lanes[2];
+  static uint32_t previous;
+  const uint32_t now = millis();
+  if (loadingFlag) {
+    loadingFlag = false;
+    lanes[0] = {7000, 0, carHues[0][random8(2)], 3};
+    lanes[1] = {7000, 1, carHues[1][random8(2)], 4};
+    previous = now;
+  }
+  const uint32_t elapsed = min<uint32_t>(now - previous, 100);
+  previous = now;
+  const uint16_t speed = 80 + uint16_t(255 - getEffectSpeedValue(MC_CARS)) * 150 / 255;
+  const uint8_t laneCount = pHEIGHT >= 9 ? 2 : 1;
+  const int16_t center = pHEIGHT / 2;
+
+  FastLED.clear();
+  if (laneCount == 2) {
+    for (int16_t x = 0; x < pWIDTH; ++x) {
+      if (x % 5 < 3) drawPixelXY(x, center - 1, CRGB(26, 22, 12));
+    }
+  }
+  for (uint8_t index = 0; index < laneCount; ++index) {
+    RoadLane &lane = lanes[index];
+    const uint32_t distance = uint32_t(pWIDTH + carWidths[lane.vehicle] + lane.gap) * 1000;
+    lane.travel += elapsed * carSpeed[lane.vehicle] * speed / 100;
+    if (lane.travel >= distance) {
+      lane.travel -= distance;
+      lane.vehicle = (lane.vehicle + 1) % 3;
+      lane.hue = carHues[lane.vehicle][random8(2)];
+      lane.gap = random8(2, 6);
+    }
+    const bool right = laneCount == 2 ? index == 0 : lane.vehicle != 1;
+    const int16_t position = lane.travel / 1000;
+    const int16_t left = right ? position - carWidths[lane.vehicle] : pWIDTH - position;
+    const int16_t bottom = laneCount == 1 ? max(0, center - 2) : index == 0 ? center - 5 : center;
+    drawRoadVehicle(left, bottom, right, lane);
+  }
+}
