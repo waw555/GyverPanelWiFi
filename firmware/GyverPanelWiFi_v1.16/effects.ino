@@ -2440,8 +2440,14 @@ void paletteRoutineRelease() {
 
 // ****************************** ANALYZER *****************************
 
-// «Спектрум»: один столбец на каждый X, классические цвета и красные пики.
+// «Спектрум»: имитация частотных полос с общей ритмической основой.
 // P1 — 2–5 зелёных строк. P2 — режим визуализации или выбор при запуске.
+static uint8_t spectrumEnvelope(uint8_t age, uint8_t duration) {
+  if (age >= duration) return 0;
+  const uint8_t remaining = 255U * (duration - age) / duration;
+  return scale8_video(remaining, remaining);
+}
+
 void analyzerRoutine() {
   struct SpectrumColumn {
     uint16_t level;
@@ -2450,10 +2456,10 @@ void analyzerRoutine() {
   static SpectrumColumn columns[UINT8_MAX];
   static uint32_t lastFall;
   static uint16_t tick;
-  static uint8_t autoStyle;
+  static uint8_t autoStyle, bassAccent, snareAccent;
   const uint32_t now = millis();
   constexpr uint8_t fallInterval = 50;
-  constexpr uint8_t peakHold = 1000 / fallInterval;
+  constexpr uint8_t peakHold = 250 / fallInterval;
   if (loadingFlag) {
     loadingFlag = false;
     memset(columns, 0, sizeof(columns));
@@ -2461,38 +2467,62 @@ void analyzerRoutine() {
     tick = 0;
     lastFall = now;
   }
-  ++tick;
   if (!pWIDTH || !pHEIGHT) return;
+  const uint8_t beatLength = map8(getEffectSpeedValue(MC_ANALYZER), 14, 32);
+  const uint8_t beatAge = tick % beatLength;
+  if (beatAge == 0) {
+    bassAccent = random8(175, 255);
+    snareAccent = random8(145, 245);
+  }
+  const uint8_t beatInBar = (tick / beatLength) & 3;
+  const uint8_t kick = scale8_video(spectrumEnvelope(beatAge, beatLength * 3 / 4), bassAccent);
+  const uint8_t snare = (beatInBar & 1) ? scale8_video(spectrumEnvelope(beatAge, beatLength * 3 / 5), snareAccent) : 0;
+  const uint8_t hats = scale8_video(spectrumEnvelope(beatAge % (beatLength / 2), beatLength / 3), beatInBar & 1 ? 145 : 192);
   const uint32_t fallSteps = (now - lastFall) / fallInterval;
   lastFall += fallSteps * fallInterval;
   const uint8_t greenRows = map8(getEffectScaleParamValue(MC_ANALYZER), 2, 5);
   const uint8_t configuredStyle = getEffectScaleParamValue2(MC_ANALYZER);
   const uint8_t style = configuredStyle < 4 ? configuredStyle : autoStyle;
   const uint8_t ceiling = pHEIGHT - 1;
-  const uint16_t musicRange = min(255, pHEIGHT + pHEIGHT / 4);
   const uint8_t yellowLimit = uint16_t(pHEIGHT) * 9 / 16;
   const uint8_t orangeLimit = uint16_t(pHEIGHT) * 13 / 16;
   FastLED.clear();
 
   for (uint8_t x = 0; x < pWIDTH; ++x) {
-    const uint16_t along = uint16_t(x) * 200 / pWIDTH;
-    uint16_t target;
-    switch (style) {
-      case 1: target = uint16_t(sin8(tick * 9 - along)) * pHEIGHT; break;
-      case 2: target = uint16_t(sin8(tick * 12)) * pHEIGHT / (1 + (x & 1)); break;
-      case 3: target = uint16_t(inoise8(along * 23, tick * 155)) * pHEIGHT; break;
-      default: target = random16(1, musicRange + 1) * 256U; break;
+    const uint8_t band = pWIDTH > 1 ? uint16_t(x) * 255 / (pWIDTH - 1) : 0;
+    const uint8_t bassWeight = 255 - band;
+    const uint8_t midWeight = triwave8(band);
+    const uint8_t texture = inoise8(uint16_t(band) * 20, tick * 71U);
+    uint8_t signal = 20 + scale8(texture, 55);
+    signal = qadd8(signal, scale8_video(kick, bassWeight));
+    signal = qadd8(signal, scale8_video(snare, midWeight));
+    signal = qadd8(signal, scale8_video(hats, band));
+
+    if (style == 1) {
+      // The rhythm travels across the display while the bands keep their character.
+      const uint8_t wave = sin8(tick * 6 - band);
+      signal = qadd8(scale8_video(signal, 110 + scale8(wave, 100)), scale8_video(wave, 75));
+    } else if (style == 2) {
+      // A strong attack shared by all bands, with the largest response in the bass.
+      const uint8_t weight = 128 + scale8(bassWeight, 126);
+      signal = qadd8(scale8_video(signal, 120), scale8_video(kick, weight));
+    } else if (style == 3) {
+      signal = qadd8(signal, scale8_video(texture, 40));
     }
+
     auto &column = columns[x];
-    column.level = (uint32_t(column.level) * 4 + target) / 5;
-    const uint8_t level = min(ceiling, max(uint8_t(1), uint8_t(column.level >> 8)));
+    const uint16_t target = uint16_t(signal) * pHEIGHT;
+    // Attack is fast. The columns settle more slowly between beats.
+    column.level = target > column.level ? (column.level + uint32_t(target) * 3) / 4
+                                         : (uint32_t(column.level) * 3 + target) / 4;
+    const uint8_t level = min(ceiling, uint8_t((uint32_t(column.level) + 128) >> 8));
     for (uint8_t y = 0; y < level; ++y) {
       const uint8_t shade = y < greenRows ? HUE_GREEN :
-          style == 3 ? tick * 3 + along + y * 5 :
+          style == 3 ? tick * 3 + band + y * 5 :
           y < yellowLimit ? HUE_YELLOW : y < orangeLimit ? HUE_ORANGE : HUE_RED;
       drawPixelXY(x, y, CHSV(shade, 255, 255));
     }
-    if (level > column.peak) {
+    if (level && level >= column.peak) {
       column.peak = level;
       column.hold = peakHold;
     } else if (fallSteps) {
@@ -2500,8 +2530,9 @@ void analyzerRoutine() {
       column.hold -= held;
       column.peak -= min(fallSteps - held, uint32_t(column.peak - level));
     }
-    drawPixelXY(x, column.peak, CHSV(HUE_RED, 255, 255));
+    if (column.peak) drawPixelXY(x, column.peak, CHSV(HUE_RED, 255, 255));
   }
+  ++tick;
 }
 
 // ****************************** СИНУСЫ *****************************

@@ -8,7 +8,7 @@ struct TetrisRainCell { uint8_t x, y; };
 struct TetrisRainBall {
   int32_t y;
   int16_t velocity;
-  uint8_t x, color, bounces, gravity;
+  uint8_t x, color, bounces, gravity, jumpHeight;
 };
 
 static uint8_t tetrisRainPile[TETRIS_RAIN_MAX_ROWS][UINT8_MAX];
@@ -122,7 +122,7 @@ static void renderTetrisRain() {
     if (ball.y <= floor && ball.velocity < 0) {
       if (height < rows && ball.bounces != 0) {
         ball.y = floor;
-        const uint8_t bounceHeight = random8(3, 7);
+        const uint8_t bounceHeight = ball.bounces == 2 ? ball.jumpHeight : (2 * ball.jumpHeight + 1) / 3;
         // Position is advanced before gravity is applied.
         ball.velocity = lroundf(sqrtf(512.0f * ball.gravity * bounceHeight) - 0.5f * ball.gravity);
         --ball.bounces;
@@ -153,7 +153,9 @@ static void renderTetrisRain() {
           bool occupied = false;
           for (const auto &ball : tetrisRainBalls) occupied |= ball.color && ball.x == x;
           if (occupied) continue;
-          *slot = {int32_t(pHEIGHT - 1) * 256, -45, x, random8(1, 5), 2, random8(19, 43)};
+          const uint8_t jumpStyle = getEffectScaleParamValue2(MC_TETRIS_RAIN);
+          const uint8_t jumpHeight = jumpStyle >= 1 && jumpStyle <= 4 ? jumpStyle + 2 : random8(3, 7);
+          *slot = {int32_t(pHEIGHT - 1) * 256, -45, x, random8(1, 5), 2, random8(19, 43), jumpHeight};
           nextBall = random8(4, 12);
           break;
         }

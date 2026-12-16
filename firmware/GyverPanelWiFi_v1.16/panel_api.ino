@@ -66,7 +66,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_TENNIS_DEMO: return second ? F("Оттенок ракеток") : F("Размер ракеток");
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: return F("X");
-    case MC_TETRIS_RAIN: return second ? F("X") : F("Высота слоя");
+    case MC_TETRIS_RAIN: return second ? F("L>0>Случайная (3–6),3 пикселя,4 пикселя,5 пикселей,6 пикселей") : F("Высота слоя");
     case MC_PYRAMID_3D: return second ? F("Оттенок граней") : F("Размер пирамиды");
     case MC_CUBE_3D: case MC_NEON_WAVE: return F("X");
     case MC_MATRIX_CARDIOGRAM: return second ? F("L>0>Влево,Вправо,Авто") : F("X");
@@ -98,6 +98,7 @@ static const __FlashStringHelper* panelStyleTitle(uint8_t effect) {
     case MC_PATTERNS: return F("Узор");
     case MC_RUBIK: return F("Режим сборки");
     case MC_ANALYZER: return F("Эффект спектрума");
+    case MC_TETRIS_RAIN: return F("Высота прыжков");
     default: return F("Вариант / параметр 2");
   }
 }

@@ -753,7 +753,7 @@ void setTimersForMode(uint8_t aMode) {
     effectTimer.setInterval(max(100, int(getEffectSpeedValue(aMode))));
   } else if (aMode == MC_MATRIX_LEGACY) {
     effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 33, 180));
-  } else if (aMode == MC_NEON_WAVE) {
+  } else if (aMode == MC_NEON_WAVE || aMode == MC_ANALYZER) {
     effectTimer.setInterval(25);
   } else if (aMode == MC_RAINBOW) {
     const uint8_t speed = getEffectSpeedValue(aMode);
