@@ -1293,17 +1293,13 @@ static void panelWrite() {
           effect == MC_TRAFFIC) loadingFlag = true;
       setTimersForMode(effect);
     }
-    if (action == "reset") {
-      if (!commitPanelSettings()) {
-        panelError(500, "Не удалось сохранить настройки эффекта");
-        return;
-      }
-      if (panelHttp.arg("ack") == "1") {
-        panelHttp.send_P(200, PSTR("application/json"), PSTR("{}"));
-        return;
-      }
-    } else {
-      saveSettings();
+    if (!commitPanelSettings()) {
+      panelError(500, "Не удалось сохранить настройки эффекта");
+      return;
+    }
+    if (panelHttp.arg("ack") == "1") {
+      panelHttp.send_P(200, PSTR("application/json"), PSTR("{}"));
+      return;
     }
     panelSettings(effect);
     return;
