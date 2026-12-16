@@ -627,7 +627,7 @@ void nextModeHandler() {
 
   uint8_t aCnt = 0;
   const bool afterText = thisMode == MC_TEXT && standaloneText;
-  const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
+  const int16_t curMode = afterText ? standaloneReturnMode : thisMode;
   int16_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : -1;
 
   while (aCnt < MAX_EFFECT) {
@@ -693,7 +693,7 @@ void prevModeHandler() {
 
   uint8_t aCnt = 0;
   const bool afterText = thisMode == MC_TEXT && standaloneText;
-  const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
+  const int16_t curMode = afterText ? standaloneReturnMode : thisMode;
   int16_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : MAX_EFFECT;
 
   while (aCnt < MAX_EFFECT) {
@@ -758,7 +758,7 @@ void setTimersForMode(uint8_t aMode) {
   } else if (aMode == MC_MATRIX_LEGACY) {
     effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 33, 180));
   } else if (aMode == MC_NEON_WAVE || aMode == MC_ANALYZER || aMode == MC_CARS ||
-             aMode == MC_HOLO_TUNNEL || aMode == MC_RUNNING_GHOST) {
+             aMode == MC_HOLO_TUNNEL || aMode == MC_RUNNING_GHOST || isWindowEffect(aMode)) {
     effectTimer.setInterval(25);
   } else if (aMode == MC_RAINBOW) {
     const uint8_t speed = getEffectSpeedValue(aMode);

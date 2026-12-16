@@ -117,7 +117,8 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
   "Цветная волна,Волна Aurora,Кардиограмма," \
   "Гравитационная линза,Неоновая волна,Спираль,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
-  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь,Машинки,Голографический тоннель,Бегущий призрак"
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь,Машинки,Голографический тоннель,Бегущий призрак," \
+  "Глаза в окне,Луна и затмение,Световые ворота,Сигнал,Пульсирующее сердце,Волна через створки"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,Матрица,Шарики,Звездопад,Конфетти," \
@@ -277,7 +278,17 @@ constexpr uint8_t AIRCRAFT_AUTO = 8;
 #define MC_CARS (MC_TETRIS_RAIN + 1)
 #define MC_HOLO_TUNNEL (MC_CARS + 1)
 #define MC_RUNNING_GHOST (MC_HOLO_TUNNEL + 1)
-#define MAX_EFFECT (MC_RUNNING_GHOST + 1)
+#define MC_WINDOW_EYES (MC_RUNNING_GHOST + 1)
+#define MC_WINDOW_ECLIPSE (MC_WINDOW_EYES + 1)
+#define MC_WINDOW_GATES (MC_WINDOW_ECLIPSE + 1)
+#define MC_WINDOW_SIGNAL (MC_WINDOW_GATES + 1)
+#define MC_WINDOW_HEART (MC_WINDOW_SIGNAL + 1)
+#define MC_WINDOW_WAVE (MC_WINDOW_HEART + 1)
+#define MAX_EFFECT (MC_WINDOW_WAVE + 1)
+
+inline bool isWindowEffect(uint8_t effect) {
+  return effect >= MC_WINDOW_EYES && effect <= MC_WINDOW_WAVE;
+}
 constexpr uint8_t DEMO_DEFAULTS_MARKER = 0x40; // Clock settings flags
 constexpr uint8_t FIREWORKS_SLOT_MARKER = 0x80;
 constexpr uint8_t FIREWORKS_MIN_TENTHS = 2, FIREWORKS_MAX_TENTHS = 80;
@@ -339,7 +350,7 @@ inline bool defaultEffectUsage(uint8_t effect) {
 #define MC_TEXT                (-4)
 #define MC_LOADIMAGE           (-2)
 #define MC_DRAW                (-3)
-static_assert(MAX_EFFECT <= INT8_MAX + 1, "Effect IDs overlap special modes");
+static_assert(MAX_EFFECT <= 253, "Effect IDs overlap the reserved schedule actions");
 // ---------------------------------
 
 // *************************************************************************
@@ -452,9 +463,9 @@ bool     useSpecialTextColor = false;       // В текущей бегущей 
 uint32_t specialTextColor = 0xffffff;       // Цвет отображения бегущей строки, может быть указан макросом в строке. Если не указан - используются глобальные настройки цвета бегущей строки
 bool     useSpecialBackColor = false;       // В текущей бегущей строке был задан цвет фона, на котором она должна отображаться
 uint32_t specialBackColor = 0x000000;       // Цвет фона отображения бегущей строки, может быть указан макросом в строке. Если не указан - наложение на текущий эффект
-int8_t   specialTextEffect = -1;            // Эффект, который нужно включить при начале отображения строки текста, может быть указан макросом в строке.
+int16_t   specialTextEffect = -1;            // Эффект, который нужно включить при начале отображения строки текста, может быть указан макросом в строке.
 int8_t   specialTextEffectParam = -1;       // Параметр для эффекта (см. выше). Например эффект MC_SDCARD имеет более 40 подэффектов. Номер подэффекта хранится в этой переменной, извлекается из макроса {E}
-int8_t   saveEffectBeforeText = -1;         // Если указан эффект на котором отображать строку, сохранить текущий эффект тут, чтобы по завершению строки восстановить его
+int16_t   saveEffectBeforeText = -1;         // Если указан эффект на котором отображать строку, сохранить текущий эффект тут, чтобы по завершению строки восстановить его
 int8_t   currentTextLineIdx = -1;           // Какая строка из массива строк показывается в текущий момент
 int8_t   nextTextLineIdx = -1;              // Какую следующую строку показывать, может быть указан макросом в строке. Если указан - интервал отображения игнорируется, строка показывается сразу
 bool     textHasDateTime = false;           // Строка содержит макрос отображения текущего времени - ее нужно пересчитывать каждый раз при отрисовке; Если макроса времени нет - рассчитать текст строки один раз на этапе инициализации
@@ -481,7 +492,7 @@ constexpr uint8_t STANDALONE_TEXT_LINES = 10;
 constexpr uint8_t STANDALONE_TEXT_LENGTH = 48;
 bool     randomStandaloneText = false;
 constexpr uint16_t STANDALONE_TEXT_CONFIG_ADDR = 25; // marker, enabled, source
-int8_t   standaloneReturnMode = -1;
+int16_t   standaloneReturnMode = -1;
 bool     standaloneText = false;            // Бегущая строка из списка эффектов
 bool     loadingTextFlag = false;           // Флаг инициализации показа строки в режиме MC_TEXT (показ IP адреса); для новой строки оверлейного текста используется специальный вызов prepareNextText() в custom.ino
 bool     showTextNow = false;               // флаг: что в настоящий момент нужно отображать оверлеем: true - оверлей бегущей строки; false - оверлей часов;
@@ -812,7 +823,7 @@ bool     isTurnedOff = false;               // Включен черный эк�
 bool     isNightClock = false;              // Включен режим ночных часов
 
 int8_t   specialModeId = -1;                // Номер текущего спецрежима
-int8_t   manualModeId = -1;                 // Номер текущего режима
+int16_t   manualModeId = -1;                 // Номер текущего режима
 
 bool     useRandomSequence = true;          // Флаг: случайный выбор режима
 bool     clockOverlayEnabled = false;        // Доступность оверлея часов поверх эффектов
@@ -857,7 +868,7 @@ uint32_t upTime = 0;                                      // время рабо
 
 // ---------------------------------------------------------------
 
-int8_t   thisMode = 0;                      // текущий режим - id
+int16_t   thisMode = 0;                      // текущий режим - id
 String   effect_name = "";                  // текущий режим - название
 
 // ---------------------------------------------------------------
@@ -1055,8 +1066,8 @@ int8_t     eeprom_backup = 0;                    // Флаг - backup настр
 
 bool       saveSpecialMode = specialMode;
 int8_t     saveSpecialModeId = specialModeId;
-uint8_t    saveMode;
-uint8_t    tmpSaveMode = 0;
+int16_t    saveMode;
+int16_t    tmpSaveMode = 0;
 uint8_t    resourcesMode = 0;
 bool       mandatoryStopText = false;
 

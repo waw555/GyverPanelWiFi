@@ -4644,8 +4644,13 @@ void draw() {
 #include "tetris_rain.h"
 #include "cars.h"
 #include "optical_effects.h"
+#include "window_effects.h"
 
 void processImportedEffect(uint8_t mode) {
+  if (isWindowEffect(mode)) {
+    renderWindowEffect(mode);
+    return;
+  }
   if (mode == MC_HOLO_TUNNEL || mode == MC_RUNNING_GHOST) {
     renderOpticalEffect(mode);
     return;

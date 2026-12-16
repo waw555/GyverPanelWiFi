@@ -624,7 +624,9 @@ void saveDefaults() {
 }
 
 // This effect has a separate record to keep the legacy EEPROM layout intact.
-static constexpr const char *extendedEffectPaths[] = {"/pyramid.cfg", "/tetris-rain.cfg", "/cars.cfg", "/holo-tunnel.cfg", "/running-ghost.cfg"};
+static constexpr const char *extendedEffectPaths[] = {"/pyramid.cfg", "/tetris-rain.cfg", "/cars.cfg", "/holo-tunnel.cfg", "/running-ghost.cfg",
+  "/window-eyes.cfg", "/window-eclipse.cfg", "/window-gates.cfg",
+  "/window-signal.cfg", "/window-heart.cfg", "/window-wave.cfg"};
 static_assert(sizeof(extendedEffectPaths) / sizeof(*extendedEffectPaths) == MAX_EFFECT - MC_PYRAMID_3D,
               "Every extended effect needs a settings file");
 static uint8_t extendedEffectSettings[MAX_EFFECT - MC_PYRAMID_3D][5];
@@ -1348,9 +1350,9 @@ void putAM1minute(uint8_t minute) {
   }
 }
 
-// The EEPROM byte stores positive selections through 128, then signed actions.
+// The EEPROM byte stores positive selections through 252, then signed actions.
 static int16_t decodeScheduleEffect(uint8_t value) {
-  return value == 128 ? 128 : int8_t(value);
+  return value >= 253 ? int16_t(value) - 256 : value;
 }
 
 int16_t getAM1effect() {
@@ -1555,12 +1557,12 @@ void putAM6effect(int16_t effect) {
   }
 }
 
-int8_t getCurrentManualMode() {
-  const int8_t effect = EEPROMread(29);
+int16_t getCurrentManualMode() {
+  const uint8_t effect = EEPROMread(29);
   return removedEffect(effect) ? MC_CLOCK : effect;
 }
 
-void putCurrentManualMode(int8_t mode) {
+void putCurrentManualMode(int16_t mode) {
   if (mode != getCurrentManualMode()) {
     EEPROMwrite(29, (uint8_t)mode);
   }

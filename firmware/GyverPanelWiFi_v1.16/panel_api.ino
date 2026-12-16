@@ -43,6 +43,7 @@ static int panelNumber(const char *key, int maximum) {
 }
 
 String panelEffectControl(uint8_t effect, bool second) {
+  if (isWindowEffect(effect)) return F("X");
   switch (effect) {
     case MC_BALL: return second ? F("X") : F("Размер кубика");
     case MC_RAINBOW: return second ? getParam2ForMode(effect) : String(F("Градиент"));

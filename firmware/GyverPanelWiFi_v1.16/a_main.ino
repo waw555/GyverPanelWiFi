@@ -440,7 +440,7 @@ void process() {
   }
 }
 
-String getEffectName(int8_t mode) {
+String getEffectName(int16_t mode) {
   String ef_name = "";
   switch (mode) {
     case MC_CLOCK:      
@@ -507,7 +507,7 @@ void parsing() {
   int32_t pntX, pntY, pntColor, pntIdx, idx;
   String  pictureLine;
   uint8_t alarmHourVal, alarmMinuteVal, b_tmp;
-  int8_t  tmp_eff;
+  int16_t  tmp_eff;
 
   // Программа передает изображение в матрицу по стороне с меньшей длиной, чтобы избежать переполнение буфера приема 
   // Если ширина матрицы больше чем ее высота - передача будет происходить по колонкам слева направо
@@ -1784,7 +1784,7 @@ void parsing() {
         else if (intData[1] == 3) nextMode();
         else if (intData[1] == 5) set_useRandomSequence(intData[2] == 1);
 
-        putCurrentManualMode(manualMode ? (int8_t)thisMode : -1);
+        putCurrentManualMode(manualMode ? thisMode : -1);
         
         if (manualMode) {
           putCurrentSpecMode(-1);
@@ -2514,7 +2514,7 @@ void sendStringData(String &str, eSources src) {
   }
 }
 
-String getStateValue(String &key, int8_t effect, JsonVariant* value = nullptr) {
+String getStateValue(String &key, int16_t effect, JsonVariant* value = nullptr) {
 
   // W:число     ширина матрицы
   // H:число     высота матрицы
@@ -3804,7 +3804,7 @@ String getStateString(String keys) {
   // например "Ночные часы" или "IP адрес". 
   // В этом случае в приложении эффект не будет найден - индекс в списке комбобокса
   // будет 0 и приложение на телефоне крашится. В этом случае отправляем параметры случайного эффекта, точно из списка.
-  int8_t tmp_eff = thisMode;
+  int16_t tmp_eff = thisMode;
   if (removedEffect(tmp_eff)) {
     do { tmp_eff = random8(MAX_EFFECT); } while (removedEffect(tmp_eff));
   }
@@ -4030,7 +4030,7 @@ void setSpecialMode(int8_t spc_mode) {
   #endif      
 
   String str;
-  int8_t tmp_eff = -1;
+  int16_t tmp_eff = -1;
   set_specialBrightness(globalBrightness);
   specialClock = getClockOverlayEnabled() && ((CLOCK_ORIENT == 0 && allowHorizontal) || (CLOCK_ORIENT == 1 && allowVertical)); 
 
@@ -4179,7 +4179,7 @@ void showCurrentIP(bool autoplay) {
 
 void setRandomMode() {
   
-  int8_t newMode;
+  int16_t newMode;
   uint8_t cnt = 0;
   
   #if (USE_SD == 1)  
@@ -4196,7 +4196,7 @@ void setRandomMode() {
   #endif
 
   // выборку делать только из эффектов, разрешенных к использованию
-  int8_t arr[MAX_EFFECT + 1];
+  int16_t arr[MAX_EFFECT + 1];
   for (uint8_t i=0; i<MAX_EFFECT; i++) {
     if (getEffectUsage(i)) {
       arr[cnt++] = i;
