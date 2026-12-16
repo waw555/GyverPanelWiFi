@@ -194,7 +194,7 @@ void set_temperature(int8_t value) {
 void set_thisMode(int16_t value) {
   if (thisMode == value) return;
   
-  bool valid = (value == -1) || (value == MC_LOADIMAGE) || (value == MC_DRAW) || (value >= 0 && value < MAX_EFFECT) || (value == MC_TEXT);
+  bool valid = (value == -1) || (value == MC_LOADIMAGE) || (value == MC_DRAW) || !removedEffect(value) || (value == MC_TEXT);
   if (!valid) return;
 
   valid = (value >= 0 && value < MAX_EFFECT);

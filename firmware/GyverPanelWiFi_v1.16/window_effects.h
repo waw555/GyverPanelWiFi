@@ -26,12 +26,8 @@ static void renderWindowEffect(uint8_t mode) {
   const float glanceX = (int(sin8(drift)) - 128) * (0.95f / 128);
   const float glanceY = (int(sin8(drift / 2 + 192)) - 128) * (0.85f / 128);
   const float blink = constrain(fabsf(float(cycle) - 3450.0f) / 160.0f, 0.12f, 1.0f);
-  const float eclipse = (sin8(elapsed / 33 + 64) / 255.0f) * radius * 2.15f;
   const float gate = triwave8(elapsed / 13) * cx / 255.0f;
   const uint8_t signalStage = min(3, int((elapsed % 2800) / 540) + 1);
-  const float pulse = 0.84f + 0.16f * max(0.0f, 1.0f - fabsf(float(cycle) - 210) / 190.0f)
-                      + 0.12f * max(0.0f, 1.0f - fabsf(float(cycle) - 610) / 160.0f);
-  const float waveTravel = float(elapsed % 3300) * (pWIDTH + 12) / 3300 - 4;
 
   FastLED.clear();
   for (int16_t y = 0; y < pHEIGHT; ++y) {
@@ -53,14 +49,6 @@ static void renderWindowEffect(uint8_t mode) {
           color = iris < 1.1f ? CRGB(4, 17, 26) : iris < 4.0f ? CRGB(20, 200, 190) : CRGB(180, 218, 210);
           break;
         }
-        case MC_WINDOW_ECLIPSE: {
-          const uint8_t disc = windowCoverage(sqrtf(dx * dx + dy * dy), radius);
-          const float shadowX = dx - eclipse;
-          const uint8_t shadow = windowCoverage(sqrtf(shadowX * shadowX + (dy - 0.4f) * (dy - 0.4f)), radius);
-          coverage = scale8_video(disc, 255 - shadow);
-          color = CRGB(247, 185, 78);
-          break;
-        }
         case MC_WINDOW_GATES: {
           coverage = windowCoverage(fabsf(fabsf(dx) - gate), 0.95f);
           color = dx < 0 ? CRGB(13, 184, 255) : CRGB(201, 49, 255);
@@ -77,25 +65,6 @@ static void renderWindowEffect(uint8_t mode) {
           }
           if (elapsed % 2800 > 2100) coverage = scale8_video(coverage, 98);
           color = CRGB(24, 231, 207);
-          break;
-        }
-        case MC_WINDOW_HEART: {
-          const float scale = radius * pulse;
-          const float nx = fabsf(dx) / scale, ny = dy / scale;
-          const float lobeX = nx - 0.47f, lobeY = ny - 0.32f;
-          const float circle = (0.52f - sqrtf(lobeX * lobeX + lobeY * lobeY)) * scale;
-          const float tip = min(-ny, 0.92f + ny - nx) * scale;
-          coverage = windowCoverage(0, max(circle, tip));
-          color = CRGB(255, 18, 54);
-          break;
-        }
-        case MC_WINDOW_WAVE: {
-          const float bend = (int(sin8(y * 17 + drift)) - 128) / 100.0f;
-          const float distance = x - waveTravel - bend;
-          const uint8_t front = windowCoverage(fabsf(distance), 1.4f);
-          const uint8_t following = windowCoverage(fabsf(distance + 4.0f), 1.25f);
-          coverage = max(front, following);
-          color = front >= following ? CRGB(20, 198, 250) : CRGB(198, 43, 251);
           break;
         }
         default: return;

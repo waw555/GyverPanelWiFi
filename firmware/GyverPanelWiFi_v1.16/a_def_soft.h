@@ -118,7 +118,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
   "Гравитационная линза,Неоновая волна,Спираль,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
   "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь,Машинки,Голографический тоннель,Бегущий призрак," \
-  "Глаза в окне,Луна и затмение,Световые ворота,Сигнал,Пульсирующее сердце,Волна через створки"
+  "Глаза в окне,,Световые ворота,Сигнал,,"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,Матрица,Шарики,Звездопад,Конфетти," \
@@ -287,7 +287,7 @@ constexpr uint8_t AIRCRAFT_AUTO = 8;
 #define MAX_EFFECT (MC_WINDOW_WAVE + 1)
 
 inline bool isWindowEffect(uint8_t effect) {
-  return effect >= MC_WINDOW_EYES && effect <= MC_WINDOW_WAVE;
+  return effect == MC_WINDOW_EYES || effect == MC_WINDOW_GATES || effect == MC_WINDOW_SIGNAL;
 }
 constexpr uint8_t DEMO_DEFAULTS_MARKER = 0x40; // Clock settings flags
 constexpr uint8_t FIREWORKS_SLOT_MARKER = 0x80;
@@ -319,7 +319,8 @@ constexpr uint16_t effectSettingsAddress(uint8_t effect) {
 void mapTwinkleRoutineRelease();
 
 inline bool removedEffect(int effect) {
-  return effect < 0 || effect >= MAX_EFFECT;
+  return effect < 0 || effect >= MAX_EFFECT || effect == MC_WINDOW_ECLIPSE ||
+         effect == MC_WINDOW_HEART || effect == MC_WINDOW_WAVE;
 }
 
 inline bool isImportedEffect(uint8_t effect) {
