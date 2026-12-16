@@ -58,7 +58,7 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 
 </div>
 <div id="gamesView" hidden>
-<section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option><option>Теннис</option></select><button id="startGame">Выбрать игру</button></div>
+<section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option><option>Теннис</option></select><button id="startGame">Выбрать игру</button><label><input id="gameDemoEnabled" type="checkbox" disabled> Демо режим</label></div>
 <div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
 </div>
 <div id="alarmView" hidden>
@@ -1185,6 +1185,22 @@ $('restartPanel').onclick=run(async()=>{
   }catch(error){button.disabled=false;throw error;}
 });
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});
+let gameDemoMask=null, gameDemoSaving=false;
+function showGameDemo(){
+  const checkbox=$('gameDemoEnabled');
+  checkbox.checked=Boolean(gameDemoMask&(1<<$('game').selectedIndex));
+  checkbox.disabled=gameDemoMask===null||gameDemoSaving;
+}
+$('game').onchange=showGameDemo;
+$('gameDemoEnabled').onchange=run(async()=>{
+  const game=$('game').selectedIndex, enabled=+$('gameDemoEnabled').checked;
+  gameDemoSaving=true;
+  $('gameDemoEnabled').disabled=true;
+  try{
+    gameDemoMask=(await write({action:'gameDemo',game,enabled})).mask;
+    $('message').textContent='Настройка демо игры сохранена.';
+  }finally{gameDemoSaving=false;showGameDemo();}
+});
 $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').selectedIndex});gameActive=true;$('message').textContent='Игра выбрана. Нажмите ОК или стрелку.'});
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
@@ -1236,6 +1252,12 @@ async function loadView(view){
         renderPreferences(p,effectNames);
         $('weatherSection').dataset.available=String('weather' in p);
         preferencesRendered=true;
+      });
+    }
+    if(view==='games'){
+      await load('Демо режим игр',async()=>{
+        gameDemoMask=(await request('game-demo')).mask;
+        showGameDemo();
       });
     }
     if(view==='settings'){

@@ -317,9 +317,10 @@ inline bool isNewPanelEffect(int effect) {
          effect == MC_NEON_TORUS;
 }
 
+constexpr uint8_t PANEL_GAME_MODES[] = {MC_MAZE, MC_SNAKE, MC_TETRIS, MC_ARKANOID, MC_TENNIS_DEMO};
+
 inline bool demoEffectAllowed(int effect) {
-  return !removedEffect(effect) && effect != MC_MAZE && effect != MC_SNAKE &&
-         effect != MC_TETRIS && effect != MC_ARKANOID && effect != MC_TENNIS_DEMO;
+  return !removedEffect(effect);
 }
 
 inline bool defaultEffectUsage(uint8_t effect) {

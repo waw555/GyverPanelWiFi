@@ -841,6 +841,16 @@ static bool panelSaveText() {
   return true;
 }
 
+static void panelGameDemo() {
+  StaticJsonDocument<64> doc;
+  uint8_t mask = 0;
+  for (uint8_t index = 0; index < sizeof(PANEL_GAME_MODES); ++index) {
+    if (getEffectUsage(PANEL_GAME_MODES[index])) mask |= 1 << index;
+  }
+  doc["mask"] = mask;
+  panelJson(doc);
+}
+
 static void panelWrite() {
   // A cross-origin browser request cannot add this header without a CORS grant.
   if (panelHttp.header("X-Panel-Control") != "1") {
@@ -1374,16 +1384,29 @@ static void panelWrite() {
     putMetaMatrixType(segmentLayout);
     panelRestart();
     return;
+  } else if (action == "gameDemo") {
+    const int game = panelNumber("game", sizeof(PANEL_GAME_MODES) - 1);
+    const int enabled = panelNumber("enabled", 1);
+    if (game < 0 || enabled < 0) {
+      panelError(400, "Недопустимая настройка демо игры");
+      return;
+    }
+    set_EffectUsage(PANEL_GAME_MODES[game], enabled);
+    if (!commitPanelSettings()) {
+      panelError(500, "Не удалось сохранить настройку демо игры");
+      return;
+    }
+    panelGameDemo();
+    return;
   } else if (action == "game") {
-    const int game = panelNumber("game", 4);
-    static const uint8_t modes[] = {MC_MAZE, MC_SNAKE, MC_TETRIS, MC_ARKANOID, MC_TENNIS_DEMO};
+    const int game = panelNumber("game", sizeof(PANEL_GAME_MODES) - 1);
     if (game < 0) {
       panelError(400, "Invalid game");
       return;
     }
     set_isTurnedOff(false);
     setManualModeTo(true);
-    setEffect(modes[game]);
+    setEffect(PANEL_GAME_MODES[game]);
     gameDemo = false;
     gamePaused = true;
   } else if (action == "key") {
@@ -1753,6 +1776,7 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/firmware", HTTP_POST, finishPanelFirmware, receivePanelFirmware);
   panelHttp.on("/api/v1/firmware-abort", HTTP_POST, abortPanelFirmware);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
+  panelHttp.on("/api/v1/game-demo", HTTP_GET, panelGameDemo);
   panelHttp.on("/api/v1/pins", HTTP_GET, panelPinsStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {
     panelHttp.send(200, "text/plain; charset=utf-8", String(EFFECT_LIST));

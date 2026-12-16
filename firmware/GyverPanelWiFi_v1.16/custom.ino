@@ -668,6 +668,8 @@ void nextModeHandler() {
   }
 
   set_thisMode(newMode);
+  gameDemo = true;
+  gamePaused = false;
   if (afterText) {
     standaloneText = false;
     randomStandaloneText = false;
@@ -733,6 +735,8 @@ void prevModeHandler() {
   }
   
   set_thisMode(newMode);
+  gameDemo = true;
+  gamePaused = false;
   if (afterText) {
     standaloneText = false;
     randomStandaloneText = false;
@@ -904,9 +908,7 @@ void checkIdleState() {
       if (
          (thisMode == MC_TEXT     && !fullTextFlag) ||   // Эффект "Бегущая строка" (показать IP адрес) не сменится на другой, пока вся строка не будет показана полностью
       // (showTextNow && !fullTextFlag)             ||   // Если нужно чтобы эффект не менялся, пока не пробежит вся строка оверлеем - раскомментировать эту строку
-         (thisMode == MC_MAZE     && !gameOverFlag) ||   // Лабиринт не меняем на другой эффект, пока игра не закончится (не выйдем из лабиринта)
       // (thisMode == MC_SNAKE    && !gameOverFlag) ||   // Змейка долгая игра - не нужно дожидаться окончания, можно прервать
-         (thisMode == MC_TETRIS   && !gameOverFlag) ||   // Тетрис не меняем на другой эффект, пока игра не закончится (стакан не переполнится)
       // (thisMode == MC_ARKANOID && !gameOverFlag) ||   // Арканоид долгая игра - не нужно дожидаться окончания, можно прервать
          (showTextNow && (specialTextEffect >= 0))       // Воспроизводится бегущая строка на фоне указанного эффекта
          #if (USE_SD == 1)
