@@ -94,7 +94,7 @@ void process() {
 
   // Если включен эффект с кодом большим кол-ва эффектов (но меньшим кода специальных эффектов) - 
   // выбрать случайный эффект, иначе будет отображаться черный экран или застывший предыдущий эффект
-  if (thisMode >= MAX_EFFECT && thisMode < SPECIAL_EFFECTS_START) {
+  if (thisMode >= MAX_EFFECT) {
     setRandomMode(); 
   }
 
@@ -3805,7 +3805,7 @@ String getStateString(String keys) {
   // В этом случае в приложении эффект не будет найден - индекс в списке комбобокса
   // будет 0 и приложение на телефоне крашится. В этом случае отправляем параметры случайного эффекта, точно из списка.
   int8_t tmp_eff = thisMode;
-  if (tmp_eff == MC_LOADIMAGE || tmp_eff >= SPECIAL_EFFECTS_START) {
+  if (removedEffect(tmp_eff)) {
     do { tmp_eff = random8(MAX_EFFECT); } while (removedEffect(tmp_eff));
   }
 
@@ -4133,8 +4133,8 @@ void resetModesExt() {
   #endif
 }
 
-void setEffect(uint8_t eff) {
-  if ((eff >= MAX_EFFECT && eff < SPECIAL_EFFECTS_START) || eff > INT8_MAX) return;
+void setEffect(int16_t eff) {
+  if (eff != MC_TEXT && removedEffect(eff)) return;
   resetModes();
   
   if (eff == MC_TEXT)
@@ -4179,7 +4179,8 @@ void showCurrentIP(bool autoplay) {
 
 void setRandomMode() {
   
-  uint8_t newMode, cnt = 0;
+  int8_t newMode;
+  uint8_t cnt = 0;
   
   #if (USE_SD == 1)  
   // На SD карте содержится более 40 эффектов плюсом к 40 эффектам, заданных в прошивке
@@ -4195,7 +4196,7 @@ void setRandomMode() {
   #endif
 
   // выборку делать только из эффектов, разрешенных к использованию
-  uint8_t arr[MAX_EFFECT + 1];
+  int8_t arr[MAX_EFFECT + 1];
   for (uint8_t i=0; i<MAX_EFFECT; i++) {
     if (getEffectUsage(i)) {
       arr[cnt++] = i;

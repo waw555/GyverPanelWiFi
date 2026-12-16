@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.71")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.72")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -512,7 +512,7 @@ void setup() {
     set_isNightClock(spc_mode == 8);
   } else {
     set_thisMode(getCurrentManualMode());
-    if (thisMode < 0 || thisMode == MC_TEXT || thisMode >= SPECIAL_EFFECTS_START) {
+    if (removedEffect(thisMode)) {
       setRandomMode();
     } else {
       setEffect(thisMode);        

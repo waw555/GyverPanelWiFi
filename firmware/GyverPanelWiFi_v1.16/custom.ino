@@ -65,7 +65,7 @@ void doEffectWithOverlay(uint8_t aMode) {
   }
 
   // Оверлей нужен для всех эффектов, иначе при малой скорости эффекта и большой скорости часов поверх эффекта буквы-цифры "смазываются"
-  bool textOvEn  = ((textOverlayEnabled && (getEffectTextOverlayUsage(aMode))) || ignoreTextOverlaySettingforEffect) && !isTurnedOff && !isNightClock && thisMode < MAX_EFFECT && thisMode != MC_CLOCK;
+  bool textOvEn  = ((textOverlayEnabled && (getEffectTextOverlayUsage(aMode))) || ignoreTextOverlaySettingforEffect) && !isTurnedOff && !isNightClock && !removedEffect(thisMode) && thisMode != MC_CLOCK;
   bool clockOvEn = clockOverlayEnabled && getEffectClockOverlayUsage(aMode) && thisMode != MC_CLOCK && thisMode != MC_DRAW && thisMode != MC_LOADIMAGE;
   bool needStopText = false;
   String out;
@@ -202,7 +202,7 @@ void doEffectWithOverlay(uint8_t aMode) {
   // Нужно сохранять оверлей эффекта до отрисовки часов или бегущей строки поверх эффекта?
   bool needOverlay  = 
        (aMode == MC_CLOCK) ||                                                         // Если включен режим "Часы" (ночные часы)
-       (aMode == MC_TEXT) ||                                                          // Если включен режим "Бегущая строка" (show IP address)       
+       (aMode == uint8_t(MC_TEXT)) ||                                                          // Если включен режим "Бегущая строка" (show IP address)
       (!showTextNow && clockOvEn) || 
        (showTextNow && textOvEn);
     
@@ -262,7 +262,7 @@ void doEffectWithOverlay(uint8_t aMode) {
   checkCalendarState();
   
   // Если время инициализировали и пришло время его показать - нарисовать часы поверх эффекта
-  if (init_time && ((clockOvEn && !showTextNow && aMode != MC_TEXT && thisMode != MC_DRAW && thisMode != MC_LOADIMAGE) || aMode == MC_CLOCK)) {    
+  if (init_time && ((clockOvEn && !showTextNow && aMode != uint8_t(MC_TEXT) && thisMode != MC_DRAW && thisMode != MC_LOADIMAGE) || aMode == MC_CLOCK)) {
     overlayDelayed = needOverlay;
     setOverlayColors();
     if (needOverlay) {
@@ -338,7 +338,7 @@ void doEffectWithOverlay(uint8_t aMode) {
       #endif
     }
     
-  } else if (showTextNow && aMode != MC_CLOCK && aMode != MC_TEXT) {   // MC_CLOCK - ночные/дневные часы; MC_TEXT - показ IP адреса - всё на черном фоне
+  } else if (showTextNow && aMode != MC_CLOCK && aMode != uint8_t(MC_TEXT)) {   // MC_CLOCK - ночные/дневные часы; MC_TEXT - показ IP адреса - всё на черном фоне
     // Нарисовать оверлеем текст бегущей строки
     // Нарисовать текст в текущей позиции
     overlayDelayed = needOverlay;
@@ -443,7 +443,7 @@ void processEffect(uint8_t aMode) {
     case MC_ARROWS:              arrowsRoutine(); break;
     case MC_WEATHER:             weatherRoutine(); break;
     case MC_LIFE:                lifeRoutine(); break;
-    case MC_TEXT:                runningText(); break;
+    case uint8_t(MC_TEXT):                runningText(); break;
     case MC_CLOCK:               clockRoutine(); break;
     case MC_DAWN_ALARM:          dawnProcedure(); break;
     case MC_PATTERNS:            patternRoutine(); break;
@@ -545,7 +545,7 @@ void releaseEffectResources(uint8_t aMode) {
     case MC_ARROWS:              break;
     case MC_WEATHER:             break;
     case MC_LIFE:                lifeRoutineRelease(); break;
-    case MC_TEXT:                break;
+    case uint8_t(MC_TEXT):                break;
     case MC_CLOCK:               break;
     case MC_DAWN_ALARM:          break;
     case MC_PATTERNS:            break;
@@ -628,7 +628,7 @@ void nextModeHandler() {
   uint8_t aCnt = 0;
   const bool afterText = thisMode == MC_TEXT && standaloneText;
   const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
-  int8_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : -1;
+  int16_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : -1;
 
   while (aCnt < MAX_EFFECT) {
     // Берем следующий режим по циклу режимов
@@ -694,7 +694,7 @@ void prevModeHandler() {
   uint8_t aCnt = 0;
   const bool afterText = thisMode == MC_TEXT && standaloneText;
   const int8_t curMode = afterText ? standaloneReturnMode : thisMode;
-  int8_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : MAX_EFFECT;
+  int16_t newMode = curMode >= 0 && curMode < MAX_EFFECT ? curMode : MAX_EFFECT;
 
   while (aCnt < MAX_EFFECT) {
     // Берем предыдущий режим по циклу режимов
@@ -757,7 +757,8 @@ void setTimersForMode(uint8_t aMode) {
     effectTimer.setInterval(max(100, int(getEffectSpeedValue(aMode))));
   } else if (aMode == MC_MATRIX_LEGACY) {
     effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 33, 180));
-  } else if (aMode == MC_NEON_WAVE || aMode == MC_ANALYZER || aMode == MC_CARS) {
+  } else if (aMode == MC_NEON_WAVE || aMode == MC_ANALYZER || aMode == MC_CARS ||
+             aMode == MC_HOLO_TUNNEL || aMode == MC_RUNNING_GHOST) {
     effectTimer.setInterval(25);
   } else if (aMode == MC_RAINBOW) {
     const uint8_t speed = getEffectSpeedValue(aMode);
@@ -778,7 +779,7 @@ void setTimersForMode(uint8_t aMode) {
     const bool internalSpeed = aMode == MC_CARDIOGRAM_LEGACY || aMode == MC_CIRCUS_MARQUEE || aMode == MC_PALETTE_BEAT ||
         aMode == MC_MATRIX_SWIRLING || (aMode >= MC_GENERATIVE_FIRST && aMode <= MC_CARDIOGRAM_SWEEP);
     effectTimer.setInterval(internalSpeed ? interval : max(6, int(interval * (40 + speed) / (40 + D_EFFECT_SPEED))));
-  } else if (!(aMode == MC_TEXT || aMode == MC_CLOCK)) {
+  } else if (!(aMode == uint8_t(MC_TEXT) || aMode == MC_CLOCK)) {
     uint8_t efSpeed = getEffectSpeedValue(aMode);
     if (efSpeed == 0) efSpeed = 1;
     // Эти режимы смотрятся (работают) только на максимальной скорости;

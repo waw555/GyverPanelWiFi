@@ -65,7 +65,8 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_CHRISTMAS_TREE: return second ? F("Оттенок гирлянды") : F("Плотность огоньков");
     case MC_TENNIS_DEMO: return second ? F("Оттенок ракеток") : F("Размер ракеток");
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
-    case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: case MC_CARS: return F("X");
+    case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: case MC_CARS:
+    case MC_HOLO_TUNNEL: case MC_RUNNING_GHOST: return F("X");
     case MC_TETRIS_RAIN: return second ? F("L>0>Случайная (3–6),3 пикселя,4 пикселя,5 пикселей,6 пикселей") : F("Высота слоя");
     case MC_PYRAMID_3D: return second ? F("Оттенок граней") : F("Размер пирамиды");
     case MC_CUBE_3D: case MC_NEON_WAVE: return F("X");
@@ -765,7 +766,7 @@ static int panelSaveSchedule() {
     long time, effect;
     if (!panelInteger(panelHttp.arg(key + "Time"), time) || time < 0 || time >= 1440 ||
         !panelScheduleEffect(key + "Effect", effect)) return 400;
-    slots[i] = {uint8_t(time / 60), uint8_t(time % 60), int8_t(effect)};
+    slots[i] = {uint8_t(time / 60), uint8_t(time % 60), int16_t(effect)};
   }
   if (!saveExtraSchedule(slots + 4)) return 500;
   set_dawn_effect_id(sunrise);

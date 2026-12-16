@@ -624,7 +624,7 @@ void saveDefaults() {
 }
 
 // This effect has a separate record to keep the legacy EEPROM layout intact.
-static constexpr const char *extendedEffectPaths[] = {"/pyramid.cfg", "/tetris-rain.cfg", "/cars.cfg"};
+static constexpr const char *extendedEffectPaths[] = {"/pyramid.cfg", "/tetris-rain.cfg", "/cars.cfg", "/holo-tunnel.cfg", "/running-ghost.cfg"};
 static_assert(sizeof(extendedEffectPaths) / sizeof(*extendedEffectPaths) == MAX_EFFECT - MC_PYRAMID_3D,
               "Every extended effect needs a settings file");
 static uint8_t extendedEffectSettings[MAX_EFFECT - MC_PYRAMID_3D][5];
@@ -1318,7 +1318,7 @@ void putNtpServer(String server) {
   }
 }
 
-void putAM1params(uint8_t hour, uint8_t minute, int8_t effect) { 
+void putAM1params(uint8_t hour, uint8_t minute, int16_t effect) {
   putAM1hour(hour);
   putAM1minute(minute);
   putAM1effect(effect);
@@ -1348,19 +1348,24 @@ void putAM1minute(uint8_t minute) {
   }
 }
 
-int8_t getAM1effect() {
-  int8_t value = (int8_t)EEPROMread(35);
+// The EEPROM byte stores positive selections through 128, then signed actions.
+static int16_t decodeScheduleEffect(uint8_t value) {
+  return value == 128 ? 128 : int8_t(value);
+}
+
+int16_t getAM1effect() {
+  int16_t value = decodeScheduleEffect(EEPROMread(35));
   if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
-void putAM1effect(int8_t effect) {
+void putAM1effect(int16_t effect) {
   if (effect != getAM1effect()) {
     EEPROMwrite(35, (uint8_t)effect);
   }
 }
 
-void putAM2params(uint8_t hour, uint8_t minute, int8_t effect) { 
+void putAM2params(uint8_t hour, uint8_t minute, int16_t effect) {
   putAM2hour(hour);
   putAM2minute(minute);
   putAM2effect(effect);
@@ -1390,19 +1395,19 @@ void putAM2minute(uint8_t minute) {
   }
 }
 
-int8_t getAM2effect() {
-  int8_t value = (int8_t)EEPROMread(38);
+int16_t getAM2effect() {
+  int16_t value = decodeScheduleEffect(EEPROMread(38));
   if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
-void putAM2effect(int8_t effect) {
+void putAM2effect(int16_t effect) {
   if (effect != getAM2effect()) {
     EEPROMwrite(38, (uint8_t)effect);
   }
 }
 
-void putAM3params(uint8_t hour, uint8_t minute, int8_t effect) { 
+void putAM3params(uint8_t hour, uint8_t minute, int16_t effect) {
   putAM3hour(hour);
   putAM3minute(minute);
   putAM3effect(effect);
@@ -1432,19 +1437,19 @@ void putAM3minute(uint8_t minute) {
   }
 }
 
-int8_t getAM3effect() {
-  int8_t value = (int8_t)EEPROMread(163);
+int16_t getAM3effect() {
+  int16_t value = decodeScheduleEffect(EEPROMread(163));
   if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
-void putAM3effect(int8_t effect) {
+void putAM3effect(int16_t effect) {
   if (effect != getAM3effect()) {
     EEPROMwrite(163, (uint8_t)effect);
   }
 }
 
-void putAM4params(uint8_t hour, uint8_t minute, int8_t effect) { 
+void putAM4params(uint8_t hour, uint8_t minute, int16_t effect) {
   putAM4hour(hour);
   putAM4minute(minute);
   putAM4effect(effect);
@@ -1480,7 +1485,7 @@ void loadExtraSchedule() {
   if (!file || file.size() != sizeof(data) || file.read(data, sizeof(data)) != sizeof(data) || data[0] != 1) return;
   for (uint8_t i = 0; i < EXTRA_SCHEDULE_SLOTS; ++i) {
     const uint8_t *entry = data + 1 + i * 3;
-    const int8_t effect = entry[2];
+    const int16_t effect = decodeScheduleEffect(entry[2]);
     if (entry[0] < 24 && entry[1] < 60 && effect >= -3 &&
         (effect <= 0 || !removedEffect(effect - 1))) {
       extraSchedule[i] = {entry[0], entry[1], effect};
@@ -1514,37 +1519,37 @@ bool saveExtraSchedule(const ScheduleSlot *slots) {
   return true;
 }
 
-int8_t getAM4effect() {
-  int8_t value = (int8_t)EEPROMread(166);
+int16_t getAM4effect() {
+  int16_t value = decodeScheduleEffect(EEPROMread(166));
   if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
-void putAM4effect(int8_t effect) {
+void putAM4effect(int16_t effect) {
   if (effect != getAM4effect()) {
     EEPROMwrite(166, (uint8_t)effect);
   }
 }
 
-int8_t getAM5effect() {
-  int8_t value = (int8_t)EEPROMread(243);
+int16_t getAM5effect() {
+  int16_t value = decodeScheduleEffect(EEPROMread(243));
   if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
-void putAM5effect(int8_t effect) {
+void putAM5effect(int16_t effect) {
   if (effect != getAM5effect()) {
     EEPROMwrite(243, (uint8_t)effect);
   }
 }
 
-int8_t getAM6effect() {
-  int8_t value = (int8_t)EEPROMread(248);
+int16_t getAM6effect() {
+  int16_t value = decodeScheduleEffect(EEPROMread(248));
   if (value < -3 || (value > 0 && removedEffect(value - 1))) value = -3;
   return value;
 }
 
-void putAM6effect(int8_t effect) {
+void putAM6effect(int16_t effect) {
   if (effect != getAM6effect()) {
     EEPROMwrite(248, (uint8_t)effect);
   }

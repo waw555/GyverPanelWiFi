@@ -117,7 +117,7 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
   "Цветная волна,Волна Aurora,Кардиограмма," \
   "Гравитационная линза,Неоновая волна,Спираль,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
-  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь,Машинки"
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь,Машинки,Голографический тоннель,Бегущий призрак"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,Матрица,Шарики,Звездопад,Конфетти," \
@@ -275,7 +275,9 @@ constexpr uint8_t AIRCRAFT_AUTO = 8;
 #define MC_PYRAMID_3D (MC_FIREWORKS_GLITTER + 1)
 #define MC_TETRIS_RAIN (MC_PYRAMID_3D + 1)
 #define MC_CARS (MC_TETRIS_RAIN + 1)
-#define MAX_EFFECT (MC_CARS + 1)
+#define MC_HOLO_TUNNEL (MC_CARS + 1)
+#define MC_RUNNING_GHOST (MC_HOLO_TUNNEL + 1)
+#define MAX_EFFECT (MC_RUNNING_GHOST + 1)
 constexpr uint8_t DEMO_DEFAULTS_MARKER = 0x40; // Clock settings flags
 constexpr uint8_t FIREWORKS_SLOT_MARKER = 0x80;
 constexpr uint8_t FIREWORKS_MIN_TENTHS = 2, FIREWORKS_MAX_TENTHS = 80;
@@ -333,19 +335,11 @@ inline bool defaultEffectUsage(uint8_t effect) {
 }
 
 #define MAX_SPEC_EFFECT         11         // количество эффектов быстрого доступа определенных в прошивке -> 0..10
-#if USE_SD == 1
-#define SPECIAL_EFFECTS_START  126
+// Keep service modes outside the selectable effects without renumbering saved presets.
+#define MC_TEXT                (-4)
 #define MC_LOADIMAGE           (-2)
-#define MC_TEXT                127
-#else
-#define SPECIAL_EFFECTS_START  125         // Некоторые специальные "служебные" эффекты имеют код >= SPECIAL_EFFECTS_START
-
-                                           // Внимание !!! - для идентификатора режима используется тип int8_t (-128..127, нужно значение -1), поэтому код режима не может быть больше 127 !!!
-#define MC_LOADIMAGE           127         // Режим загрузки изображения с телефона
-#define MC_TEXT                125         // Режим бегущей строки
-#endif
-#define MC_DRAW                126         // Режим рисования картинки на телефоне
-static_assert(MAX_EFFECT <= SPECIAL_EFFECTS_START, "Effect IDs overlap special modes");
+#define MC_DRAW                (-3)
+static_assert(MAX_EFFECT <= INT8_MAX + 1, "Effect IDs overlap special modes");
 // ---------------------------------
 
 // *************************************************************************
@@ -709,20 +703,20 @@ uint32_t fade_time;                         // Для плавного изме�
 bool     AM1_running = false;               // Режим 1 по времени - работает
 uint8_t  AM1_hour = 0;                      // Режим 1 по времени - часы
 uint8_t  AM1_minute = 0;                    // Режим 1 по времени - минуты
-int8_t   AM1_effect_id = -3;                // Режим 1 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
+int16_t   AM1_effect_id = -3;                // Режим 1 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
 bool     AM2_running = false;               // Режим 2 по времени - работает
 uint8_t  AM2_hour = 0;                      // Режим 2 по времени - часы
 uint8_t  AM2_minute = 0;                    // Режим 2 по времени - минуты
-int8_t   AM2_effect_id = -3;                // Режим 2 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
+int16_t   AM2_effect_id = -3;                // Режим 2 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
 bool     AM3_running = false;               // Режим 3 по времени - работает
 uint8_t  AM3_hour = 0;                      // Режим 3 по времени - часы
 uint8_t  AM3_minute = 0;                    // Режим 3 по времени - минуты
-int8_t   AM3_effect_id = -3;                // Режим 3 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
+int16_t   AM3_effect_id = -3;                // Режим 3 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
 constexpr uint8_t EXTRA_SCHEDULE_SLOTS = 4;
 constexpr uint8_t WEB_SCHEDULE_SLOTS = 4 + EXTRA_SCHEDULE_SLOTS;
 struct ScheduleSlot {
   uint8_t hour, minute;
-  int8_t effect;
+  int16_t effect;
 };
 ScheduleSlot extraSchedule[EXTRA_SCHEDULE_SLOTS] = {
   {0, 0, -3}, {0, 0, -3}, {0, 0, -3}, {0, 0, -3}
@@ -730,15 +724,15 @@ ScheduleSlot extraSchedule[EXTRA_SCHEDULE_SLOTS] = {
 bool     AM4_running = false;               // Режим 4 по времени - работает
 uint8_t  AM4_hour = 0;                      // Режим 4 по времени - часы
 uint8_t  AM4_minute = 0;                    // Режим 4 по времени - минуты
-int8_t   AM4_effect_id = -3;                // Режим 4 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
+int16_t   AM4_effect_id = -3;                // Режим 4 по времени - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
 bool     dawn_running = false;              // Режим по времени "Рассвет" - работает
 uint8_t  dawn_hour = 0;                     // Режим по времени "Рассвет" - часы
 uint8_t  dawn_minute = 0;                   // Режим по времени "Рассвет" - минуты
-int8_t   dawn_effect_id = -3;               // Режим по времени "Рассвет" - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
+int16_t   dawn_effect_id = -3;               // Режим по времени "Рассвет" - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
 bool     dusk_running = false;              // Режим по времени "Закат" - работает
 uint8_t  dusk_hour = 0;                     // Режим по времени "Закат" - часы
 uint8_t  dusk_minute = 0;                   // Режим по времени "Закат" - минуты
-int8_t   dusk_effect_id = -3;               // Режим по времени "Закат" - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
+int16_t   dusk_effect_id = -3;               // Режим по времени "Закат" - ID эффекта или -3 - выключено (не используется); -2 - выключить матрицу (черный экран); -1 - ночные часы, 0 - случайный, 1 и далее - эффект EFFECT_LIST
 
 // ************************* РАБОТА С SD КАРТОЙ *************************
 

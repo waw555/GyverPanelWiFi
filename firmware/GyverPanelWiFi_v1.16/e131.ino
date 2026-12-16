@@ -283,7 +283,7 @@ static void applyE131PanelState(const uint8_t *state, uint16_t count) {
       state[14] > 1 || state[18] > 1) return;
   const uint8_t mode = state[4], special = state[15];
   if (special != 255 && special >= MAX_SPEC_EFFECT) return;
-  const bool text = mode == MC_TEXT && state[18];
+  const bool text = state[18] != 0;
   const char *input = reinterpret_cast<const char *>(state + textOffset);
   if (text) {
     const uint16_t available = min(maxTextBytes + 1, int(count - textOffset));
@@ -555,7 +555,7 @@ void pollE131PanelState() {
   const bool text = thisMode == MC_TEXT && standaloneText;
   const CRGB color(globalColor);
   const uint8_t state[] = {
-    mode,
+    text ? uint8_t(USE_SD ? 127 : 125) : mode,
     ordinary ? effectSpeed[mode] : uint8_t(0),
     ordinary ? effectContrast[mode] : uint8_t(0),
     ordinary ? effectScaleParam[mode] : uint8_t(0),

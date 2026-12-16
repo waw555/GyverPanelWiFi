@@ -4,7 +4,7 @@
 
 // Loaded after the sketch's declarations in the simulator build.
 int16_t getPixelNumber(int8_t x, int8_t y);
-void setEffect(uint8_t effect);
+void setEffect(int16_t effect);
 void setManualModeTo(bool enabled);
 void set_isTurnedOff(bool enabled);
 void setCurrentTime(uint8_t hour, uint8_t minute, uint8_t second, uint8_t day, uint8_t month, uint16_t year);

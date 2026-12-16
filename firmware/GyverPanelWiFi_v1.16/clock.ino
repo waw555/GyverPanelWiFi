@@ -1490,7 +1490,7 @@ void checkExtraScheduleTime() {
 void SetAutoMode(uint8_t amode) {
 
   uint8_t   AM_hour, AM_minute;
-  int8_t AM_effect_id;
+  int16_t AM_effect_id;
   switch(amode) {
     case 1:  AM_hour = AM1_hour;  AM_minute = AM1_minute;  AM_effect_id = AM1_effect_id;  break;
     case 2:  AM_hour = AM2_hour;  AM_minute = AM2_minute;  AM_effect_id = AM2_effect_id;  break;
@@ -1518,7 +1518,7 @@ void SetAutoMode(uint8_t amode) {
     
   text += mode_name + F(" [") + padNum(AM_hour,2) + ":" + padNum(AM_minute,2) + F("] - ");
 
-  int8_t ef = AM_effect_id;
+  int16_t ef = AM_effect_id;
 
   //ef: -3 - нет действия; 
   //    -2 - выключить панель (черный экран); 

@@ -194,7 +194,7 @@ void set_temperature(int8_t value) {
 void set_thisMode(int8_t value) {
   if (thisMode == value) return;
   
-  bool valid = (value == -1) || (value == MC_LOADIMAGE) || (value >= 0 && value < MAX_EFFECT) || (value >= SPECIAL_EFFECTS_START);
+  bool valid = (value == -1) || (value == MC_LOADIMAGE) || (value == MC_DRAW) || (value >= 0 && value < MAX_EFFECT) || (value == MC_TEXT);
   if (!valid) return;
 
   valid = (value >= 0 && value < MAX_EFFECT);
@@ -700,7 +700,7 @@ void set_AM1_minute(uint8_t value) {
 }
 
 // AM1A AM1_effect_id
-void set_AM1_effect_id(int8_t value) {
+void set_AM1_effect_id(int16_t value) {
   if (AM1_effect_id == value) return;
   putAM1effect(value);
   AM1_effect_id = getAM1effect();  
@@ -724,7 +724,7 @@ void set_AM2_minute(uint8_t value) {
 }
 
 // AM2A AM2_effect_id
-void set_AM2_effect_id(int8_t value) {
+void set_AM2_effect_id(int16_t value) {
   if (AM2_effect_id == value) return;
   putAM2effect(value);
   AM2_effect_id = getAM2effect();
@@ -748,7 +748,7 @@ void set_AM3_minute(uint8_t value) {
 }
 
 // AM3A AM3_effect_id
-void set_AM3_effect_id(int8_t value) {
+void set_AM3_effect_id(int16_t value) {
   if (AM3_effect_id == value) return;
   putAM3effect(value);
   AM3_effect_id = getAM3effect();
@@ -772,7 +772,7 @@ void set_AM4_minute(uint8_t value) {
 }
 
 // AM4A AM4_effect_id
-void set_AM4_effect_id(int8_t value) {
+void set_AM4_effect_id(int16_t value) {
   if (AM4_effect_id == value) return;
   putAM4effect(value);
   AM4_effect_id = getAM4effect();
@@ -780,7 +780,7 @@ void set_AM4_effect_id(int8_t value) {
 }
 
 // AM5A dawn_effect_id
-void set_dawn_effect_id(int8_t value) {
+void set_dawn_effect_id(int16_t value) {
   if (dawn_effect_id == value) return;
   putAM5effect(value);
   dawn_effect_id = getAM5effect();
@@ -788,7 +788,7 @@ void set_dawn_effect_id(int8_t value) {
 }
 
 // AM6A dusk_effect_id
-void set_dusk_effect_id(int8_t value) {
+void set_dusk_effect_id(int16_t value) {
   if (dusk_effect_id == value) return;
   putAM6effect(value);
   dusk_effect_id = getAM6effect();
