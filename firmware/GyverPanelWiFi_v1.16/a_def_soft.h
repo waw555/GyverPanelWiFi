@@ -316,6 +316,11 @@ inline bool isNewPanelEffect(int effect) {
          effect == MC_NEON_TORUS;
 }
 
+inline bool demoEffectAllowed(int effect) {
+  return !removedEffect(effect) && effect != MC_MAZE && effect != MC_SNAKE &&
+         effect != MC_TETRIS && effect != MC_ARKANOID && effect != MC_TENNIS_DEMO;
+}
+
 inline bool defaultEffectUsage(uint8_t effect) {
   switch (effect) {
     case MC_SNOW: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE:

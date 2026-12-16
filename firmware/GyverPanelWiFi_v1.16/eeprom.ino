@@ -830,14 +830,14 @@ void putEffectParams(uint8_t effect, uint8_t spd, bool use, bool use_text_overla
 }
 
 bool getEffectUsage(uint8_t effect) {
-  if (!defaultEffectUsage(effect)) return false;
+  if (!demoEffectAllowed(effect)) return false;
   uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
   return (value & 0x01) != 0;                                  // b0 - использовать эффект в демо-режиме
 }
 
 void putEffectUsage(uint8_t effect, bool use) {
   uint8_t value = EEPROMread(effectSettingsAddress(effect) + 1);
-  uint8_t new_value = use && defaultEffectUsage(effect) ? (value | 0x01) : (value & ~0x01);
+  uint8_t new_value = use && demoEffectAllowed(effect) ? (value | 0x01) : (value & ~0x01);
   if (value != new_value) {
     EEPROMwrite(effectSettingsAddress(effect) + 1, new_value);      // b0 - использовать эффект в демо-режиме
   }

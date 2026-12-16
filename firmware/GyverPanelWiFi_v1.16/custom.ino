@@ -879,6 +879,7 @@ void checkIdleState() {
 
 #if (SMOOTH_CHANGE == 1)
   modeFader();
+  if (fadeMode != 4) return;
 #endif
   
   if (thisMode == MC_TEXT && standaloneText && !specialMode) {
@@ -891,7 +892,8 @@ void checkIdleState() {
   //if ((ms - autoplayTimer > autoplayTime) && !(manualMode || e131_wait_command)) {    // таймер смены режима
     if (((ms - autoplayTimer > autoplayTime) // таймер смены режима
            // при окончании игры не начинать ее снова
-           || gameOverFlag && !repeat_play 
+           || (gameOverFlag && !repeat_play &&
+               (thisMode == MC_MAZE || thisMode == MC_SNAKE || thisMode == MC_TETRIS || thisMode == MC_ARKANOID))
            #if (USE_SD == 1)
            // если файл с SD-карты проигрался до конца - сменить эффект
            || (thisMode == MC_SDCARD && play_file_finished)

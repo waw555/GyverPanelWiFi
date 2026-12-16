@@ -8,7 +8,7 @@ struct TetrisRainCell { uint8_t x, y; };
 struct TetrisRainBall {
   int32_t y;
   int16_t velocity;
-  uint8_t x, color, bounces;
+  uint8_t x, color, bounces, gravity;
 };
 
 static uint8_t tetrisRainPile[TETRIS_RAIN_MAX_ROWS][UINT8_MAX];
@@ -76,60 +76,72 @@ static CRGB tetrisRainColor(uint8_t index) {
 
 static void renderTetrisRain() {
   constexpr uint8_t flashFrames = 20;
+  if (!pWIDTH || pHEIGHT < 3) return;
   // Leave one row of headroom on short panels.
   const uint8_t rows = min(tetrisRainRows(getEffectScaleParamValue(MC_TETRIS_RAIN)), uint8_t(pHEIGHT - 1));
-  if (!pWIDTH || pHEIGHT < 2) return;
 
-  static uint8_t flashCount, flashAge, nextBall;
+  static uint8_t flashAge, nextBall;
+  static uint16_t sweep;
+  static bool flashing;
   static bool preferRight;
   if (loadingFlag) {
     loadingFlag = false;
     memset(tetrisRainPile, 0, sizeof(tetrisRainPile));
     memset(tetrisRainBalls, 0, sizeof(tetrisRainBalls));
-    flashCount = flashAge = nextBall = 0;
+    flashAge = nextBall = sweep = 0;
+    flashing = false;
     preferRight = false;
   }
 
-  if (flashCount && ++flashAge >= flashFrames) {
-    for (uint8_t i = 0; i < flashCount; ++i) {
-      const auto &cell = tetrisRainFlash[i];
-      tetrisRainPile[cell.y][cell.x] = 0;
-    }
-    flashCount = 0;
+  bool changed = false;
+  if (sweep && ++sweep > pWIDTH) {
+    memmove(tetrisRainPile[0], tetrisRainPile[2], (rows - 2) * sizeof(tetrisRainPile[0]));
+    memset(tetrisRainPile[rows - 2], 0, 2 * sizeof(tetrisRainPile[0]));
+    sweep = 0;
+    changed = true;
   }
-  if (!flashCount) {
+  if (flashing && ++flashAge >= flashFrames) {
+    for (const auto &cell : tetrisRainFlash) tetrisRainPile[cell.y][cell.x] = 0;
+    flashing = false;
+    changed = true;
+  }
+  if (!flashing && !sweep) {
     preferRight = !preferRight;
-    bool changed = settleTetrisRain(rows, preferRight);
-    bool airborne = false;
-    for (auto &ball : tetrisRainBalls) {
-      if (!ball.color) continue;
-      const uint8_t height = tetrisRainTop(ball.x, rows);
-      const int32_t floor = int32_t(height) * 256;
-      ball.y += ball.velocity;
-      ball.velocity -= 30;
-      if (ball.y <= floor && ball.velocity < 0) {
-        if (height < rows && ball.bounces != 0) {
-          ball.y = floor;
-          ball.velocity = max(55, min(155, -ball.velocity / 3));
-          --ball.bounces;
-        } else {
-          if (height < rows) {
-            tetrisRainPile[height][ball.x] = ball.color;
-            changed = true;
-          }
-          ball.color = 0;
+    changed |= settleTetrisRain(rows, preferRight);
+  }
+
+  bool airborne = false;
+  for (auto &ball : tetrisRainBalls) {
+    if (!ball.color) continue;
+    const uint8_t height = tetrisRainTop(ball.x, rows);
+    const int32_t floor = int32_t(height) * 256;
+    ball.y += ball.velocity;
+    ball.velocity -= ball.gravity;
+    if (ball.y <= floor && ball.velocity < 0) {
+      if (height < rows && ball.bounces != 0) {
+        ball.y = floor;
+        ball.velocity = max(55, min(155, -ball.velocity / 3));
+        --ball.bounces;
+      } else {
+        if (height < rows) {
+          tetrisRainPile[height][ball.x] = ball.color;
+          changed = true;
         }
+        ball.color = 0;
       }
-      airborne |= ball.color != 0;
     }
+    airborne |= ball.color != 0;
+  }
+  if (!flashing && !sweep) {
     if (changed && findTetrisRainPiece(rows)) {
-      flashCount = 4;
+      flashing = true;
       flashAge = 0;
     } else if (nextBall) {
       --nextBall;
     } else {
-      for (auto &slot : tetrisRainBalls) {
-        if (slot.color) continue;
+      auto *slot = tetrisRainBalls;
+      while (slot != tetrisRainBalls + 3 && slot->color) ++slot;
+      if (slot != tetrisRainBalls + 3) {
         const uint8_t start = random8(pWIDTH);
         for (uint16_t i = 0; i < pWIDTH; ++i) {
           const uint8_t x = (start + i) % pWIDTH;
@@ -137,34 +149,36 @@ static void renderTetrisRain() {
           bool occupied = false;
           for (const auto &ball : tetrisRainBalls) occupied |= ball.color && ball.x == x;
           if (occupied) continue;
-          slot = {int32_t(pHEIGHT - 1) * 256, -45, x, random8(1, 5), 2};
+          *slot = {int32_t(pHEIGHT - 1) * 256, -45, x, random8(1, 5), 2, random8(19, 43)};
           nextBall = random8(4, 12);
           break;
         }
-        // A completely packed board without a match sheds one top pixel.
-        if (!slot.color && !airborne) {
-          tetrisRainFlash[0] = {start, uint8_t(rows - 1)};
-          flashCount = 1;
-          flashAge = 4;
-        }
-        break;
+        if (!slot->color && !airborne && !changed) sweep = 1;
       }
     }
   }
 
   FastLED.clear();
-  for (uint8_t y = 0; y < rows; ++y) {
-    for (uint8_t x = 0; x < pWIDTH; ++x) {
+  for (uint8_t x = 0; x < pWIDTH; ++x) {
+    const bool clearBottom = x < sweep;
+    const bool clearSecond = x + sweep >= pWIDTH;
+    for (uint8_t y = 0; y < rows; ++y) {
+      if ((y == 0 && clearBottom) || (y == 1 && clearSecond)) continue;
       const uint8_t index = tetrisRainPile[y][x];
-      if (index) drawPixelXY(x, y, tetrisRainColor(index));
+      if (!index) continue;
+      // The first missing support drops the stack by one. The second drop
+      // happens across the full width when both sweeps finish.
+      const bool drop = y > 0 && (clearBottom || (y > 1 && clearSecond));
+      drawPixelXY(x, y - drop, tetrisRainColor(index));
     }
   }
-  for (uint8_t i = 0; i < flashCount; ++i) {
-    const auto &cell = tetrisRainFlash[i];
-    CRGB color = tetrisRainColor(tetrisRainPile[cell.y][cell.x]);
-    if (flashAge < 4) color = blend(CRGB::White, color, flashAge * 48);
-    else color.nscale8((flashFrames - flashAge) * 255 / (flashFrames - 4));
-    drawPixelXY(cell.x, cell.y, color);
+  if (flashing) {
+    for (const auto &cell : tetrisRainFlash) {
+      CRGB color = tetrisRainColor(tetrisRainPile[cell.y][cell.x]);
+      if (flashAge < 4) color = blend(CRGB::White, color, flashAge * 48);
+      else color.nscale8((flashFrames - flashAge) * 255 / (flashFrames - 4));
+      drawPixelXY(cell.x, cell.y, color);
+    }
   }
   for (const auto &ball : tetrisRainBalls) {
     if (!ball.color) continue;

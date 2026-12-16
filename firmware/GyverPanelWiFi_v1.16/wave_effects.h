@@ -57,14 +57,15 @@ static uint8_t matrixWaveBrightness(uint16_t x, uint16_t y) {
 // P1 — размах волны, P2 — толщина. Скорость меняет интервал кадров.
 static void matrixColorWave() {
   static uint8_t frame;
-  static uint16_t colorPhase;
+  static uint8_t colorPhase;
   if (loadingFlag) {
     loadingFlag = false;
     frame = 0;
     colorPhase = 0;
   }
-  const uint16_t shift = (frame / 4) * 256;
+  const uint16_t shift = uint16_t(frame) * 64;
   frame = (frame + 1) % 64;
+  colorPhase += 2;
   const uint16_t height = max(1, pHEIGHT - 1);
   const int16_t size = map8(getEffectScaleParamValue(MC_MATRIX_COLOR_WAVE), 24, 176);
   const int16_t thickness = map8(getEffectScaleParamValue2(MC_MATRIX_COLOR_WAVE), 36, 216);
@@ -74,14 +75,8 @@ static void matrixColorWave() {
     const int16_t center = 1920 + (maskCenter - 1920) * size / 100;
     for (int16_t y = 0; y < pHEIGHT; ++y) {
       const int32_t sourceY = maskCenter + (int32_t(y) * 3840 / height - center) * 126 / thickness;
-      colorPhase = (colorPhase + 6) % 765;
-      const uint8_t blendAmount = colorPhase % 255;
-      CRGB color;
-      switch (colorPhase / 255) {
-        case 0: color = CRGB(blendAmount, 0, 255 - blendAmount); break;
-        case 1: color = CRGB(255 - blendAmount, blendAmount, 0); break;
-        default: color = CRGB(0, 255 - blendAmount, blendAmount); break;
-      }
+      const uint8_t hue = colorPhase + (uint32_t(x) * 192 / pWIDTH) + (uint32_t(y) * 48 / height);
+      CRGB color = CHSV(hue, 255, 255);
       color.nscale8(sourceY >= 0 && sourceY <= 3840 ? matrixWaveBrightness(sourceX, sourceY) : 0);
       drawPixelXY(x, pHEIGHT - 1 - y, color);
     }

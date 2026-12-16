@@ -13,6 +13,7 @@ static WebServer panelHttp(80);
 
 static uint32_t panelRestartAt;
 static bool panelRestartPending;
+bool panelFirmwareBusy();
 
 static void panelJson(const JsonDocument &doc) {
   String response;
@@ -140,7 +141,7 @@ static void panelSettings(uint8_t effect) {
   if (panelWallEffectSupported(effect)) doc["wall"] = panelWallEffectEnabled(effect);
 
   doc["autoplay"] = getEffectUsage(effect);
-  doc["demoAllowed"] = defaultEffectUsage(effect);
+  doc["demoAllowed"] = demoEffectAllowed(effect);
   doc["textOverlay"] = getEffectTextOverlayUsage(effect);
   doc["clockOverlay"] = getEffectClockOverlayUsage(effect);
   doc["speed"] = 255 - getEffectSpeed(effect);
@@ -801,6 +802,10 @@ static void panelWrite() {
     panelError(403, "Missing control header");
     return;
   }
+  if (panelFirmwareBusy()) {
+    panelError(503, "Идёт запись прошивки");
+    return;
+  }
   if (panelRestartPending) {
     panelError(503, "Restart scheduled");
     return;
@@ -1352,81 +1357,157 @@ static bool panelUploadAllowed() {
   return !panelRestartPending && panelHttp.header("X-Panel-Control") == "1";
 }
 
-static bool firmwareUploadOpen, firmwareUploadOk;
-static uint32_t firmwareUploadExpected, firmwareUploadWritten;
+constexpr uint32_t FIRMWARE_BLOCK_SIZE = 8192;
+constexpr uint32_t FIRMWARE_IDLE_TIMEOUT = 15000;
+static uint32_t firmwareSession, firmwareActivity;
+static uint32_t firmwareExpected, firmwareWritten, firmwareBlockEnd;
+static bool firmwareReceivingBlock, firmwareBlockComplete, firmwareCompleted;
 static const char *firmwareUploadError;
-static uint8_t firmwareUpdaterError;
+static uint8_t firmwareUpdaterError, firmwareLastByte;
+
+bool panelFirmwareBusy() {
+  return firmwareSession != 0 || firmwareCompleted;
+}
+
+static void cancelPanelFirmware() {
+  if (!firmwareSession) return;
+#if defined(ESP8266)
+  // One byte stays unwritten until HTTP parsing completes.
+  Update.end(false);
+#else
+  Update.abort();
+#endif
+  firmwareSession = 0;
+  firmwareReceivingBlock = false;
+  firmwareBlockComplete = false;
+  FastLED.show();
+}
+
+static void abortPanelFirmware() {
+  long session;
+  if (!panelUploadAllowed() || !panelInteger(panelHttp.arg("session"), session) ||
+      session <= 0 || uint32_t(session) != firmwareSession) {
+    panelError(409, "Сессия OTA уже завершена");
+    return;
+  }
+  cancelPanelFirmware();
+  panelHttp.send(200, "application/json", "{}");
+}
 
 static void receivePanelFirmware() {
   HTTPUpload &upload = panelHttp.upload();
   if (upload.status == UPLOAD_FILE_START) {
-    firmwareUploadOk = false;
-    firmwareUploadWritten = 0;
-    firmwareUploadOpen = false;
-    firmwareUploadError = nullptr;
+    firmwareReceivingBlock = firmwareBlockComplete = false;
     firmwareUpdaterError = 0;
-    if (!panelUploadAllowed()) return;
-    long size;
-    if (!panelInteger(panelHttp.arg("size"), size) || size < 4096) {
-      firmwareUploadError = "Недопустимый размер файла прошивки";
+    firmwareUploadError = nullptr;
+    if (!panelUploadAllowed() || firmwareCompleted) return;
+    long session, size, offset;
+    if (!panelInteger(panelHttp.arg("session"), session) || session <= 0 ||
+        !panelInteger(panelHttp.arg("size"), size) || size < 4096 ||
+        !panelInteger(panelHttp.arg("offset"), offset) || offset < 0 || offset >= size) {
+      firmwareUploadError = "Неверные параметры блока OTA";
       return;
     }
-    firmwareUploadExpected = size;
+    if (offset == 0 && !firmwareSession) {
 #if defined(ESP8266)
-    if (firmwareUploadExpected > ESP.getFreeSketchSpace()) {
-      firmwareUploadError = "Недостаточно места для OTA";
+      if (uint32_t(size) > ESP.getFreeSketchSpace()) {
+        firmwareUploadError = "Недостаточно места для OTA. Используйте сжатый OTA-файл.";
+        return;
+      }
+      if (ESP.getMaxFreeBlockSize() < 4608) {
+        firmwareUploadError = "Недостаточно свободной ОЗУ для записи. Перезапустите панель и повторите обновление.";
+        return;
+      }
+#endif
+      if (!commitPanelSettings()) {
+        firmwareUploadError = "Не удалось сохранить настройки перед обновлением";
+        return;
+      }
+      if (!Update.begin(size)) {
+        firmwareUpdaterError = Update.getError();
+        firmwareUploadError = "Не удалось начать запись прошивки";
+        return;
+      }
+      firmwareSession = session;
+      firmwareExpected = size;
+      firmwareWritten = 0;
+      // Blank the LEDs during the transfer to reduce the power draw.
+      FastLED.show(0);
+    }
+    if (firmwareSession != uint32_t(session) || firmwareExpected != uint32_t(size) ||
+        firmwareWritten != uint32_t(offset)) {
+      firmwareUploadError = "Сессия OTA прервана или получен неверный номер блока";
       return;
     }
-#endif
-    firmwareUploadOpen = Update.begin(firmwareUploadExpected);
-    if (!firmwareUploadOpen) {
-      firmwareUploadError = "Не удалось начать запись прошивки";
-      firmwareUpdaterError = Update.getError();
+    firmwareActivity = millis();
+    firmwareBlockEnd = min(firmwareExpected, firmwareWritten + FIRMWARE_BLOCK_SIZE);
+    firmwareReceivingBlock = true;
+  } else if (firmwareReceivingBlock && upload.status == UPLOAD_FILE_WRITE) {
+    const size_t count = upload.currentSize;
+    if (count > firmwareBlockEnd - firmwareWritten) {
+      firmwareUploadError = "Получен блок неверного размера";
+      cancelPanelFirmware();
+      return;
     }
-  } else if (upload.status == UPLOAD_FILE_WRITE && firmwareUploadOpen) {
-    if (upload.currentSize > firmwareUploadExpected - firmwareUploadWritten ||
-        Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+    const bool finalBytes = count && firmwareWritten + count == firmwareExpected;
+    // Keep an incomplete Update until the HTTP parser confirms the final block.
+    if (finalBytes) firmwareLastByte = upload.buf[count - 1];
+    const size_t toWrite = count - finalBytes;
+    if (toWrite && Update.write(upload.buf, toWrite) != toWrite) {
       firmwareUpdaterError = Update.getError();
-      firmwareUploadError = "Ошибка при приёме или записи блока прошивки";
-      Update.end(false);
-      firmwareUploadOpen = false;
+      firmwareUploadError = "Ошибка при записи блока прошивки";
+      cancelPanelFirmware();
+      return;
+    }
+    firmwareWritten += count;
+    firmwareActivity = millis();
+    yield();
+  } else if (firmwareReceivingBlock && upload.status == UPLOAD_FILE_END) {
+    firmwareReceivingBlock = false;
+    if (firmwareWritten == firmwareBlockEnd) {
+      firmwareBlockComplete = true;
     } else {
-      firmwareUploadWritten += upload.currentSize;
+      firmwareUploadError = "Блок прошивки получен не полностью";
+      cancelPanelFirmware();
     }
-  } else if (upload.status == UPLOAD_FILE_END && firmwareUploadOpen) {
-    const bool complete = firmwareUploadWritten == firmwareUploadExpected;
-    firmwareUploadOk = Update.end(false) && complete;
-    if (!firmwareUploadOk) {
-      firmwareUploadError = complete ? "Проверка записанной прошивки не прошла" : "Файл прошивки получен не полностью";
-      firmwareUpdaterError = Update.getError();
-    }
-    firmwareUploadOpen = false;
-  } else if (upload.status == UPLOAD_FILE_ABORTED && firmwareUploadOpen) {
-    Update.end(false);
-    firmwareUploadOpen = false;
-    firmwareUploadOk = false;
+  } else if (upload.status == UPLOAD_FILE_ABORTED &&
+             (firmwareReceivingBlock || firmwareBlockComplete)) {
+    cancelPanelFirmware();
   }
 }
 
 static void finishPanelFirmware() {
-  if (!panelUploadAllowed()) { panelError(403, "Обновление запрещено"); return; }
-  if (!firmwareUploadOk) {
-    String message = firmwareUploadError ? firmwareUploadError : "Файл прошивки не получен";
-    message += F(". Записано байт: ");
-    message += firmwareUploadWritten;
-    if (firmwareUpdaterError) {
-      message += F(". Код Update: ");
-      message += firmwareUpdaterError;
-    }
-#if defined(ESP8266)
-    message += F(". Доступно для OTA: ");
-    message += ESP.getFreeSketchSpace();
-#endif
-    panelError(400, message.c_str());
+  if (!panelUploadAllowed() || firmwareCompleted) {
+    panelError(403, "Обновление запрещено");
     return;
   }
-  firmwareUploadOk = false;
-  panelRestart();
+  if (firmwareBlockComplete) {
+    firmwareBlockComplete = false;
+    if (firmwareWritten == firmwareExpected) {
+      if (Update.write(&firmwareLastByte, 1) == 1 && Update.end(false)) {
+        firmwareSession = 0;
+        firmwareCompleted = true;
+      } else {
+        firmwareUpdaterError = Update.getError();
+        firmwareUploadError = "Проверка записанной прошивки не прошла";
+        cancelPanelFirmware();
+      }
+    }
+    if (!firmwareUploadError) {
+      StaticJsonDocument<96> doc;
+      doc["received"] = firmwareWritten;
+      doc["restarting"] = firmwareCompleted;
+      panelJson(doc);
+      if (firmwareCompleted) schedulePanelRestart();
+      return;
+    }
+  }
+  String message = firmwareUploadError ? firmwareUploadError : "Блок прошивки не получен";
+  if (firmwareUpdaterError) {
+    message += F(". Код Update: ");
+    message += firmwareUpdaterError;
+  }
+  panelError(400, message.c_str());
 }
 
 #if defined(ESP8266)
@@ -1569,6 +1650,7 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/weather", HTTP_GET, panelWeather);
 #endif
   panelHttp.on("/api/v1/firmware", HTTP_POST, finishPanelFirmware, receivePanelFirmware);
+  panelHttp.on("/api/v1/firmware-abort", HTTP_POST, abortPanelFirmware);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
   panelHttp.on("/api/v1/pins", HTTP_GET, panelPinsStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {
@@ -1595,4 +1677,7 @@ void pollPanelHttp() {
   if (pollPanelPage()) return;
 #endif
   panelHttp.handleClient();
+  if (firmwareSession && millis() - firmwareActivity >= FIRMWARE_IDLE_TIMEOUT) {
+    cancelPanelFirmware();
+  }
 }

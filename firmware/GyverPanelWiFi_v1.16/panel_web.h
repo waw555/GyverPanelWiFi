@@ -499,50 +499,64 @@ async function effect(){
   if(current===selection)show(s);
 }
 const write=data=>request('control',data);
-function uploadFile(path,file,onProgress){
+function uploadFile(path,file,timeout=120000){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest(), form=new FormData();
     form.append('file',file);
     xhr.open('POST','/api/v1/'+path);
     xhr.setRequestHeader('X-Panel-Control','1');
-    xhr.timeout=120000;
-    if(onProgress){
-      xhr.upload.onprogress=event=>onProgress(event.lengthComputable&&event.total?100*event.loaded/event.total:null);
-      xhr.upload.onload=()=>onProgress(100);
-    }
-    xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error(xhr.responseText||xhr.status));
+    xhr.timeout=timeout;
+    xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve(xhr.responseText):reject(Error(xhr.responseText||xhr.status));
     xhr.onerror=xhr.ontimeout=()=>reject(Error('Связь с панелью прервалась'));
     xhr.send(form);
   });
 }
-$('firmwareUpload').onsubmit=event=>{
+async function transferFirmware(file,confirmProgress){
+  const blockSize=8192;
+  const session=1+Math.floor(Math.random()*2147483646);
+  try{
+    for(let offset=0;offset<file.size;){
+      const end=Math.min(offset+blockSize,file.size);
+      const params=new URLSearchParams({size:file.size,offset,session});
+      const result=JSON.parse(await uploadFile('firmware?'+params,file.slice(offset,end),12000));
+      if(result.received!==end||result.restarting!==(end===file.size)){
+        throw Error('Панель не подтвердила запись блока прошивки');
+      }
+      confirmProgress(end);
+      offset=end;
+    }
+  }catch(error){
+    request('firmware-abort',{session}).catch(()=>{});
+    throw error;
+  }
+}
+$('firmwareUpload').onsubmit=async event=>{
   event.preventDefault();
   const file=event.target.querySelector('input').files[0];
-  if(!file||!confirm('Установить выбранную прошивку и перезапустить панель?'))return;
-  const button=event.target.querySelector('button'), progress=$('firmwareProgress');
-  const label=$('firmwarePercent'), info=$('firmwareStatus');
-  let reported=false;
-  const showProgress=value=>{
-    if(value===null){
-      if(!reported){progress.removeAttribute('value');label.textContent='Размер передачи неизвестен';}
-      return;
-    }
-    reported=true;
-    progress.value=Math.min(100,Math.max(0,Math.floor(value)));
-    label.textContent=progress.value+'%';
-    if(progress.value===100)info.textContent='Файл передан. Ожидается ответ панели…';
-  };
+  const button=event.target.querySelector('button');
+  if(button.disabled||!file||!confirm('Установить выбранную прошивку и перезапустить панель?'))return;
+  const progress=$('firmwareProgress'), label=$('firmwarePercent'), info=$('firmwareStatus');
   button.disabled=true;
   $('restartPanel').disabled=$('togglePanel').disabled=true;
   $('firmwareTransfer').hidden=false;
-  progress.value=0;label.textContent='0%';info.textContent='Передача прошивки…';
-  uploadFile('firmware?size='+file.size,file,showProgress).then(()=>{
-    showProgress(100);
+  progress.value=0;
+  label.textContent='0%';
+  info.textContent='Запись прошивки…';
+  pendingRequests++;
+  let received=0;
+  try{
+    await transferFirmware(file,confirmed=>{
+      received=confirmed;
+      progress.value=Math.floor(100*received/file.size);
+      label.textContent=progress.value+'%';
+    });
     info.textContent='Прошивка записана. Панель перезапускается.';
-  }).catch(error=>{
-    info.textContent=error.message;
+  }catch(error){
+    info.textContent=error.message+'. Подтверждено '+received+' из '+file.size+' байт.';
     button.disabled=$('restartPanel').disabled=$('togglePanel').disabled=false;
-  });
+  }finally{
+    pendingRequests--;
+  }
 };
 
 const effectSyncForm=$('effectSyncForm');

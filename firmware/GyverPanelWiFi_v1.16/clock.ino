@@ -1548,24 +1548,12 @@ void SetAutoMode(uint8_t amode) {
     resetModes();  
     setManualModeTo(ef != 0);    
 
-    String s_tmp = String(EFFECT_LIST);
-    
     if (ef == 0) {
-      // "Случайный" режим и далее автосмена
-      text += F("демонстрации эффектов:");
-      uint32_t cnt = CountTokens(s_tmp, ','); 
-      ef = random8(0, cnt - 1); 
+      setRandomMode();
     } else {
-      ef -= 1; // Приведение номера эффекта (номер с 1) к индексу в массиве EFFECT_LIST (индекс c 0)
+      setEffect(ef - 1);
     }
-
-    s_tmp = GetToken(s_tmp, ef+1, ',');
-    text += F(" эффект ");
-    text += "'" + s_tmp + "'";
-
-    // Включить указанный режим из списка доступных эффектов без дальнейшей смены
-    // Значение ef может быть 0..N-1 - указанный режим из списка EFFECT_LIST (приведенное к индексу с 0)      
-    setEffect(ef);
+    text += effect_name;
   }
 
   if (!no_action) {

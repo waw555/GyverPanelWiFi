@@ -100,11 +100,6 @@ void process() {
 
   // Эффект сменился?  tmpSaveMode - эффект, который был на предыдущем шаге цикла, thisMode - текущий эффект
   if (tmpSaveMode != thisMode) {
-    if (effect_name.length() == 0) {
-      // Если режим отсутствует в списке эффектов - имя пустое - включить случайный, 
-      // на следующем цикле tmpSaveMode != thisMode - имя будет определено снова
-      setRandomMode(); 
-    } else {
       #if (USE_E131 == 1)
       if (!(e131_streaming && workMode == SLAVE)) {
       #endif  
@@ -118,8 +113,7 @@ void process() {
       #if (USE_E131 == 1)
       }
       #endif
-      tmpSaveMode = thisMode;    
-    }               
+    tmpSaveMode = thisMode;
   }
 
   // на время принятия данных матрицу не обновляем!
@@ -4110,6 +4104,7 @@ void setSpecialMode(int8_t spc_mode) {
 }
 
 void resetModes() {
+  gameOverFlag = false;
   // Отключение спец-режима перед включением других
   specialMode = false;
   specialModeId = -1;
