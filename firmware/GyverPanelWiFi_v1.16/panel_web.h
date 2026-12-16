@@ -1128,7 +1128,22 @@ effectButtons[0].onclick=run(()=>activateEffect(effectPicker.value));
 effectButtons[1].onclick=run(()=>stepEffect(-1));
 effectButtons[2].onclick=run(()=>stepEffect(1));
 $('saveEffect').onclick=run(async()=>{if(!settings)return;const old=settings.id;const next=await write({action:'effect',id:old,speed:settings.speed,contrast:settings.contrast,density:settings.density,style:settings.style,autoplay:+settings.autoplay,...(settings.colorChange||{}),...('radarMarks' in settings?{radarBrightness:settings.radarBrightness,radarGridBrightness:settings.radarGridBrightness}:{}),...('rubikArea' in settings?{rubikArea:settings.rubikArea}:{}),...('lampColor' in settings?{lampAutoColor:+settings.lampAutoColor,lampColorSpeed:settings.lampColorSpeed}:{}),...('pause' in settings?{pause:settings.pause}:{}),...('wall' in settings?{wall:+settings.wall}:{})});if(+$('effects').value===old)show(next);$('message').textContent='Сохранено в панели'});
-$('reset').onclick=run(async()=>{const id=$('effects').value;const next=await write({action:'reset',id});if($('effects').value===id)show(next)});
+$('reset').onclick=run(async()=>{
+  const id=$('effects').value, button=$('reset');
+  button.disabled=true;
+  try{
+    await write({action:'reset',id,ack:1});
+    if($('effects').value===id){
+      try{
+        const next=await request('effect?id='+id);
+        if($('effects').value===id)show(next);
+      }catch(error){
+        throw Error('Настройки сброшены и сохранены. '+error.message);
+      }
+    }
+    $('message').textContent='Настройки по умолчанию восстановлены.';
+  }finally{button.disabled=false;}
+});
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+panelOn})));
 const togglePanelPower=run(async()=>{
   if(!panelPowerReady||panelPowerBusy||firmwareUpdating)return;

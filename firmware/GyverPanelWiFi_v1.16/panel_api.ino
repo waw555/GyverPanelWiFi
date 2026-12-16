@@ -124,6 +124,39 @@ static bool panelEffectUsesSpeed(uint8_t effect) {
   }
 }
 
+// Keep the effect response independent of a large contiguous heap allocation.
+class PanelJsonWriter {
+ public:
+  explicit PanelJsonWriter(WiFiClient &client) : client(client) {}
+
+  size_t write(uint8_t byte) {
+    return write(&byte, 1);
+  }
+
+  size_t write(const uint8_t *data, size_t length) {
+    size_t copied = 0;
+    while (copied < length && !failed) {
+      const size_t count = min(length - copied, sizeof(buffer) - used);
+      memcpy(buffer + used, data + copied, count);
+      copied += count;
+      used += count;
+      if (used == sizeof(buffer)) flush();
+    }
+    return copied;
+  }
+
+  void flush() {
+    if (used && !failed) failed = client.write(buffer, used) != used;
+    used = 0;
+  }
+
+ private:
+  WiFiClient &client;
+  uint8_t buffer[128];
+  size_t used = 0;
+  bool failed = false;
+};
+
 static void panelSettings(uint8_t effect) {
   StaticJsonDocument<1024> doc;
   doc["id"] = effect;
@@ -215,7 +248,17 @@ static void panelSettings(uint8_t effect) {
   doc["style"] = (effect == MC_MATRIX_SPIRAL_ORBITS || effect == MC_MATRIX_CARDIOGRAM) && style > 2 ? 0 : style;
   doc["densityControl"] = panelEffectControl(effect, false);
   doc["styleControl"] = panelEffectControl(effect, true);
-  panelJson(doc);
+  if (doc.overflowed()) {
+    panelError(500, "Описание настроек эффекта не поместилось в JSON");
+    return;
+  }
+  panelHttp.sendHeader("Cache-Control", "no-store");
+  panelHttp.setContentLength(measureJson(doc));
+  panelHttp.send_P(200, PSTR("application/json"), PSTR(""));
+  WiFiClient client = panelHttp.client();
+  PanelJsonWriter writer(client);
+  serializeJson(doc, writer);
+  writer.flush();
 }
 
 static void panelPinsStatus() {
@@ -1250,7 +1293,18 @@ static void panelWrite() {
           effect == MC_TRAFFIC) loadingFlag = true;
       setTimersForMode(effect);
     }
-    saveSettings();
+    if (action == "reset") {
+      if (!commitPanelSettings()) {
+        panelError(500, "Не удалось сохранить настройки эффекта");
+        return;
+      }
+      if (panelHttp.arg("ack") == "1") {
+        panelHttp.send_P(200, PSTR("application/json"), PSTR("{}"));
+        return;
+      }
+    } else {
+      saveSettings();
+    }
     panelSettings(effect);
     return;
   } else if (action == "reboot") {
