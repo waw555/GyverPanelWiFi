@@ -1359,8 +1359,8 @@ static bool panelUploadAllowed() {
   return !panelRestartPending && panelHttp.header("X-Panel-Control") == "1";
 }
 
-constexpr uint32_t FIRMWARE_BLOCK_SIZE = 8192;
-constexpr uint32_t FIRMWARE_IDLE_TIMEOUT = 15000;
+constexpr uint32_t FIRMWARE_BLOCK_SIZE = 2048;
+constexpr uint32_t FIRMWARE_IDLE_TIMEOUT = 30000;
 static uint32_t firmwareSession, firmwareActivity;
 static uint32_t firmwareExpected, firmwareWritten, firmwareBlockEnd;
 static bool firmwareReceivingBlock, firmwareBlockComplete, firmwareCompleted;
@@ -1430,6 +1430,46 @@ static bool beginPanelFirmware(uint32_t size) {
 #endif
 }
 
+static void preparePanelFirmware() {
+  if (!panelUploadAllowed() || panelFirmwareBusy()) {
+    panelError(409, "Панель уже обновляется или перезапускается");
+    return;
+  }
+  long session, size;
+  if (!panelInteger(panelHttp.arg("session"), session) || session <= 0 ||
+      !panelInteger(panelHttp.arg("size"), size) || size < 4096) {
+    panelError(400, "Неверные параметры обновления");
+    return;
+  }
+#if defined(ESP8266)
+  if (uint32_t(size) > ESP.getFreeSketchSpace()) {
+    panelError(400, "Недостаточно места для OTA. Используйте сжатый OTA-файл.");
+    return;
+  }
+#endif
+  if (!commitPanelSettings()) {
+    panelError(500, "Не удалось сохранить настройки перед обновлением");
+    return;
+  }
+  firmwareUploadError = nullptr;
+  if (!beginPanelFirmware(size)) {
+    if (firmwareUploadError) {
+      panelError(503, firmwareUploadError);
+    } else {
+      String message = F("Не удалось начать запись прошивки. Код Update: ");
+      message += Update.getError();
+      panelError(500, message.c_str());
+    }
+    return;
+  }
+  firmwareSession = session;
+  firmwareExpected = size;
+  firmwareWritten = 0;
+  firmwareActivity = millis();
+  panelHttp.send_P(200, PSTR("application/json"), PSTR("{\"ready\":true}"));
+  FastLED.show(0);
+}
+
 static void receivePanelFirmware() {
   HTTPUpload &upload = panelHttp.upload();
   if (upload.status == UPLOAD_FILE_START) {
@@ -1443,30 +1483,6 @@ static void receivePanelFirmware() {
         !panelInteger(panelHttp.arg("offset"), offset) || offset < 0 || offset >= size) {
       firmwareUploadError = "Неверные параметры блока OTA";
       return;
-    }
-    if (offset == 0 && !firmwareSession) {
-#if defined(ESP8266)
-      if (uint32_t(size) > ESP.getFreeSketchSpace()) {
-        firmwareUploadError = "Недостаточно места для OTA. Используйте сжатый OTA-файл.";
-        return;
-      }
-#endif
-      if (!commitPanelSettings()) {
-        firmwareUploadError = "Не удалось сохранить настройки перед обновлением";
-        return;
-      }
-      if (!beginPanelFirmware(size)) {
-        if (!firmwareUploadError) {
-          firmwareUpdaterError = Update.getError();
-          firmwareUploadError = "Не удалось начать запись прошивки";
-        }
-        return;
-      }
-      firmwareSession = session;
-      firmwareExpected = size;
-      firmwareWritten = 0;
-      // Blank the LEDs during the transfer to reduce the power draw.
-      FastLED.show(0);
     }
     if (firmwareSession != uint32_t(session) || firmwareExpected != uint32_t(size) ||
         firmwareWritten != uint32_t(offset)) {
@@ -1683,6 +1699,7 @@ void startPanelHttp() {
 #if USE_WEATHER == 1
   panelHttp.on("/api/v1/weather", HTTP_GET, panelWeather);
 #endif
+  panelHttp.on("/api/v1/firmware-start", HTTP_POST, preparePanelFirmware);
   panelHttp.on("/api/v1/firmware", HTTP_POST, finishPanelFirmware, receivePanelFirmware);
   panelHttp.on("/api/v1/firmware-abort", HTTP_POST, abortPanelFirmware);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);

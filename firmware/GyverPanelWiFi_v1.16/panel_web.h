@@ -175,7 +175,7 @@ window.addEventListener('hashchange',openView);
 openView();
 let settings=null, selection=0, gameActive=false, panelBrightness=0;
 let initializing=true, pendingRequests=0;
-async function request(path, data) {
+async function request(path, data, timeoutMs=6000) {
   const post=data!==undefined;
   const endpoint=path.split('?')[0];
   pendingRequests++;
@@ -183,7 +183,7 @@ async function request(path, data) {
     for(let attempt=0;;attempt++){
       const options=post?{method:'POST',headers:{'X-Panel-Control':'1'},body:new URLSearchParams(data)}:{cache:'no-store'};
       const abort=new AbortController();
-      const timeout=setTimeout(()=>abort.abort(),6000);
+      const timeout=setTimeout(()=>abort.abort(),timeoutMs);
       let response, body;
       try{
         response=await fetch('/api/v1/'+path,{...options,signal:abort.signal});
@@ -518,14 +518,17 @@ function uploadFile(path,file,timeout=120000){
     xhr.send(form);
   });
 }
-async function transferFirmware(file,confirmProgress){
-  const blockSize=8192;
+async function transferFirmware(file,confirmProgress,onReady){
+  const blockSize=2048;
   const session=1+Math.floor(Math.random()*2147483646);
   try{
+    const preparation=await request('firmware-start',{size:file.size,session},20000);
+    if(preparation.ready!==true)throw Error('Панель не подтвердила подготовку к обновлению');
+    onReady();
     for(let offset=0;offset<file.size;){
       const end=Math.min(offset+blockSize,file.size);
       const params=new URLSearchParams({size:file.size,offset,session});
-      const result=JSON.parse(await uploadFile('firmware?'+params,file.slice(offset,end),12000));
+      const result=JSON.parse(await uploadFile('firmware?'+params,file.slice(offset,end),25000));
       if(result.received!==end||result.restarting!==(end===file.size)){
         throw Error('Панель не подтвердила запись блока прошивки');
       }
@@ -550,18 +553,18 @@ $('firmwareUpload').onsubmit=async event=>{
   $('firmwareTransfer').hidden=false;
   progress.value=0;
   label.textContent='0%';
-  info.textContent='Запись прошивки…';
+  info.textContent='Подготовка панели…';
   pendingRequests++;
-  let received=0;
+  let received=0, ready=false;
   try{
     await transferFirmware(file,confirmed=>{
       received=confirmed;
       progress.value=Math.floor(100*received/file.size);
       label.textContent=progress.value+'%';
-    });
+    },()=>{ready=true;info.textContent='Запись прошивки…';});
     info.textContent='Прошивка записана. Панель перезапускается.';
   }catch(error){
-    info.textContent=error.message+'. Подтверждено '+received+' из '+file.size+' байт.';
+    info.textContent=(ready?'Запись прошивки. ':'Подготовка панели. ')+error.message+'. Подтверждено '+received+' из '+file.size+' байт.';
     firmwareUpdating=false;
     showPanelPower();
     button.disabled=$('restartPanel').disabled=false;
