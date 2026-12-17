@@ -196,7 +196,15 @@ async function request(path, data, timeoutMs=6000) {
         throw Error('Панель не ответила ('+endpoint+').');
       }finally{clearTimeout(timeout);}
       if(!response.ok)throw Error(endpoint+' · HTTP '+response.status+(body?' · '+body:''));
-      if(path==='effects')return body;
+      if(path==='effects'){
+        const count=Number(response.headers.get('X-Effect-Count'));
+        const names=body.split(',');
+        if(!names[0]||(count&&names.length!==count)){
+          if(attempt===0)continue;
+          throw Error('Панель вернула неполный список эффектов.');
+        }
+        return names;
+      }
       try{return JSON.parse(body)}catch(error){throw Error('Неполный или неверный ответ панели ('+endpoint+').');}
     }
   }finally{pendingRequests--;}
@@ -1232,7 +1240,7 @@ async function loadView(view){
     }
     if(!effectNames&&view!=='games'){
       const names=await load('Список эффектов',()=>request('effects'));
-      if(typeof names==='string')effectNames=names.split(',');
+      if(names)effectNames=names;
     }
     if(view==='effects'&&effectNames){
       if(!loadedEffectSelection){

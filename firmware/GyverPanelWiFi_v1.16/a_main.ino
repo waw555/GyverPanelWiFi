@@ -462,17 +462,18 @@ String getEffectName(int16_t mode) {
       ef_name = "";
       break;
     default:
-      // Определить какой эффект включился
-      String s_tmp = String(EFFECT_LIST);    
-      uint16_t len1 = s_tmp.length();
-      s_tmp = GetToken(s_tmp, thisMode+1, ',');
-      uint16_t len2 = s_tmp.length();
-      if (len1 > len2) { 
-        ef_name = s_tmp;
-      } else {
-        // Если режим отсутствует в списке эффектов - имя не определено
-        ef_name = "";
-      }    
+      if (removedEffect(mode)) break;
+      // Read only the requested name. The full catalog can exceed free heap.
+      PGM_P start = reinterpret_cast<PGM_P>(EFFECT_LIST);
+      for (int16_t id = 0; id < mode; ++id) {
+        while (pgm_read_byte(start) && pgm_read_byte(start) != ',') ++start;
+        if (!pgm_read_byte(start)) return ef_name;
+        ++start;
+      }
+      PGM_P end = start;
+      while (pgm_read_byte(end) && pgm_read_byte(end) != ',') ++end;
+      if (!ef_name.reserve(end - start)) break;
+      for (; start != end; ++start) ef_name += char(pgm_read_byte(start));
       break;
   }
   return ef_name;

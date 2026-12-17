@@ -1781,7 +1781,9 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/game-demo", HTTP_GET, panelGameDemo);
   panelHttp.on("/api/v1/pins", HTTP_GET, panelPinsStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {
-    panelHttp.send(200, "text/plain; charset=utf-8", String(EFFECT_LIST));
+    panelHttp.sendHeader("Cache-Control", "no-store");
+    panelHttp.sendHeader("X-Effect-Count", String(MAX_EFFECT));
+    panelHttp.send_P(200, PSTR("text/plain; charset=utf-8"), reinterpret_cast<PGM_P>(EFFECT_LIST));
   });
   panelHttp.on("/api/v1/effect", HTTP_GET, []() {
     const int effect = panelNumber("id", MAX_EFFECT - 1);
