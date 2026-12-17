@@ -141,9 +141,6 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <div class="row"><button class="primary">Сохранить погоду</button><button type="button" id="weatherRefresh">Обновить погоду</button></div>
 </form><p id="weatherStatus" role="status"></p></section>
 <div id="preferences"></div>
-<section><h2>Обновление прошивки</h2><form id="firmwareUpload">
-<label>Файл .bin для вашей платы и матрицы <input type="file" accept=".bin" required></label><button class="primary">Установить обновление</button>
-</form><div id="firmwareTransfer" class="row" hidden><progress id="firmwareProgress" max="100" value="0" aria-label="Передача файла прошивки"></progress><output id="firmwarePercent">0%</output></div><p id="firmwareStatus" role="status"></p></section>
 <section><h2>Резервная копия настроек</h2>
 <button id="downloadBackup">Сохранить на ПК</button>
 <form id="backupUpload"><label>Копия EEPROM с ПК <input type="file" accept=".bin" required></label><button>Восстановить из файла</button></form>
@@ -175,7 +172,7 @@ window.addEventListener('hashchange',openView);
 openView();
 let settings=null, selection=0, gameActive=false, panelBrightness=0;
 let initializing=true, pendingRequests=0;
-async function request(path, data, timeoutMs=6000) {
+async function request(path, data) {
   const post=data!==undefined;
   const endpoint=path.split('?')[0];
   pendingRequests++;
@@ -183,7 +180,7 @@ async function request(path, data, timeoutMs=6000) {
     for(let attempt=0;;attempt++){
       const options=post?{method:'POST',headers:{'X-Panel-Control':'1'},body:new URLSearchParams(data)}:{cache:'no-store'};
       const abort=new AbortController();
-      const timeout=setTimeout(()=>abort.abort(),timeoutMs);
+      const timeout=setTimeout(()=>abort.abort(),6000);
       let response, body;
       try{
         response=await fetch('/api/v1/'+path,{...options,signal:abort.signal});
@@ -210,12 +207,12 @@ async function request(path, data, timeoutMs=6000) {
   }finally{pendingRequests--;}
 }
 function run(action){return async()=>{try{$('message').textContent='';await action()}catch(error){$('message').textContent=error.message}}}
-let panelOn=false, panelPowerReady=false, panelPowerBusy=false, firmwareUpdating=false;
+let panelOn=false, panelPowerReady=false, panelPowerBusy=false;
 const panelPowerButtons=[$('togglePanel'),$('toggleEffectsPanel')];
 function showPanelPower(){
   for(const button of panelPowerButtons){
     button.textContent=panelOn?'Выключить матрицу':'Включить матрицу';
-    button.disabled=!panelPowerReady||panelPowerBusy||firmwareUpdating;
+    button.disabled=!panelPowerReady||panelPowerBusy;
   }
 }
 function status(s){$('identity').textContent=s.version+' · '+s.width+'×'+s.height;panelBrightness=s.brightness;showPercent($('brightness'),$('brightnessPercent'),panelBrightness,0,255);panelOn=Boolean(s.on);panelPowerReady=true;showPanelPower();
@@ -514,73 +511,18 @@ async function effect(){
   if(current===selection)show(s);
 }
 const write=data=>request('control',data);
-function uploadFile(path,file,timeout=120000){
+function uploadFile(path,file){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest(), form=new FormData();
     form.append('file',file);
     xhr.open('POST','/api/v1/'+path);
     xhr.setRequestHeader('X-Panel-Control','1');
-    xhr.timeout=timeout;
+    xhr.timeout=120000;
     xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve(xhr.responseText):reject(Error(xhr.responseText||xhr.status));
     xhr.onerror=xhr.ontimeout=()=>reject(Error('Связь с панелью прервалась'));
     xhr.send(form);
   });
 }
-async function transferFirmware(file,confirmProgress,onReady){
-  const blockSize=2048;
-  const session=1+Math.floor(Math.random()*2147483646);
-  try{
-    const preparation=await request('firmware-start',{size:file.size,session},20000);
-    if(preparation.ready!==true)throw Error('Панель не подтвердила подготовку к обновлению');
-    onReady();
-    for(let offset=0;offset<file.size;){
-      const end=Math.min(offset+blockSize,file.size);
-      const params=new URLSearchParams({size:file.size,offset,session});
-      const result=JSON.parse(await uploadFile('firmware?'+params,file.slice(offset,end),25000));
-      if(result.received!==end||result.restarting!==(end===file.size)){
-        throw Error('Панель не подтвердила запись блока прошивки');
-      }
-      confirmProgress(end);
-      offset=end;
-    }
-  }catch(error){
-    request('firmware-abort',{session}).catch(()=>{});
-    throw error;
-  }
-}
-$('firmwareUpload').onsubmit=async event=>{
-  event.preventDefault();
-  const file=event.target.querySelector('input').files[0];
-  const button=event.target.querySelector('button');
-  if(button.disabled||!file||!confirm('Установить выбранную прошивку и перезапустить панель?'))return;
-  const progress=$('firmwareProgress'), label=$('firmwarePercent'), info=$('firmwareStatus');
-  button.disabled=true;
-  firmwareUpdating=true;
-  showPanelPower();
-  $('restartPanel').disabled=true;
-  $('firmwareTransfer').hidden=false;
-  progress.value=0;
-  label.textContent='0%';
-  info.textContent='Подготовка панели…';
-  pendingRequests++;
-  let received=0, ready=false;
-  try{
-    await transferFirmware(file,confirmed=>{
-      received=confirmed;
-      progress.value=Math.floor(100*received/file.size);
-      label.textContent=progress.value+'%';
-    },()=>{ready=true;info.textContent='Запись прошивки…';});
-    info.textContent='Прошивка записана. Панель перезапускается.';
-  }catch(error){
-    info.textContent=(ready?'Запись прошивки. ':'Подготовка панели. ')+error.message+'. Подтверждено '+received+' из '+file.size+' байт.';
-    firmwareUpdating=false;
-    showPanelPower();
-    button.disabled=$('restartPanel').disabled=false;
-  }finally{
-    pendingRequests--;
-  }
-};
-
 const effectSyncForm=$('effectSyncForm');
 function effectSyncState(state){
   const peers=state.peers.filter(peer=>peer.ip);
@@ -1171,7 +1113,7 @@ $('reset').onclick=run(()=>saveEffectAndReload(
 ));
 $('savePanel').onclick=run(async()=>status(await write({action:'panel',brightness:panelBrightness,on:+panelOn})));
 const togglePanelPower=run(async()=>{
-  if(!panelPowerReady||panelPowerBusy||firmwareUpdating)return;
+  if(!panelPowerReady||panelPowerBusy)return;
   panelPowerBusy=true;
   showPanelPower();
   try{

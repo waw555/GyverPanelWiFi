@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.77")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.78")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -555,21 +555,13 @@ static void pollWifiSerialDiagnostics() {
 }
 #endif
 
-bool panelFirmwareBusy();
-
 void loop() {
   #if PANEL_SERIAL_LOG == 1
     pollWifiSerialDiagnostics();
   #endif
-  if (!panelFirmwareBusy()) {
-    pollWiFiConnection();
-    pollUdpAcks();
-  }
+  pollWiFiConnection();
+  pollUdpAcks();
   pollPanelHttp();
-  if (panelFirmwareBusy()) {
-    yield();
-    return;
-  }
   pollEffectSync();
   if (wifi_connected) {
     ArduinoOTA.handle();

@@ -1,10 +1,8 @@
 #if defined(ESP8266)
 #include <ESP8266WebServer.h>
-#include <Updater.h>
 static ESP8266WebServer panelHttp(80);
 #else
 #include <WebServer.h>
-#include <Update.h>
 static WebServer panelHttp(80);
 #endif
 #include "panel_web.h"
@@ -13,7 +11,6 @@ static WebServer panelHttp(80);
 
 static uint32_t panelRestartAt;
 static bool panelRestartPending;
-bool panelFirmwareBusy();
 
 static void panelJson(const JsonDocument &doc) {
   String response;
@@ -859,10 +856,6 @@ static void panelWrite() {
     panelError(403, "Missing control header");
     return;
   }
-  if (panelFirmwareBusy()) {
-    panelError(503, "Идёт запись прошивки");
-    return;
-  }
   if (panelRestartPending) {
     panelError(503, "Restart scheduled");
     return;
@@ -1434,207 +1427,6 @@ static bool panelUploadAllowed() {
   return !panelRestartPending && panelHttp.header("X-Panel-Control") == "1";
 }
 
-constexpr uint32_t FIRMWARE_BLOCK_SIZE = 2048;
-constexpr uint32_t FIRMWARE_IDLE_TIMEOUT = 30000;
-static uint32_t firmwareSession, firmwareActivity;
-static uint32_t firmwareExpected, firmwareWritten, firmwareBlockEnd;
-static bool firmwareReceivingBlock, firmwareBlockComplete, firmwareCompleted;
-static const char *firmwareUploadError;
-static uint8_t firmwareUpdaterError, firmwareLastByte;
-
-bool panelFirmwareBusy() {
-  return firmwareSession != 0 || firmwareCompleted;
-}
-
-static void cancelPanelFirmware() {
-  if (!firmwareSession) return;
-#if defined(ESP8266)
-  // One byte stays unwritten until HTTP parsing completes.
-  Update.end(false);
-#else
-  Update.abort();
-#endif
-  firmwareSession = 0;
-  firmwareReceivingBlock = false;
-  firmwareBlockComplete = false;
-  FastLED.show();
-}
-
-static void abortPanelFirmware() {
-  long session;
-  if (!panelUploadAllowed() || !panelInteger(panelHttp.arg("session"), session) ||
-      session <= 0 || uint32_t(session) != firmwareSession) {
-    panelError(409, "Сессия OTA уже завершена");
-    return;
-  }
-  cancelPanelFirmware();
-  panelHttp.send(200, "application/json", "{}");
-}
-
-static bool beginPanelFirmware(uint32_t size) {
-#if defined(ESP8266)
-  // Core 2.7.4 allocates 4 KiB above 8 KiB of free heap, or 256 B below it.
-  // With fragmented heap, briefly reserve free memory so it picks the small buffer.
-  constexpr uint32_t smallBufferThreshold = 2 * FLASH_SECTOR_SIZE;
-  constexpr uint32_t allocationOverhead = 16;
-  struct Reservation { Reservation *next; };
-  Reservation *reserved = nullptr;
-  if (ESP.getMaxFreeBlockSize() < FLASH_SECTOR_SIZE + allocationOverhead) {
-    while (ESP.getFreeHeap() > smallBufferThreshold && ESP.getMaxFreeBlockSize() >= 512) {
-      auto *block = static_cast<Reservation *>(malloc(256));
-      if (!block) break;
-      block->next = reserved;
-      reserved = block;
-    }
-  }
-  const uint32_t required = ESP.getFreeHeap() > smallBufferThreshold ? FLASH_SECTOR_SIZE : 256;
-  const bool enoughMemory = ESP.getMaxFreeBlockSize() >= required + allocationOverhead;
-  const bool started = enoughMemory && Update.begin(size);
-  while (reserved) {
-    auto *next = reserved->next;
-    free(reserved);
-    reserved = next;
-  }
-  if (!enoughMemory) {
-    firmwareUploadError = "Недостаточно непрерывной ОЗУ для OTA";
-    return false;
-  }
-  return started;
-#else
-  return Update.begin(size);
-#endif
-}
-
-static void preparePanelFirmware() {
-  if (!panelUploadAllowed() || panelFirmwareBusy()) {
-    panelError(409, "Панель уже обновляется или перезапускается");
-    return;
-  }
-  long session, size;
-  if (!panelInteger(panelHttp.arg("session"), session) || session <= 0 ||
-      !panelInteger(panelHttp.arg("size"), size) || size < 4096) {
-    panelError(400, "Неверные параметры обновления");
-    return;
-  }
-#if defined(ESP8266)
-  if (uint32_t(size) > ESP.getFreeSketchSpace()) {
-    panelError(400, "Недостаточно места для OTA. Используйте сжатый OTA-файл.");
-    return;
-  }
-#endif
-  if (!commitPanelSettings()) {
-    panelError(500, "Не удалось сохранить настройки перед обновлением");
-    return;
-  }
-  firmwareUploadError = nullptr;
-  if (!beginPanelFirmware(size)) {
-    if (firmwareUploadError) {
-      panelError(503, firmwareUploadError);
-    } else {
-      String message = F("Не удалось начать запись прошивки. Код Update: ");
-      message += Update.getError();
-      panelError(500, message.c_str());
-    }
-    return;
-  }
-  firmwareSession = session;
-  firmwareExpected = size;
-  firmwareWritten = 0;
-  firmwareActivity = millis();
-  panelHttp.send_P(200, PSTR("application/json"), PSTR("{\"ready\":true}"));
-  FastLED.show(0);
-}
-
-static void receivePanelFirmware() {
-  HTTPUpload &upload = panelHttp.upload();
-  if (upload.status == UPLOAD_FILE_START) {
-    firmwareReceivingBlock = firmwareBlockComplete = false;
-    firmwareUpdaterError = 0;
-    firmwareUploadError = nullptr;
-    if (!panelUploadAllowed() || firmwareCompleted) return;
-    long session, size, offset;
-    if (!panelInteger(panelHttp.arg("session"), session) || session <= 0 ||
-        !panelInteger(panelHttp.arg("size"), size) || size < 4096 ||
-        !panelInteger(panelHttp.arg("offset"), offset) || offset < 0 || offset >= size) {
-      firmwareUploadError = "Неверные параметры блока OTA";
-      return;
-    }
-    if (firmwareSession != uint32_t(session) || firmwareExpected != uint32_t(size) ||
-        firmwareWritten != uint32_t(offset)) {
-      firmwareUploadError = "Сессия OTA прервана или получен неверный номер блока";
-      return;
-    }
-    firmwareActivity = millis();
-    firmwareBlockEnd = min(firmwareExpected, firmwareWritten + FIRMWARE_BLOCK_SIZE);
-    firmwareReceivingBlock = true;
-  } else if (firmwareReceivingBlock && upload.status == UPLOAD_FILE_WRITE) {
-    const size_t count = upload.currentSize;
-    if (count > firmwareBlockEnd - firmwareWritten) {
-      firmwareUploadError = "Получен блок неверного размера";
-      cancelPanelFirmware();
-      return;
-    }
-    const bool finalBytes = count && firmwareWritten + count == firmwareExpected;
-    // Keep an incomplete Update until the HTTP parser confirms the final block.
-    if (finalBytes) firmwareLastByte = upload.buf[count - 1];
-    const size_t toWrite = count - finalBytes;
-    if (toWrite && Update.write(upload.buf, toWrite) != toWrite) {
-      firmwareUpdaterError = Update.getError();
-      firmwareUploadError = "Ошибка при записи блока прошивки";
-      cancelPanelFirmware();
-      return;
-    }
-    firmwareWritten += count;
-    firmwareActivity = millis();
-    yield();
-  } else if (firmwareReceivingBlock && upload.status == UPLOAD_FILE_END) {
-    firmwareReceivingBlock = false;
-    if (firmwareWritten == firmwareBlockEnd) {
-      firmwareBlockComplete = true;
-    } else {
-      firmwareUploadError = "Блок прошивки получен не полностью";
-      cancelPanelFirmware();
-    }
-  } else if (upload.status == UPLOAD_FILE_ABORTED &&
-             (firmwareReceivingBlock || firmwareBlockComplete)) {
-    cancelPanelFirmware();
-  }
-}
-
-static void finishPanelFirmware() {
-  if (!panelUploadAllowed() || firmwareCompleted) {
-    panelError(403, "Обновление запрещено");
-    return;
-  }
-  if (firmwareBlockComplete) {
-    firmwareBlockComplete = false;
-    if (firmwareWritten == firmwareExpected) {
-      if (Update.write(&firmwareLastByte, 1) == 1 && Update.end(false)) {
-        firmwareSession = 0;
-        firmwareCompleted = true;
-      } else {
-        firmwareUpdaterError = Update.getError();
-        firmwareUploadError = "Проверка записанной прошивки не прошла";
-        cancelPanelFirmware();
-      }
-    }
-    if (!firmwareUploadError) {
-      StaticJsonDocument<96> doc;
-      doc["received"] = firmwareWritten;
-      doc["restarting"] = firmwareCompleted;
-      panelJson(doc);
-      if (firmwareCompleted) schedulePanelRestart();
-      return;
-    }
-  }
-  String message = firmwareUploadError ? firmwareUploadError : "Блок прошивки не получен";
-  if (firmwareUpdaterError) {
-    message += F(". Код Update: ");
-    message += firmwareUpdaterError;
-  }
-  panelError(400, message.c_str());
-}
-
 #if defined(ESP8266)
 // Send the large page a piece at a time, leaving a loop iteration for rendering.
 static WiFiClient panelPageClient;
@@ -1774,9 +1566,6 @@ void startPanelHttp() {
 #if USE_WEATHER == 1
   panelHttp.on("/api/v1/weather", HTTP_GET, panelWeather);
 #endif
-  panelHttp.on("/api/v1/firmware-start", HTTP_POST, preparePanelFirmware);
-  panelHttp.on("/api/v1/firmware", HTTP_POST, finishPanelFirmware, receivePanelFirmware);
-  panelHttp.on("/api/v1/firmware-abort", HTTP_POST, abortPanelFirmware);
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
   panelHttp.on("/api/v1/game-demo", HTTP_GET, panelGameDemo);
   panelHttp.on("/api/v1/pins", HTTP_GET, panelPinsStatus);
@@ -1806,7 +1595,4 @@ void pollPanelHttp() {
   if (pollPanelPage()) return;
 #endif
   panelHttp.handleClient();
-  if (firmwareSession && millis() - firmwareActivity >= FIRMWARE_IDLE_TIMEOUT) {
-    cancelPanelFirmware();
-  }
 }
