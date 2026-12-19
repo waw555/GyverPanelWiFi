@@ -26,7 +26,22 @@ static void renderWindowEffect(uint8_t mode) {
   const float glanceX = (int(sin8(drift)) - 128) * (0.95f / 128);
   const float glanceY = (int(sin8(drift / 2 + 192)) - 128) * (0.85f / 128);
   const float blink = constrain(fabsf(float(cycle) - 3450.0f) / 160.0f, 0.12f, 1.0f);
-  const float gate = triwave8(elapsed / 13) * cx / 255.0f;
+  // Световые ворота. Каждое возвращение створок в центр начинает новый цветовой цикл.
+  CRGB gateColors[2];
+  float gate = 0;
+  if (mode == MC_WINDOW_GATES) {
+    constexpr uint16_t gatePeriod = 13 * 256;
+    static const CRGB palette[][2] = {
+      {CRGB(13, 184, 255), CRGB(201, 49, 255)},
+      {CRGB(255, 54, 18), CRGB(255, 180, 16)},
+      {CRGB(30, 230, 64), CRGB(22, 234, 183)},
+      {CRGB(255, 51, 142), CRGB(82, 110, 255)}
+    };
+    const uint8_t pair = (elapsed / gatePeriod) % (sizeof(palette) / sizeof(*palette));
+    gate = triwave8((elapsed % gatePeriod) / 13) * cx / 255.0f;
+    gateColors[0] = palette[pair][0];
+    gateColors[1] = palette[pair][1];
+  }
   const uint8_t signalStage = min(3, int((elapsed % 2800) / 540) + 1);
 
   FastLED.clear();
@@ -51,7 +66,7 @@ static void renderWindowEffect(uint8_t mode) {
         }
         case MC_WINDOW_GATES: {
           coverage = windowCoverage(fabsf(fabsf(dx) - gate), 0.95f);
-          color = dx < 0 ? CRGB(13, 184, 255) : CRGB(201, 49, 255);
+          color = gateColors[dx < 0 ? 0 : 1];
           break;
         }
         case MC_WINDOW_SIGNAL: {
