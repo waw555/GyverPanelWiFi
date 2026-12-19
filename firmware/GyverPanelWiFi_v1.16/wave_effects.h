@@ -206,18 +206,23 @@ uint8_t panelPulseMode(uint8_t density) {
 struct CardiogramPass {
   uint16_t seed;
   uint8_t count;
+  uint8_t singlePosition;
 };
 
 static CardiogramPulse getCardiogramPulse(const CardiogramPass &pass, uint8_t index) {
-  const float span = 1.0f / pass.count;
-  if (!pass.seed) return {index * span, span, 1};
   uint32_t mix = uint32_t(pass.seed) * 0x85EBCA6BUL + uint32_t(index + 1) * 0x9E3779B9UL;
   mix ^= mix >> 16;
   mix *= 0x7FEB352DUL;
   mix ^= mix >> 15;
+  const float gain = pass.seed ? 0.73f + ((mix >> 9) & 31) / 70.0f : 1.0f;
+  if (pass.count == 1) {
+    const float span = constrain(5.0f / (pWIDTH - 1), 0.42f, 1.0f);
+    return {(1.0f - span) * pass.singlePosition / 255, span, gain};
+  }
+  const float span = 1.0f / pass.count;
+  if (!pass.seed) return {index * span, span, gain};
   return {(index + (mix & 31) / 140.0f) * span,
-          (0.67f + ((mix >> 5) & 15) / 130.0f) * span,
-          0.73f + ((mix >> 9) & 31) / 70.0f};
+          (0.67f + ((mix >> 5) & 15) / 130.0f) * span, gain};
 }
 
 static float drawCardiogramPass(const CardiogramPass &pass,
@@ -272,6 +277,7 @@ static void matrixCardiogramSweep() {
     started = now - elapsed;
     const uint8_t maximum = panelMaxPulses();
     current.count = mode ? min(mode, maximum) : random8(1, maximum + 1);
+    if (current.count == 1) current.singlePosition = random8();
     current.seed = flags & ECG_RANDOM ? random16(1, 65535) : 0;
   }
   const uint8_t brightness = 255;

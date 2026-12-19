@@ -42,7 +42,6 @@ static void renderWindowEffect(uint8_t mode) {
     gateColors[0] = palette[pair][0];
     gateColors[1] = palette[pair][1];
   }
-  const uint8_t signalStage = min(3, int((elapsed % 2800) / 540) + 1);
 
   FastLED.clear();
   for (int16_t y = 0; y < pHEIGHT; ++y) {
@@ -67,19 +66,6 @@ static void renderWindowEffect(uint8_t mode) {
         case MC_WINDOW_GATES: {
           coverage = windowCoverage(fabsf(fabsf(dx) - gate), 0.95f);
           color = gateColors[dx < 0 ? 0 : 1];
-          break;
-        }
-        case MC_WINDOW_SIGNAL: {
-          const float height = y - (cy - radius * 0.55f);
-          const float distance = sqrtf(dx * dx + height * height);
-          coverage = windowCoverage(distance, 0.85f);
-          if (height >= fabsf(dx) * 0.43f) {
-            for (uint8_t ring = 1; ring <= signalStage; ++ring) {
-              coverage = max(coverage, windowCoverage(fabsf(distance - ring * radius * 0.31f), 0.67f));
-            }
-          }
-          if (elapsed % 2800 > 2100) coverage = scale8_video(coverage, 98);
-          color = CRGB(24, 231, 207);
           break;
         }
         default: return;

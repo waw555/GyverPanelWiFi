@@ -1,16 +1,18 @@
 #pragma once
 
-// Снегоуборщик. Снежинки появляются в случайных столбцах и оседают
-// слоем в 3–4 пикселя. Отвал убирает слой по одному столбцу за проход.
+// Снегоуборщик. Снежинки образуют неровные сугробы высотой до шести пикселей.
+// Трактор выезжает, когда три нижних ряда заполнены по всей ширине.
 // Скорость управляет падением снега и ходом трактора, яркость общая для кадра.
 static void renderSnowplow() {
-  static constexpr char tractor[][10] = {
-    "   A     ",
-    "  ####   ",
-    "  #oo#  /",
-    "  #oo#  /",
-    "L######H/",
-    " OO  OO /"
+  static constexpr char tractor[][12] = {
+    "    A      ",
+    "   #####   ",
+    "   #oo##   ",
+    "   #oo##  /",
+    "  ########/",
+    "L########H/",
+    " OOO  OO  /",
+    " OOO  OO  /"
   };
   constexpr uint8_t tractorWidth = sizeof(tractor[0]) - 1;
   constexpr uint8_t tractorHeight = sizeof(tractor) / sizeof(*tractor);
@@ -23,19 +25,21 @@ static void renderSnowplow() {
   static uint8_t snow[64];
   static uint32_t previous;
   static uint16_t spawnIn, plowTime;
-  static uint8_t depth, fullColumns;
+  static uint8_t readyColumns, openColumns;
   static int16_t blade;
   static bool clearing;
 
   const uint8_t width = min<uint8_t>(pWIDTH, sizeof(snow));
+  const uint8_t maxDepth = min<uint8_t>(6, pHEIGHT - 1);
+  const uint8_t startDepth = min<uint8_t>(3, maxDepth);
   const uint32_t now = millis();
   if (loadingFlag) {
     loadingFlag = false;
     previous = now;
     spawnIn = 0;
-    fullColumns = 0;
+    readyColumns = 0;
+    openColumns = width;
     clearing = false;
-    depth = min<uint8_t>(random8(3, 5), pHEIGHT - 1);
     memset(snow, 0, sizeof(snow));
     memset(flakes, 0, sizeof(flakes));
   }
@@ -50,14 +54,19 @@ static void renderSnowplow() {
       const uint16_t floor = uint16_t(snow[flake.x]) * 256;
       const uint16_t fall = elapsed * flake.fallSpeed;
       if (flake.height <= floor + fall) {
-        if (snow[flake.x] < depth && ++snow[flake.x] == depth) ++fullColumns;
+        uint8_t &column = snow[flake.x];
+        if (column < maxDepth) {
+          ++column;
+          if (column == startDepth) ++readyColumns;
+          if (column == maxDepth) --openColumns;
+        }
         flake.height = 0;
       } else {
         flake.height -= fall;
       }
     }
 
-    if (fullColumns == width) {
+    if (readyColumns == width) {
       blade = -1;
       plowTime = 0;
       clearing = true;
@@ -67,9 +76,10 @@ static void renderSnowplow() {
     } else {
       for (Flake &flake : flakes) {
         if (flake.height) continue;
-        uint8_t pick = random8(width - fullColumns);
+        uint8_t pick = random8(openColumns);
         for (uint8_t x = 0; x < width; ++x) {
-          if (snow[x] == depth || pick-- != 0) continue;
+          if (snow[x] >= maxDepth) continue;
+          if (pick-- != 0) continue;
           flake = {uint16_t((pHEIGHT - 1) * 256), x, random8(3, 9)};
           break;
         }
@@ -85,8 +95,8 @@ static void renderSnowplow() {
       if (blade < width) snow[blade] = 0;
       if (blade >= width + tractorWidth - 1) {
         clearing = false;
-        fullColumns = 0;
-        depth = min<uint8_t>(random8(3, 5), pHEIGHT - 1);
+        readyColumns = 0;
+        openColumns = width;
         spawnIn = 0;
         break;
       }

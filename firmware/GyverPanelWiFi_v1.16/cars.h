@@ -10,14 +10,16 @@ static constexpr uint8_t carWidths[] = {7, 9, 9};
 static constexpr uint8_t carSpeed[] = {12, 8, 6};
 static constexpr uint8_t carHues[][2] = {{0, 29}, {152, 190}, {78, 105}};
 
-static constexpr char singleRoadSprites[][6][13] = {
+static constexpr char singleRoadSprites[][6][15] = {
   {"          ", "          ", "  #####   ", " #oo#o##  ", "L########H", "  O    O  "},
   {"#######     ", "####### ##  ", "####### #oo ", "############", "L##########H", "  O O    O  "},
   {" ########## ", "############", "#o#o#o#o#o##", "############", "L##########H", "  O      O  "},
-  {"        ", "   o    ", "   ##   ", "  #o ## ", "L######H", " O    O "}
+  {"        ", "   o    ", "   ##   ", "  #o ## ", "L######H", " O    O "},
+  {"           ", "           ", "     ####  ", "#   ##oo## ", "L#########H", "  O     O  "},
+  {"#########     ", "######### ### ", "######### #oo ", "######### ####", "L############H", "  O O     O O "}
 };
-static constexpr uint8_t singleRoadWidths[] = {10, 12, 12, 8};
-static constexpr uint8_t singleRoadSpeeds[] = {12, 8, 6, 15};
+static constexpr uint8_t singleRoadWidths[] = {10, 12, 12, 8, 11, 14};
+static constexpr uint8_t singleRoadSpeeds[] = {12, 8, 6, 15, 10, 7};
 static constexpr uint8_t singleRoadHues[] = {152, 8, 94, 193, 38, 127, 224};
 
 struct RoadLane {
