@@ -122,13 +122,13 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <label><input name="keepAp" type="checkbox"> Оставлять точку доступа включённой после подключения к роутеру</label>
 <button class="primary">Сохранить точку доступа и перезапустить</button></form></section>
 <section><h2>Дата и время</h2>
-<form id="timeSettings">
+<form id="timeSettings"><fieldset id="ntpFields" style="border:0;padding:0;margin:0;min-width:0" disabled>
 <label><input name="ntp" type="checkbox"> Получать дату и время автоматически (NTP)</label>
 <label>Сервер NTP <input name="server" maxlength="30" autocomplete="off"></label>
 <label>Интервал синхронизации, мин <input name="period" type="number" min="1" max="255" required></label>
 <label>Смещение от UTC, ч <input name="timezone" type="number" min="-12" max="14" required></label>
 <div class="row"><button class="primary">Сохранить настройки времени</button><button type="button" id="ntpRefresh">Синхронизировать сейчас</button></div>
-</form><p id="ntpStatus" role="status"></p>
+</fieldset></form><p id="ntpStatus" role="status">Загрузка настроек времени…</p>
 <form id="manualTime"><label>Дата и время вручную <input type="datetime-local" required></label><button>Установить время</button></form></section>
 <section id="weatherSection" hidden><h2>Погода</h2>
 <form id="weatherForm">
@@ -647,6 +647,7 @@ function showTimeSettings(state){
   fields.period.value=state.ntpPeriod;
   fields.timezone.value=state.timezone;
   $('ntpRefresh').disabled=!fields.ntp.checked;
+  $('ntpFields').disabled=false;
 }
 $('timeSettings').onsubmit=event=>{
   event.preventDefault();
@@ -1237,7 +1238,7 @@ demoListForm.onsubmit=event=>{
   })();
 };
 const loadedViews=new Set();
-let panelState, effectNames, preferencesRendered=false, loadedEffectSelection=false;
+let panelState, effectNames, preferencesRendered=false, loadedEffectSelection=false, timeSettingsLoaded=false;
 let viewLoad=Promise.resolve();
 
 async function loadView(view){
@@ -1261,6 +1262,19 @@ async function loadView(view){
         }
       }
     }
+    if(view==='settings'&&!timeSettingsLoaded){
+      await load('Дата и время',async()=>{
+        const status=$('ntpStatus');
+        try{
+          showTimeSettings(await request('time-settings'));
+          timeSettingsLoaded=true;
+          status.textContent='';
+        }catch(error){
+          status.textContent='Не удалось загрузить настройки времени. '+error.message;
+          throw error;
+        }
+      });
+    }
     if(!effectNames&&view!=='games'){
       const names=await load('Список эффектов',()=>request('effects'));
       if(names)effectNames=names;
@@ -1280,7 +1294,6 @@ async function loadView(view){
     if(['alarm','schedule','settings'].includes(view)&&effectNames&&!preferencesRendered){
       await load('Настройки и расписание',async()=>{
         const p=await request('preferences');
-        showTimeSettings(p);
         renderPreferences(p,effectNames);
         $('weatherSection').dataset.available=String('weather' in p);
         preferencesRendered=true;

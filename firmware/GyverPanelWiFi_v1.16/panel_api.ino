@@ -658,6 +658,16 @@ static void panelSaveWeather() {
 }
 #endif
 
+static void panelTimeSettings() {
+  StaticJsonDocument<256> doc;
+  doc["ntp"] = useNtp;
+  doc["ntpServer"] = ntpServerName;
+  doc["ntpDefault"] = F(DEFAULT_NTP_SERVER);
+  doc["ntpPeriod"] = SYNC_TIME_PERIOD;
+  doc["timezone"] = timeZoneOffset;
+  panelJson(doc);
+}
+
 static void panelPreferences() {
   DynamicJsonDocument doc(3072);
 #define PANEL_READ(key, current, write, low, high) doc[key] = current;
@@ -957,8 +967,11 @@ static void panelWrite() {
     set_timeZoneOffset(timezone);
     panelRefreshTime();
     calculateDawnTime();
-    saveSettings();
-    panelPreferences();
+    if (!commitPanelSettings()) {
+      panelError(500, "Не удалось сохранить настройки времени.");
+      return;
+    }
+    panelTimeSettings();
     return;
   } else if (action == "ntpRefresh") {
     if (!useNtp || !wifi_connected) {
@@ -1589,6 +1602,7 @@ void startPanelHttp() {
   panelHttp.on("/api/v1/effect-sync", HTTP_GET, effectSyncStatus);
   panelHttp.on("/api/v1/wall", HTTP_GET, panelWallStatus);
   panelHttp.on("/api/v1/network", HTTP_GET, panelNetwork);
+  panelHttp.on("/api/v1/time-settings", HTTP_GET, panelTimeSettings);
   panelHttp.on("/api/v1/time-sync", HTTP_GET, panelTimeSyncStatus);
 #if USE_WEATHER == 1
   panelHttp.on("/api/v1/weather", HTTP_GET, panelWeather);
