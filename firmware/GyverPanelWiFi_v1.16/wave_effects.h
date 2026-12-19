@@ -196,7 +196,7 @@ struct CardiogramPulse {
 };
 
 uint8_t panelMaxPulses() {
-  return constrain(pWIDTH / 7, 1, 2);
+  return constrain(pWIDTH / 5, 1, 2);
 }
 
 uint8_t panelPulseMode(uint8_t density) {
