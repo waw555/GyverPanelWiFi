@@ -40,7 +40,7 @@ static int panelNumber(const char *key, int maximum) {
 }
 
 String panelEffectControl(uint8_t effect, bool second) {
-  if (isWindowEffect(effect)) return F("X");
+  if (isWindowEffect(effect) || effect == MC_BUTTERFLY) return F("X");
   switch (effect) {
     case MC_BALL: return second ? F("X") : F("Размер кубика");
     case MC_RAINBOW: return second ? getParam2ForMode(effect) : String(F("Градиент"));
@@ -840,6 +840,45 @@ static bool panelSaveText() {
   return true;
 }
 
+static void panelDemoList() {
+  char flags[MAX_EFFECT + 2];
+  for (uint8_t id = 0; id < MAX_EFFECT; ++id) {
+    flags[id] = getEffectUsage(id) ? '1' : '0';
+  }
+  flags[MAX_EFFECT] = standaloneTextAutoplay() ? '1' : '0';
+  flags[MAX_EFFECT + 1] = '\0';
+  StaticJsonDocument<JSON_OBJECT_SIZE(1) + sizeof(flags)> doc;
+  doc["flags"] = flags;
+  panelJson(doc);
+}
+
+static void panelSaveDemoList() {
+  const String flags = panelHttp.arg("flags");
+  if (flags.length() != MAX_EFFECT + 1) {
+    panelError(400, "Неверный размер списка демо");
+    return;
+  }
+  for (uint8_t id = 0; id <= MAX_EFFECT; ++id) {
+    const char value = flags[id];
+    if ((value != '-' && value != '0' && value != '1') ||
+        (id < MAX_EFFECT && removedEffect(id) && value == '1')) {
+      panelError(400, "Недопустимый эффект в списке демо");
+      return;
+    }
+  }
+  for (uint8_t id = 0; id < MAX_EFFECT; ++id) {
+    if (flags[id] != '-') set_EffectUsage(id, flags[id] == '1');
+  }
+  if (flags[MAX_EFFECT] != '-') {
+    saveStandaloneTextConfig(flags[MAX_EFFECT] == '1', standaloneTextSource());
+  }
+  if (!commitPanelSettings()) {
+    panelError(500, "Не удалось сохранить список демо");
+    return;
+  }
+  panelDemoList();
+}
+
 static void panelGameDemo() {
   StaticJsonDocument<64> doc;
   uint8_t mask = 0;
@@ -1379,6 +1418,9 @@ static void panelWrite() {
     putMetaMatrixType(segmentLayout);
     panelRestart();
     return;
+  } else if (action == "demoList") {
+    panelSaveDemoList();
+    return;
   } else if (action == "gameDemo") {
     const int game = panelNumber("game", sizeof(PANEL_GAME_MODES) - 1);
     const int enabled = panelNumber("enabled", 1);
@@ -1568,6 +1610,7 @@ void startPanelHttp() {
 #endif
   panelHttp.on("/api/v1/status", HTTP_GET, panelStatus);
   panelHttp.on("/api/v1/game-demo", HTTP_GET, panelGameDemo);
+  panelHttp.on("/api/v1/demo-list", HTTP_GET, panelDemoList);
   panelHttp.on("/api/v1/pins", HTTP_GET, panelPinsStatus);
   panelHttp.on("/api/v1/effects", HTTP_GET, []() {
     panelHttp.sendHeader("Cache-Control", "no-store");

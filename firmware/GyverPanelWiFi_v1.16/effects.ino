@@ -4642,7 +4642,7 @@ void draw() {
 #include "seasonal_effects.h"
 #include "neon_wave.h"
 #include "tetris_rain.h"
-#include "cars.h"
+#include "butterfly.h"
 #include "optical_effects.h"
 #include "window_effects.h"
 
@@ -4655,8 +4655,12 @@ void processImportedEffect(uint8_t mode) {
     renderOpticalEffect(mode);
     return;
   }
+  if (mode == MC_BUTTERFLY) {
+    renderButterfly();
+    return;
+  }
   if (mode == MC_CARS) {
-    renderCars();
+    renderPanelTravel(mode);
     return;
   }
   if (mode == MC_TETRIS_RAIN) {

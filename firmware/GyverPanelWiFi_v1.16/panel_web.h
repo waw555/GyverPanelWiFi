@@ -55,6 +55,11 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <button id="syncEffects">Синхронизировать настройки эффектов</button>
 <p id="effectSyncStatus" role="status"></p></section>
 
+<section><h2>Список эффектов</h2>
+<form id="demoList">
+<div id="demoListEntries"></div>
+<button id="saveDemoList" type="submit" class="primary" disabled>Сохранить список демо</button>
+</form></section>
 
 </div>
 <div id="gamesView" hidden>
@@ -496,6 +501,7 @@ function show(s){
   }
   if('wall' in s)wallEffectOption(s.wall);
   const demo=effectFlag('autoplay','Демо режим');
+  demo.id='effectDemo';
   demo.disabled=s.demoAllowed===false;
 }
 async function effect(){
@@ -1000,6 +1006,7 @@ $('textDemo').onchange=run(async()=>{
   try {
     const saved=await write({action:'textSettings',autoplay:+enabled});
     checkbox.checked=saved.autoplay;
+    if(effectNames)refreshDemoListFlag(effectNames.length,saved.autoplay);
   }catch(error){checkbox.checked=!enabled;throw error;}
   finally{checkbox.disabled=false;}
 });
@@ -1087,6 +1094,7 @@ async function saveEffectAndReload(data,message){
     if(picker.value===id){
       try{
         const next=await request('effect?id='+id);
+        refreshDemoListFlag(Number(id),next.autoplay);
         if(picker.value===id)show(next);
       }catch(error){
         throw Error(message+' '+error.message);
@@ -1148,6 +1156,7 @@ $('gameDemoEnabled').onchange=run(async()=>{
   $('gameDemoEnabled').disabled=true;
   try{
     gameDemoMask=(await write({action:'gameDemo',game,enabled})).mask;
+    if(demoListFlags!==null&&!/[01]/.test(demoListChanges()))showDemoList((await request('demo-list')).flags);
     $('message').textContent='Настройка демо игры сохранена.';
   }finally{gameDemoSaving=false;showGameDemo();}
 });
@@ -1155,6 +1164,73 @@ $('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').s
 const key=k=>run(()=>write({action:'key',key:k}))();
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
 document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='games'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
+let demoListFlags=null;
+const demoListForm=$('demoList'), demoListEntries=$('demoListEntries'), saveDemoList=$('saveDemoList');
+function showDemoList(flags){
+  if(typeof flags!=='string'||flags.length!==effectNames.length+1||/[^01]/.test(flags)){
+    throw Error('Панель вернула неполный список демо.');
+  }
+  demoListFlags=flags;
+  const names=[...effectNames,'Бегущая строка'];
+  const labels=[];
+  for(const enabled of [true,false]){
+    names.forEach((name,id)=>{
+      if(!name||(flags[id]==='1')!==enabled)return;
+      const label=document.createElement('label'), input=document.createElement('input');
+      input.type='checkbox';
+      input.checked=enabled;
+      input.dataset.effect=id;
+      label.append(input,' '+name);
+      labels.push(label);
+    });
+  }
+  demoListEntries.replaceChildren(...labels);
+  saveDemoList.disabled=true;
+}
+function refreshDemoListFlag(id, enabled){
+  if(demoListFlags===null||typeof enabled!=='boolean')return;
+  const changes=demoListChanges();
+  const next=demoListFlags.split('');
+  next[id]=enabled?'1':'0';
+  showDemoList(next.join(''));
+  for(const input of demoListEntries.querySelectorAll('input')){
+    const pending=changes[Number(input.dataset.effect)];
+    if(pending==='0'||pending==='1')input.checked=pending==='1';
+  }
+  demoListForm.onchange();
+}
+function demoListChanges(){
+  const changes=Array(demoListFlags.length).fill('-');
+  for(const input of demoListEntries.querySelectorAll('input')){
+    const id=Number(input.dataset.effect), value=input.checked?'1':'0';
+    if(value!==demoListFlags[id])changes[id]=value;
+  }
+  return changes.join('');
+}
+demoListForm.onchange=()=>{saveDemoList.disabled=!/[01]/.test(demoListChanges());};
+demoListForm.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    if(saveDemoList.disabled)return;
+    const flags=demoListChanges();
+    const inputs=[...demoListEntries.querySelectorAll('input')];
+    saveDemoList.disabled=true;
+    inputs.forEach(input=>input.disabled=true);
+    try{
+      showDemoList((await write({action:'demoList',flags})).flags);
+      const selected=$('effects').value;
+      if(selected==='text')$('textDemo').checked=demoListFlags[effectNames.length]==='1';
+      else if(settings&&String(settings.id)===selected&&$('effectDemo')){
+        settings.autoplay=demoListFlags[settings.id]==='1';
+        $('effectDemo').checked=settings.autoplay;
+      }
+      $('message').textContent='Список демо сохранён.';
+    }finally{
+      inputs.forEach(input=>input.disabled=false);
+      demoListForm.onchange();
+    }
+  })();
+};
 const loadedViews=new Set();
 let panelState, effectNames, preferencesRendered=false, loadedEffectSelection=false;
 let viewLoad=Promise.resolve();
@@ -1194,6 +1270,7 @@ async function loadView(view){
         enableEffectButtons();
       }
       await load('Эффект',effect);
+      await load('Список демо',async()=>showDemoList((await request('demo-list')).flags));
     }
     if(['alarm','schedule','settings'].includes(view)&&effectNames&&!preferencesRendered){
       await load('Настройки и расписание',async()=>{

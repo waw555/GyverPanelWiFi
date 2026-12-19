@@ -65,7 +65,7 @@ static uint32_t effectSyncDigest() {
     for (uint8_t field = 0; field < 5; ++field) hash = (hash ^ EEPROMread(address + field)) * 16777619UL;
   }
   hash = (hash ^ cardiogramPauseSeconds(CARDIOGRAM_PAUSE_ADDR)) * 16777619UL;
-  return (hash ^ (EEPROMread(WALL_EFFECTS_ADDR) & 3)) * 16777619UL;
+  return (hash ^ (EEPROMread(WALL_EFFECTS_ADDR) & 7)) * 16777619UL;
 }
 
 static void effectSyncSend(const IPAddress &target, const uint8_t *bytes, size_t count) {
@@ -77,7 +77,7 @@ static void effectSyncSend(const IPAddress &target, const uint8_t *bytes, size_t
 static bool applyEffectSnapshot(const uint8_t *packet, size_t size) {
   const uint8_t hasSD = packet[5], count = packet[6];
   if (hasSD > 1 || count != MAX_EFFECT + hasSD - USE_SD ||
-      size != EFFECT_SYNC_HEADER + size_t(count) * 5 || packet[7] > 30 || packet[12] > 3) return false;
+      size != EFFECT_SYNC_HEADER + size_t(count) * 5 || packet[7] > 30 || packet[12] > 7) return false;
   for (uint8_t id = 0; id < count; ++id) {
     const uint8_t *entry = packet + EFFECT_SYNC_HEADER + size_t(id) * 5;
     if (entry[4] < 10) return false;
@@ -102,6 +102,7 @@ static bool applyEffectSnapshot(const uint8_t *packet, size_t size) {
   if (cardiogramPauseSeconds(CARDIOGRAM_PAUSE_ADDR) != packet[7]) EEPROMwrite(CARDIOGRAM_PAUSE_ADDR, packet[7] + 1);
   setPanelWallEffect(MC_TRAIN, packet[12] & 1);
   setPanelWallEffect(MC_AIRPLANE, packet[12] & 2);
+  setPanelWallEffect(MC_CARS, packet[12] & 4);
   if (activeChanged) setTimersForMode(thisMode);
   return commitPanelSettings();
 }
@@ -183,7 +184,7 @@ void pollEffectSync() {
     packet[6] = MAX_EFFECT;
     packet[7] = cardiogramPauseSeconds(CARDIOGRAM_PAUSE_ADDR);
     effectSyncWriteNumber(packet + 8, effectSyncRevision);
-    packet[12] = EEPROMread(WALL_EFFECTS_ADDR) & 3;
+    packet[12] = EEPROMread(WALL_EFFECTS_ADDR) & 7;
     packet[13] = effectSyncSession >> 16;
     packet[14] = effectSyncSession >> 8;
     packet[15] = effectSyncSession;

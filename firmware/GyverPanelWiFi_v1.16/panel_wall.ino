@@ -1,4 +1,5 @@
 #include "wall_packet.h"
+#include "cars.h"
 
 static WiFiUDP wallUdp;
 static bool wallSocket, wallFrameReady, wallDisplay, wallSeen;
@@ -24,18 +25,27 @@ IPAddress panelWallPeer() {
                    EEPROMread(WALL_SETTINGS_ADDR + 4), EEPROMread(WALL_SETTINGS_ADDR + 5));
 }
 
+static uint8_t wallEffectId(uint8_t mode) {
+  switch (mode) {
+    case MC_TRAIN: return 1;
+    case MC_AIRPLANE: return 2;
+    case MC_CARS: return 3;
+    default: return 0;
+  }
+}
+
 bool panelWallEffectSupported(uint8_t mode) {
-  return mode == MC_TRAIN || mode == MC_AIRPLANE;
+  return wallEffectId(mode) != 0;
 }
 
 bool panelWallEffectEnabled(uint8_t mode) {
   if (!panelWallEffectSupported(mode)) return false;
-  return EEPROMread(WALL_EFFECTS_ADDR) & (mode == MC_TRAIN ? 1 : 2);
+  return EEPROMread(WALL_EFFECTS_ADDR) & (1 << (wallEffectId(mode) - 1));
 }
 
 void setPanelWallEffect(uint8_t mode, bool enabled) {
   if (!panelWallEffectSupported(mode)) return;
-  const uint8_t mask = mode == MC_TRAIN ? 1 : 2;
+  const uint8_t mask = 1 << (wallEffectId(mode) - 1);
   const uint8_t current = EEPROMread(WALL_EFFECTS_ADDR);
   EEPROMwrite(WALL_EFFECTS_ADDR, enabled ? current | mask : current & ~mask);
   wallFrameReady = false;
@@ -123,7 +133,7 @@ void pollPanelWall() {
     if (header.type != wallwire::state) continue;
     if (header.kind == wallwire::frame &&
         (header.width != pWIDTH || header.height != pHEIGHT || !wallDimensions(pWIDTH, pHEIGHT) ||
-         (header.effect != 1 && header.effect != 2))) continue;
+         (header.effect < 1 || header.effect > 3))) continue;
     if (header.session == wallReceivedSession && !wallwire::newer(header.sequence, wallReceivedSequence)) continue;
     const bool changed = !wallSeen || header.kind != wallAppliedKind ||
                          header.effect != wallAppliedEffect || header.session != wallReceivedSession;
@@ -162,7 +172,7 @@ void sendPanelWall() {
   const uint8_t kind = isTurnedOff ? wallwire::dark :
       (panelWallRendering(effect) ? wallwire::frame : wallwire::solo);
   // The SD-card build shifts local effect IDs. Frame IDs stay common on the wire.
-  const uint8_t wireEffect = kind == wallwire::frame ? (effect == MC_TRAIN ? 1 : 2) : effect;
+  const uint8_t wireEffect = kind == wallwire::frame ? wallEffectId(effect) : effect;
   const bool changed = kind != wallLastKind || wireEffect != wallLastEffect;
   if (kind == wallwire::frame && (!wallFrameReady || wallFrameEffect != effect)) return;
   if (!changed && (now - wallSentAt < (kind == wallwire::frame ? 32 : 250))) return;
@@ -300,6 +310,29 @@ void renderPanelTravel(uint8_t mode) {
   const uint32_t now = millis();
   const bool panoramic = mode == thisMode && panelWallRendering(mode);
   const uint8_t width = pWIDTH + (panoramic ? panelWallPeerWidth() : 0);
+  if (mode == MC_CARS) {
+    FastLED.clear();
+    const uint8_t peerWidth = panoramic ? panelWallPeerWidth() : 0;
+    const uint8_t localStart = panoramic && panelWallRole() == WALL_LEADER_RIGHT ? peerWidth : 0;
+    uint8_t *remote = wallTx + wallwire::headerSize;
+    if (panoramic) memset(remote, 0, size_t(peerWidth) * pHEIGHT * 3);
+    renderCars(width, [&](int16_t x, int16_t y, CRGB color) {
+      if (x >= localStart && x - localStart < pWIDTH) {
+        drawPixelXY(x - localStart, y, color);
+      } else {
+        const uint8_t remoteX = localStart ? x : x - pWIDTH;
+        uint8_t *pixel = remote + (uint16_t(y) * peerWidth + remoteX) * 3;
+        pixel[0] = color.r;
+        pixel[1] = color.g;
+        pixel[2] = color.b;
+      }
+    });
+    if (panoramic) {
+      wallFrameReady = true;
+      wallFrameEffect = mode;
+    }
+    return;
+  }
   if (mode == MC_AIRPLANE) {
     renderPanelAircraft(panoramic, width, now);
     return;

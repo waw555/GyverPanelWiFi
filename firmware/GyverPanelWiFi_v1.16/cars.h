@@ -15,14 +15,16 @@ struct RoadLane {
   uint8_t vehicle, hue, gap;
 };
 
-static void drawRoadVehicle(int16_t left, int16_t bottom, bool right, const RoadLane &lane) {
+template <typename Plot>
+static void drawRoadVehicle(int16_t left, int16_t bottom, bool right, const RoadLane &lane, uint8_t roadWidth,
+                            const Plot &plot) {
   const uint8_t width = carWidths[lane.vehicle];
   const CRGB body = CHSV(lane.hue, 235, 220);
   for (uint8_t row = 0; row < 4; ++row) {
     for (uint8_t column = 0; column < width; ++column) {
       const int16_t x = left + (right ? column : width - 1 - column);
       const int16_t y = bottom + 3 - row;
-      if (x < 0 || x >= pWIDTH || y < 0 || y >= pHEIGHT) continue;
+      if (x < 0 || x >= roadWidth || y < 0 || y >= pHEIGHT) continue;
       CRGB color;
       switch (carSprites[lane.vehicle][row][column]) {
         case '#': color = body; break;
@@ -32,12 +34,13 @@ static void drawRoadVehicle(int16_t left, int16_t bottom, bool right, const Road
         case 'H': color = CRGB(255, 235, 140); break;
         default: continue;
       }
-      drawPixelXY(x, y, color);
+      plot(x, y, color);
     }
   }
 }
 
-static void renderCars() {
+template <typename Plot>
+static void renderCars(uint8_t roadWidth, const Plot &plot) {
   static RoadLane lanes[2];
   static uint32_t previous;
   const uint32_t now = millis();
@@ -53,15 +56,14 @@ static void renderCars() {
   const uint8_t laneCount = pHEIGHT >= 9 ? 2 : 1;
   const int16_t center = pHEIGHT / 2;
 
-  FastLED.clear();
   if (laneCount == 2) {
-    for (int16_t x = 0; x < pWIDTH; ++x) {
-      if (x % 5 < 3) drawPixelXY(x, center - 1, CRGB(26, 22, 12));
+    for (int16_t x = 0; x < roadWidth; ++x) {
+      if (x % 5 < 3) plot(x, center - 1, CRGB(26, 22, 12));
     }
   }
   for (uint8_t index = 0; index < laneCount; ++index) {
     RoadLane &lane = lanes[index];
-    const uint32_t distance = uint32_t(pWIDTH + carWidths[lane.vehicle] + lane.gap) * 1000;
+    const uint32_t distance = uint32_t(roadWidth + carWidths[lane.vehicle] + lane.gap) * 1000;
     lane.travel += elapsed * carSpeed[lane.vehicle] * speed / 100;
     if (lane.travel >= distance) {
       lane.travel -= distance;
@@ -71,8 +73,8 @@ static void renderCars() {
     }
     const bool right = laneCount == 2 ? index == 0 : lane.vehicle != 1;
     const int16_t position = lane.travel / 1000;
-    const int16_t left = right ? position - carWidths[lane.vehicle] : pWIDTH - position;
+    const int16_t left = right ? position - carWidths[lane.vehicle] : roadWidth - position;
     const int16_t bottom = laneCount == 1 ? max(0, center - 2) : index == 0 ? center - 5 : center;
-    drawRoadVehicle(left, bottom, right, lane);
+    drawRoadVehicle(left, bottom, right, lane, roadWidth, plot);
   }
 }
