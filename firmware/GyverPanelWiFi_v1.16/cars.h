@@ -10,23 +10,32 @@ static constexpr uint8_t carWidths[] = {7, 9, 9};
 static constexpr uint8_t carSpeed[] = {12, 8, 6};
 static constexpr uint8_t carHues[][2] = {{0, 29}, {152, 190}, {78, 105}};
 
+static constexpr char singleRoadSprites[][5][12] = {
+  {"         ", "  ####   ", " #o#o##  ", "L#######H", "  O   O  "},
+  {"######     ", "###### ##  ", "###### #oo ", "L#########H", "  O O   O  "},
+  {" ######### ", "#o#o#o#o#o#", "###########", "L#########H", "  O     O  "},
+  {"   o   ", "   ##  ", "  #o # ", "L#####H", " O   O "}
+};
+static constexpr uint8_t singleRoadWidths[] = {9, 11, 11, 7};
+static constexpr uint8_t singleRoadSpeeds[] = {12, 8, 6, 15};
+static constexpr uint8_t singleRoadHues[] = {152, 8, 94, 193, 38, 127, 224};
+
 struct RoadLane {
   uint32_t travel; // Pixel position in thousandths.
   uint8_t vehicle, hue, gap;
 };
 
-template <typename Plot>
-static void drawRoadVehicle(int16_t left, int16_t bottom, bool right, const RoadLane &lane, uint8_t roadWidth,
-                            const Plot &plot) {
-  const uint8_t width = carWidths[lane.vehicle];
-  const CRGB body = CHSV(lane.hue, 235, 220);
-  for (uint8_t row = 0; row < 4; ++row) {
+template <size_t Height, size_t Stride, typename Plot>
+static void drawRoadVehicle(int16_t left, int16_t bottom, bool right, uint8_t hue, uint8_t roadWidth,
+                            const char (&sprite)[Height][Stride], uint8_t width, const Plot &plot) {
+  const CRGB body = CHSV(hue, 235, 220);
+  for (uint8_t row = 0; row < Height; ++row) {
     for (uint8_t column = 0; column < width; ++column) {
       const int16_t x = left + (right ? column : width - 1 - column);
-      const int16_t y = bottom + 3 - row;
+      const int16_t y = bottom + int16_t(Height) - 1 - row;
       if (x < 0 || x >= roadWidth || y < 0 || y >= pHEIGHT) continue;
       CRGB color;
-      switch (carSprites[lane.vehicle][row][column]) {
+      switch (sprite[row][column]) {
         case '#': color = body; break;
         case 'o': color = CRGB(80, 175, 255); break;
         case 'O': color = CRGB(55, 60, 67); break;
@@ -75,7 +84,8 @@ static void renderCars(uint8_t roadWidth, const Plot &plot) {
     const int16_t position = lane.travel / 1000;
     const int16_t left = right ? position - carWidths[lane.vehicle] : roadWidth - position;
     const int16_t bottom = laneCount == 1 ? max(0, center - 2) : index == 0 ? center - 5 : center;
-    drawRoadVehicle(left, bottom, right, lane, roadWidth, plot);
+    drawRoadVehicle(left, bottom, right, lane.hue, roadWidth,
+                    carSprites[lane.vehicle], carWidths[lane.vehicle], plot);
   }
 }
 
@@ -85,22 +95,25 @@ static void renderSingleRoad(uint8_t roadWidth, const Plot &plot) {
   static RoadLane lane;
   static uint32_t previous;
   static bool right;
+  static uint8_t colorIndex;
   const uint32_t now = millis();
   if (loadingFlag) {
     loadingFlag = false;
-    lane = {0, 0, carHues[0][0], 2};
+    colorIndex = random8(sizeof(singleRoadHues));
+    lane = {0, 0, singleRoadHues[colorIndex], 2};
     previous = now;
     right = false;
   }
   const uint32_t elapsed = min<uint32_t>(now - previous, 100);
   previous = now;
   const uint16_t speed = 80 + uint16_t(255 - getEffectSpeedValue(MC_CARS_2)) * 150 / 255;
-  lane.travel += elapsed * carSpeed[lane.vehicle] * speed / 100;
-  const uint32_t distance = uint32_t(roadWidth + carWidths[lane.vehicle] + lane.gap) * 1000;
+  lane.travel += elapsed * singleRoadSpeeds[lane.vehicle] * speed / 100;
+  const uint32_t distance = uint32_t(roadWidth + singleRoadWidths[lane.vehicle] + lane.gap) * 1000;
   if (lane.travel >= distance) {
     lane.travel -= distance;
-    lane.vehicle = (lane.vehicle + 1) % 3;
-    lane.hue = carHues[lane.vehicle][0];
+    lane.vehicle = (lane.vehicle + 1) % sizeof(singleRoadWidths);
+    colorIndex = (colorIndex + 1) % sizeof(singleRoadHues);
+    lane.hue = singleRoadHues[colorIndex];
     right = !right;
   }
   const int16_t bottom = max(0, (int(pHEIGHT) - 8) / 3);
@@ -108,6 +121,7 @@ static void renderSingleRoad(uint8_t roadWidth, const Plot &plot) {
     for (uint8_t x = 0; x < roadWidth; ++x) plot(x, bottom - 1, CRGB(16, 16, 18));
   }
   const int16_t position = lane.travel / 1000;
-  const int16_t left = right ? position - carWidths[lane.vehicle] : roadWidth - position;
-  drawRoadVehicle(left, bottom, right, lane, roadWidth, plot);
+  const int16_t left = right ? position - singleRoadWidths[lane.vehicle] : roadWidth - position;
+  drawRoadVehicle(left, bottom, right, lane.hue, roadWidth,
+                  singleRoadSprites[lane.vehicle], singleRoadWidths[lane.vehicle], plot);
 }
