@@ -1,23 +1,27 @@
 #pragma once
 
-// Two pairs of broad wings fold toward the body and open on the same beat.
+// Бабочка. Скорость задаёт период взмаха крыльев от 2,4 до 0,3 секунды.
 static void renderButterfly() {
-  static uint32_t previous, phase;
+  static uint32_t previous, motionTime;
+  static uint16_t wingPhase;
   const uint32_t now = millis();
   if (loadingFlag) {
     loadingFlag = false;
     previous = now;
-    phase = 0;
+    motionTime = 0;
+    wingPhase = 16384;  // Start with the wings open.
   }
-  phase += min<uint32_t>(now - previous, 100) *
-           (55 + uint16_t(255 - getEffectSpeedValue(MC_BUTTERFLY)) * 305 / 255) / 100;
+  const uint32_t elapsed = min<uint32_t>(now - previous, 100);
   previous = now;
+  motionTime += elapsed;
+  const uint16_t flapPeriod = 300 + uint32_t(getEffectSpeedValue(MC_BUTTERFLY)) * 2100 / 255;
+  wingPhase += elapsed * 65536UL / flapPeriod;
   const float cx = (pWIDTH - 1) * 0.5f;
-  const float cy = (pHEIGHT - 1) * 0.5f + (int(sin8(phase / 19)) - 128) / 220.0f;
-  const float spread = 0.30f + 0.70f * sin8(phase / 5) / 255.0f;
+  const float cy = (pHEIGHT - 1) * 0.5f + (int(sin8(motionTime / 9)) - 128) / 220.0f;
+  const float spread = 0.30f + 0.70f * sin8(wingPhase >> 8) / 255.0f;
   const float scaleX = max(0.5f, cx * spread);
   const float scaleY = max(0.5f, (pHEIGHT - 1) * 0.5f);
-  const uint8_t hue = 190 + phase / 110;
+  const uint8_t hue = 190 + motionTime / 55;
   FastLED.clear();
   for (uint8_t y = 0; y < pHEIGHT; ++y) {
     const float dy = (y - cy) / scaleY;

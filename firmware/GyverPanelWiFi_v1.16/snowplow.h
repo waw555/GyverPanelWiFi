@@ -4,6 +4,16 @@
 // слоем в 3–4 пикселя. Отвал убирает слой по одному столбцу за проход.
 // Скорость управляет падением снега и ходом трактора, яркость общая для кадра.
 static void renderSnowplow() {
+  static constexpr char tractor[][10] = {
+    "   A     ",
+    "  ####   ",
+    "  #oo#  /",
+    "  #oo#  /",
+    "L######H/",
+    " OO  OO /"
+  };
+  constexpr uint8_t tractorWidth = sizeof(tractor[0]) - 1;
+  constexpr uint8_t tractorHeight = sizeof(tractor) / sizeof(*tractor);
   struct Flake {
     uint16_t height;  // 256 units per pixel, zero means the slot is free.
     uint8_t x;
@@ -73,7 +83,7 @@ static void renderSnowplow() {
       plowTime -= 130;
       ++blade;
       if (blade < width) snow[blade] = 0;
-      if (blade >= width + 6) {
+      if (blade >= width + tractorWidth - 1) {
         clearing = false;
         fullColumns = 0;
         depth = min<uint8_t>(random8(3, 5), pHEIGHT - 1);
@@ -93,18 +103,11 @@ static void renderSnowplow() {
   }
 
   if (!clearing) return;
-  static constexpr char tractor[][8] = {
-    "  A    ",
-    " ###  /",
-    " #o#  /",
-    "L####H/",
-    " OO O /"
-  };
-  for (uint8_t row = 0; row < 5; ++row) {
-    const uint8_t y = 4 - row;
+  for (uint8_t row = 0; row < tractorHeight; ++row) {
+    const uint8_t y = tractorHeight - 1 - row;
     if (y >= pHEIGHT) continue;
-    for (uint8_t column = 0; column < 7; ++column) {
-      const int16_t x = blade - 6 + column;
+    for (uint8_t column = 0; column < tractorWidth; ++column) {
+      const int16_t x = blade - (tractorWidth - 1) + column;
       if (x < 0 || x >= width) continue;
       CRGB color;
       switch (tractor[row][column]) {

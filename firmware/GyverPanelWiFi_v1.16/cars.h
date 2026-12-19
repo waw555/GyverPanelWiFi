@@ -10,13 +10,13 @@ static constexpr uint8_t carWidths[] = {7, 9, 9};
 static constexpr uint8_t carSpeed[] = {12, 8, 6};
 static constexpr uint8_t carHues[][2] = {{0, 29}, {152, 190}, {78, 105}};
 
-static constexpr char singleRoadSprites[][5][12] = {
-  {"         ", "  ####   ", " #o#o##  ", "L#######H", "  O   O  "},
-  {"######     ", "###### ##  ", "###### #oo ", "L#########H", "  O O   O  "},
-  {" ######### ", "#o#o#o#o#o#", "###########", "L#########H", "  O     O  "},
-  {"   o   ", "   ##  ", "  #o # ", "L#####H", " O   O "}
+static constexpr char singleRoadSprites[][6][13] = {
+  {"          ", "          ", "  #####   ", " #oo#o##  ", "L########H", "  O    O  "},
+  {"#######     ", "####### ##  ", "####### #oo ", "############", "L##########H", "  O O    O  "},
+  {" ########## ", "############", "#o#o#o#o#o##", "############", "L##########H", "  O      O  "},
+  {"        ", "   o    ", "   ##   ", "  #o ## ", "L######H", " O    O "}
 };
-static constexpr uint8_t singleRoadWidths[] = {9, 11, 11, 7};
+static constexpr uint8_t singleRoadWidths[] = {10, 12, 12, 8};
 static constexpr uint8_t singleRoadSpeeds[] = {12, 8, 6, 15};
 static constexpr uint8_t singleRoadHues[] = {152, 8, 94, 193, 38, 127, 224};
 
@@ -89,18 +89,22 @@ static void renderCars(uint8_t roadWidth, const Plot &plot) {
   }
 }
 
-// A single road across both panels. Change direction only after the rear clears the edge.
+// Машинки 2. Случайный транспорт едет по одной дороге, в том числе
+// по общему полотну. Скорость регулирует ход, яркость применяется к кадру.
 template <typename Plot>
 static void renderSingleRoad(uint8_t roadWidth, const Plot &plot) {
   static RoadLane lane;
   static uint32_t previous;
   static bool right;
   static uint8_t colorIndex;
+  static uint8_t lastColor[sizeof(singleRoadWidths)];
   const uint32_t now = millis();
   if (loadingFlag) {
     loadingFlag = false;
     colorIndex = random8(sizeof(singleRoadHues));
-    lane = {0, 0, singleRoadHues[colorIndex], 2};
+    memset(lastColor, 0xFF, sizeof(lastColor));
+    lane = {0, random8(sizeof(singleRoadWidths)), singleRoadHues[colorIndex], 2};
+    lastColor[lane.vehicle] = colorIndex;
     previous = now;
     right = false;
   }
@@ -111,8 +115,12 @@ static void renderSingleRoad(uint8_t roadWidth, const Plot &plot) {
   const uint32_t distance = uint32_t(roadWidth + singleRoadWidths[lane.vehicle] + lane.gap) * 1000;
   if (lane.travel >= distance) {
     lane.travel -= distance;
-    lane.vehicle = (lane.vehicle + 1) % sizeof(singleRoadWidths);
+    // Uniform selection among the types other than the one that just passed.
+    const uint8_t pick = random8(sizeof(singleRoadWidths) - 1);
+    lane.vehicle = pick + (pick >= lane.vehicle);
     colorIndex = (colorIndex + 1) % sizeof(singleRoadHues);
+    if (colorIndex == lastColor[lane.vehicle]) colorIndex = (colorIndex + 1) % sizeof(singleRoadHues);
+    lastColor[lane.vehicle] = colorIndex;
     lane.hue = singleRoadHues[colorIndex];
     right = !right;
   }
