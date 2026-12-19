@@ -4179,49 +4179,75 @@ void showCurrentIP(bool autoplay) {
 }
 
 void setRandomMode() {
-  
-  int16_t newMode;
-  uint8_t cnt = 0;
-  
-  #if (USE_SD == 1)  
-  // На SD карте содержится более 40 эффектов плюсом к 40 эффектам, заданных в прошивке
-  // Когда следующий эффект выбирается случайным образом, вероятность что выпадет SD-карта достаточно мала.
-  // Искусственным образом увеличиваем вероятность эффекта с SD-карты
-  if (getEffectUsage(MC_SDCARD) && isSdCardReady && (random16(0, 200) % 10 == 0)) {
-    newMode = MC_SDCARD;
-    // effectScaleParam2[MC_SDCARD]: 0 - случайный файл; 1 - последовательный перебор; 2 - привести к индексу в массиве файлов SD-карты
-    updateSdCardFileIndex();
-    setEffect(newMode);
-    return;
-  }   
-  #endif
+  // MAX_EFFECT represents standalone text in the playlist and the history.
+  static uint8_t recent[2 * (MAX_EFFECT + 1) / 3];
+  static uint8_t recentCount = 0;
+  const auto remember = [](uint8_t mode) {
+    if (recentCount && recent[0] == mode) return;
+    if (recentCount < sizeof(recent)) ++recentCount;
+    memmove(recent + 1, recent, recentCount - 1);
+    recent[0] = mode;
+  };
 
-  // выборку делать только из эффектов, разрешенных к использованию
-  int16_t arr[MAX_EFFECT + 1];
-  for (uint8_t i=0; i<MAX_EFFECT; i++) {
-    if (getEffectUsage(i)) {
-      arr[cnt++] = i;
+  uint8_t playlist[MAX_EFFECT + 1];
+  uint8_t count = 0;
+  for (uint8_t id = 0; id < MAX_EFFECT; ++id) {
+    if (getEffectUsage(id)) playlist[count++] = id;
+  }
+  const bool includeText = !manualMode && standaloneTextAutoplay();
+  if (includeText) playlist[count++] = MAX_EFFECT;
+
+  const int16_t current = thisMode == MC_TEXT && standaloneText ? MAX_EFFECT : thisMode;
+  if (!manualMode && current >= 0 && current <= MAX_EFFECT &&
+      (current == MAX_EFFECT ? includeText : getEffectUsage(current))) {
+    remember(current);
+  }
+
+  while (count) {
+    bool blocked[MAX_EFFECT + 1] = {};
+    if (manualMode) {
+      if (count > 1 && current >= 0 && current < MAX_EFFECT) blocked[current] = true;
+    } else {
+      const uint8_t window = min(recentCount, uint8_t(2 * count / 3));
+      for (uint8_t i = 0; i < window; ++i) blocked[recent[i]] = true;
     }
+
+    uint8_t available = 0;
+    for (uint8_t i = 0; i < count; ++i) {
+      if (!blocked[playlist[i]]) ++available;
+    }
+    // The exclusion window is shorter than the playlist, so at least one entry is available.
+    uint8_t pick = random16(available);
+    uint8_t selected = 0;
+    for (uint8_t i = 0; i < count; ++i) {
+      if (blocked[playlist[i]]) continue;
+      if (pick-- == 0) {
+        selected = playlist[i];
+        break;
+      }
+    }
+
+    #if (USE_SD == 1)
+    if (!blocked[MC_SDCARD] && getEffectUsage(MC_SDCARD) && isSdCardReady &&
+        (random16(0, 200) % 10 == 0)) selected = MC_SDCARD;
+    #endif
+
+    if (selected == MAX_EFFECT) {
+      if (!startStandaloneText("", standaloneTextSource())) {
+        --count;  // Text is the last entry. Recalculate the window without it.
+        continue;
+      }
+    } else {
+      #if (USE_SD == 1)
+      if (selected == MC_SDCARD && isSdCardReady) updateSdCardFileIndex();
+      #endif
+      setEffect(selected);
+    }
+    if (!manualMode) remember(selected);
+    return;
   }
 
-  if (!manualMode && thisMode != MC_TEXT && standaloneTextAutoplay()) arr[cnt++] = MC_TEXT;
-  for (uint8_t i = 0; i < MAX_EFFECT; ++i) {
-    newMode = cnt == 0 ? MC_CLOCK : arr[random16(0, cnt)];
-    if (cnt < 2 || newMode != thisMode) break;
-  }
-  if (newMode == MC_TEXT) {
-    if (startStandaloneText("", standaloneTextSource())) return;
-    --cnt;
-    newMode = cnt ? arr[random16(0, cnt)] : MC_CLOCK;
-  }
-
-  #if (USE_SD == 1)  
-  if (newMode == MC_SDCARD && isSdCardReady) {
-    updateSdCardFileIndex();
-  }   
-  #endif
-  
-  setEffect(newMode);
+  setEffect(MC_CLOCK);
 }
 
 #if (USE_SD == 1)  
