@@ -1395,11 +1395,18 @@ static void panelWrite() {
     const int segmentLayout = panelHttp.hasArg("segmentLayout") ? panelNumber("segmentLayout", 1) : 0;
     static const uint8_t directions[] = {0b0011, 0b1001, 0b1100, 0b0110};
     if (w < 4 || h < 4 || columns < 1 || rows < 1 || w * columns > 64 || h * rows > 64 ||
-        w * h * columns * rows > 1024 || angle < 0 || direction < 0 ||
-        layout < 0 || !(directions[angle] & (1 << direction)) ||
-        segmentAngle < 0 || segmentDirection < 0 || segmentLayout < 0 ||
-        !(directions[segmentAngle] & (1 << segmentDirection))) {
-      panelError(400, "Invalid geometry (4..64 per side, up to 1024 pixels)");
+        w * h * columns * rows > 1024) {
+      panelError(400, "Проверьте размер сегмента и число сегментов. Итоговый размер до 64×64 и до 1024 диодов.");
+      return;
+    }
+    if (angle < 0 || direction < 0 || layout < 0 ||
+        !(directions[angle] & (1 << direction))) {
+      panelError(400, "Направление первого диода должно идти внутрь матрицы из выбранного угла.");
+      return;
+    }
+    if (segmentAngle < 0 || segmentDirection < 0 || segmentLayout < 0 ||
+        (columns * rows > 1 && !(directions[segmentAngle] & (1 << segmentDirection)))) {
+      panelError(400, "Проверьте угол, направление и разводку сегментов составной матрицы.");
       return;
     }
     if (panelPinConfig().dataCount > 1 && panelPinConfig().dataCount != columns * rows) {
