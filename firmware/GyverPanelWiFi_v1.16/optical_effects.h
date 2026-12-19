@@ -43,7 +43,7 @@ static void renderOpticalEffect() {
     time = 0;
   }
   if (!pWIDTH || !pHEIGHT) return;
-  const uint16_t speed = 55 + uint16_t(255 - getEffectSpeedValue(MC_HOLO_TUNNEL)) * 105 / 255;
+  const uint16_t speed = 30 + uint16_t(255 - getEffectSpeedValue(MC_HOLO_TUNNEL)) * 155 / 255;
   time += min<uint32_t>(now - previous, 100) * speed / 100;
   previous = now;
   FastLED.clear();

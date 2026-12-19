@@ -50,37 +50,37 @@ uint16_t XY(uint8_t x, uint8_t y) {
 
 // ---------------------------------------------
 
-uint8_t getEffectSpeedValue(int8_t eff) {
+uint8_t getEffectSpeedValue(int16_t eff) {
   #if (USE_E131 == 1)
   if (workMode == SLAVE && e131_streaming) {
     return syncEffectSpeed;  
   }
   #endif
-  return effectSpeed[eff];
+  return eff >= 0 && eff < MAX_EFFECT ? effectSpeed[eff] : D_EFFECT_SPEED;
 }
-uint8_t getEffectContrastValue(int8_t eff) {
+uint8_t getEffectContrastValue(int16_t eff) {
   #if (USE_E131 == 1)
   if (workMode == SLAVE && e131_streaming) {
     return syncEffectContrast;  
   }
   #endif
-  return effectContrast[eff];
+  return eff >= 0 && eff < MAX_EFFECT ? effectContrast[eff] : 255;
 }
-uint8_t getEffectScaleParamValue(int8_t eff) {
+uint8_t getEffectScaleParamValue(int16_t eff) {
   #if (USE_E131 == 1)
   if (workMode == SLAVE && e131_streaming) {
     return syncEffectParam1;  
   }
   #endif
-  return effectScaleParam[eff];  
+  return eff >= 0 && eff < MAX_EFFECT ? effectScaleParam[eff] : 0;
 }
-uint8_t getEffectScaleParamValue2(int8_t eff) {
+uint8_t getEffectScaleParamValue2(int16_t eff) {
   #if (USE_E131 == 1)
   if (workMode == SLAVE && e131_streaming) {
     return syncEffectParam2;  
   }
   #endif
-  return effectScaleParam2[eff];  
+  return eff >= 0 && eff < MAX_EFFECT ? effectScaleParam2[eff] : 0;
 }
 
 // ---------------------------------------------
@@ -457,7 +457,7 @@ static uint8_t effectPercent(uint8_t percent) {
 uint8_t defaultEffectSpeed(uint8_t mode) {
   switch (mode) {
     case MC_SNOW: return DEFAULT_SNOW_SPEED;
-    case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE: case MC_SNOWPLOW:
+    case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE: case MC_SNOWPLOW: case MC_METEOR:
     case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_STARS: case MC_STARS2: case MC_TRAFFIC:
     case MC_DAWN_ALARM: case MC_LIGHTERS2: case MC_LIGHTERS3: case MC_TWINKLE:
     case MC_CHRISTMAS_TREE: case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_NEON_WAVE:
@@ -497,7 +497,7 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
   if (mode == MC_CIRCUS_MARQUEE) return 108;
   if (mode == MC_PYRAMID_3D || mode == MC_TETRIS_RAIN) return 133;
-  if (mode == MC_NEON_WAVE || mode == MC_SNOWPLOW) return 133;
+  if (mode == MC_NEON_WAVE || mode == MC_SNOWPLOW || mode == MC_METEOR) return 133;
   if (mode == MC_CARDIOGRAM_LEGACY || isNewPanelEffect(mode) || (mode >= MC_CUBE_3D && mode <= MC_AIRPLANE)) return 133;
   if (mode == MC_STARS2) return 157;
   if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER || mode == MC_FIREWORKS_VOLLEY) return 255;
@@ -4644,6 +4644,7 @@ void draw() {
 #include "tetris_rain.h"
 #include "butterfly.h"
 #include "snowplow.h"
+#include "meteor.h"
 #include "optical_effects.h"
 #include "window_effects.h"
 
@@ -4654,6 +4655,10 @@ void processImportedEffect(uint8_t mode) {
   }
   if (mode == MC_HOLO_TUNNEL) {
     renderOpticalEffect();
+    return;
+  }
+  if (mode == MC_METEOR) {
+    renderMeteor();
     return;
   }
   if (mode == MC_SNOWPLOW) {

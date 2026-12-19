@@ -61,7 +61,7 @@ static void renderCars(uint8_t roadWidth, const Plot &plot) {
   }
   const uint32_t elapsed = min<uint32_t>(now - previous, 100);
   previous = now;
-  const uint16_t speed = 80 + uint16_t(255 - getEffectSpeedValue(MC_CARS)) * 150 / 255;
+  const uint16_t speed = 45 + uint16_t(255 - getEffectSpeedValue(MC_CARS)) * 220 / 255;
   const uint8_t laneCount = pHEIGHT >= 9 ? 2 : 1;
   const int16_t center = pHEIGHT / 2;
 
@@ -106,7 +106,7 @@ static void renderSingleRoad(uint8_t roadWidth, const Plot &plot) {
   }
   const uint32_t elapsed = min<uint32_t>(now - previous, 100);
   previous = now;
-  const uint16_t speed = 80 + uint16_t(255 - getEffectSpeedValue(MC_CARS_2)) * 150 / 255;
+  const uint16_t speed = 45 + uint16_t(255 - getEffectSpeedValue(MC_CARS_2)) * 220 / 255;
   lane.travel += elapsed * singleRoadSpeeds[lane.vehicle] * speed / 100;
   const uint32_t distance = uint32_t(roadWidth + singleRoadWidths[lane.vehicle] + lane.gap) * 1000;
   if (lane.travel >= distance) {

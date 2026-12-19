@@ -64,7 +64,7 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_TENNIS_DEMO: return second ? F("Оттенок ракеток") : F("Размер ракеток");
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: case MC_CARS:
-    case MC_HOLO_TUNNEL: case MC_CARS_2: case MC_SNOWPLOW: return F("X");
+    case MC_HOLO_TUNNEL: case MC_CARS_2: case MC_SNOWPLOW: case MC_METEOR: return F("X");
     case MC_TETRIS_RAIN: return second ? F("L>0>Случайная (3–6),3 пикселя,4 пикселя,5 пикселей,6 пикселей") : F("Высота слоя");
     case MC_PYRAMID_3D: return second ? F("Оттенок граней") : F("Размер пирамиды");
     case MC_CUBE_3D: case MC_NEON_WAVE: return F("X");

@@ -10,7 +10,7 @@ static void renderButterfly() {
     phase = 0;
   }
   phase += min<uint32_t>(now - previous, 100) *
-           (80 + uint16_t(255 - getEffectSpeedValue(MC_BUTTERFLY))) / 100;
+           (55 + uint16_t(255 - getEffectSpeedValue(MC_BUTTERFLY)) * 305 / 255) / 100;
   previous = now;
   const float cx = (pWIDTH - 1) * 0.5f;
   const float cy = (pHEIGHT - 1) * 0.5f + (int(sin8(phase / 19)) - 128) / 220.0f;

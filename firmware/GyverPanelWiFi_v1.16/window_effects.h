@@ -14,7 +14,7 @@ static void renderWindowEffect(uint8_t mode) {
     elapsed = 0;
   }
   if (!pWIDTH || !pHEIGHT) return;
-  const uint16_t speed = 55 + uint16_t(255 - getEffectSpeedValue(mode)) * 105 / 255;
+  const uint16_t speed = 30 + uint16_t(255 - getEffectSpeedValue(mode)) * 155 / 255;
   elapsed += min<uint32_t>(now - previous, 100) * speed / 100;
   previous = now;
 
