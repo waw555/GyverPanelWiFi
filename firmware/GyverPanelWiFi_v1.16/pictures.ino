@@ -44,7 +44,6 @@ void initialisePictures() {
 
   uint8_t saveWidth = pWIDTH;
   uint8_t saveHeight = pHEIGHT;
-  uint8_t tokenCount;
   
   // Для поиска картинок в папке используем процедуру getStoredImages() из animation.ini
   // Поскольку она ищет картинки в папке, соответствующей текущим pWIDTH и pHEIGHT - их нужно будет временно переопределить, в конце процедуры - восстановить
@@ -99,32 +98,12 @@ void initialisePictures() {
   }
 
   if (pictureList.length() == 0) {
-    // Если подходящих картинок не найдено - будем брать картинки 16x16 - фреймы из эффекта "Погода" 
+    // Use built-in Mario frames when there are no image files.
     pictureStorage = "";
-    pictureWidth = 16;
-    pictureHeight = 16;
-    // Найти анимацию "Погода", посчитать сколько фреймов в анимации (макс MAX_FRAMES_COUNT)
-    String animList = String(IMAGE_LIST);
-    tokenCount = CountTokens(animList, ',');
-    FOR_i(0,tokenCount) {
-      String animName = GetToken(animList, i + 1, ',');
-      if (animName == "Погода") {        
-        weatherIndex = i;
-        animation_t weather = animations[weatherIndex];
-        pictureWidth  = weather.frame_width;
-        pictureHeight = weather.frame_height;        
-        FOR_j(j, MAX_FRAMES_COUNT) {
-          if (weather.frames[j] == NULL) break;
-          pictureIndexMax = j + 1;
-        }
-        break;
-      }
-    }
-    if (pictureIndexMax == 0) {
-      DEBUGLN(F("Слайды не найдены"));  
-    } else {
-      DEBUGLN(F("Слайды не найдены. Будут использованы картинки эффекта 'Погода'"));  
-    }
+    pictureWidth = animation_mario.frame_width;
+    pictureHeight = animation_mario.frame_height;
+    pictureIndexMax = 0;
+    while (pictureIndexMax < MAX_FRAMES_COUNT && animation_mario.frames[pictureIndexMax]) ++pictureIndexMax;
   } else {
     // Печатаем список найденных файлов картинок
     pictureIndexMax = CountTokens(pictureList, ',');
@@ -146,17 +125,13 @@ bool getNextSlide() {
   pictureIndex = random8(0, pictureIndexMax);
 
   if (pictureStorage.length() == 0) {
-    // Работаем с фреймами из эффекта "Погода", т.к не нашли картинок в файловой системе
-    animation_t weather = animations[weatherIndex];
-    const uint16_t *frame = weather.frames[pictureIndex];
-    // Читаем фрейм из анимации "Погода". Фрейм сохранен в виде 16-битных цветов RGB565 - нужно привести к 24-битному RGB888
-    FOR_y(0, weather.frame_height) {
-      FOR_x (0, weather.frame_width) {                    
-        uint16_t clr = (pgm_read_word(&(frame[x + (weather.frame_height - y - 1) * weather.frame_width])));
-        CRGB color = gammaCorrection(expandColor(clr));
-        picture[x + y * weather.frame_width] = color;
+    const uint16_t *frame = animation_mario.frames[pictureIndex];
+    for (uint8_t y = 0; y < pictureHeight; ++y) {
+      for (uint8_t x = 0; x < pictureWidth; ++x) {
+        const uint16_t color = pgm_read_word(frame + x + (pictureHeight - y - 1) * pictureWidth);
+        picture[x + y * pictureWidth] = gammaCorrection(expandColor(color));
       }
-    }      
+    }
   } else {
     // Загрузка картинки из файла. В файле цвета уже в 24-битном формате RGB888 - расширения не требуют
     String picFile = GetToken(pictureList, pictureIndex + 1, ',') + ".p";      

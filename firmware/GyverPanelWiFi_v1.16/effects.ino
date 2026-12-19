@@ -476,7 +476,7 @@ uint8_t defaultEffectSpeed(uint8_t mode) {
     case MC_MATRIX_COLOR_WAVE: return 255 - effectPercent(60);
     case MC_MATRIX_DUAL_ATTRACT: return 255 - effectPercent(20);
     case MC_MATRIX_GRAVITY_FIREBALL: case MC_MATRIX_BUBBLES: case MC_MATRIX_COLOR_BUBBLES: return 255 - effectPercent(10);
-    case MC_ARROWS: case MC_WEATHER: return 255 - effectPercent(60);
+    case MC_ARROWS: return 255 - effectPercent(60);
     case MC_BALLS: return 255 - effectPercent(65);
     case MC_STARFALL: case MC_SPARKLES: case MC_NOISE_MADNESS: case MC_NOISE_CLOUD:
     case MC_NOISE_LAVA: case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW_STRIP:
@@ -930,7 +930,7 @@ void drawFrame(uint8_t pcnt) {
 // Заполнение регулирует частоту запуска потоков, скорость — частоту кадров.
 void matrixRoutine() {
   struct MatrixStream { uint16_t head; uint8_t length; uint8_t period; };
-  static MatrixStream streams[256];
+  static MatrixStream streams[PANEL_MAX_SIDE];
   static uint8_t frame = 0;
   if (loadingFlag) {
     loadingFlag = false;
@@ -2453,7 +2453,7 @@ void analyzerRoutine() {
     uint16_t level;
     uint8_t peak, hold;
   };
-  static SpectrumColumn columns[UINT8_MAX];
+  static SpectrumColumn columns[PANEL_MAX_SIDE];
   static uint32_t lastFall;
   static uint16_t tick;
   static uint8_t autoStyle, bassAccent, snareAccent;

@@ -11,7 +11,7 @@ struct TetrisRainBall {
   uint8_t x, color, bounces, gravity, jumpHeight;
 };
 
-static uint8_t tetrisRainPile[TETRIS_RAIN_MAX_ROWS][UINT8_MAX];
+static uint8_t tetrisRainPile[TETRIS_RAIN_MAX_ROWS][PANEL_MAX_SIDE];
 static TetrisRainBall tetrisRainBalls[3];
 static TetrisRainCell tetrisRainFlash[4];
 

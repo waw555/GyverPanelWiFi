@@ -1407,7 +1407,7 @@ static void panelWrite() {
     const int segmentDirection = panelHttp.hasArg("segmentDirection") ? panelNumber("segmentDirection", 3) : 1;
     const int segmentLayout = panelHttp.hasArg("segmentLayout") ? panelNumber("segmentLayout", 1) : 0;
     static const uint8_t directions[] = {0b0011, 0b1001, 0b1100, 0b0110};
-    if (w < 4 || h < 4 || columns < 1 || rows < 1 || w * columns > 64 || h * rows > 64 ||
+    if (w < 4 || h < 4 || columns < 1 || rows < 1 || w * columns > PANEL_MAX_SIDE || h * rows > PANEL_MAX_SIDE ||
         w * h * columns * rows > 1024) {
       panelError(400, "Проверьте размер сегмента и число сегментов. Итоговый размер до 64×64 и до 1024 диодов.");
       return;
@@ -1463,10 +1463,6 @@ static void panelWrite() {
   panelStatus();
 }
 
-static bool panelUploadAllowed() {
-  return !panelRestartPending && panelHttp.header("X-Panel-Control") == "1";
-}
-
 #if defined(ESP8266)
 // Send the large page a piece at a time, leaving a loop iteration for rendering.
 static WiFiClient panelPageClient;
@@ -1518,65 +1514,6 @@ static bool pollPanelPage() {
 }
 #endif
 
-static void downloadPanelBackup() {
-  if (!panelUploadAllowed()) { panelError(403, "Требуется заголовок управления"); return; }
-  if (!commitPanelSettings()) { panelError(500, "Не удалось сохранить настройки"); return; }
-  panelHttp.sendHeader("Content-Disposition", "attachment; filename=GyverPanelWiFi-eeprom.bin");
-  panelHttp.sendHeader("Cache-Control", "no-store");
-  panelHttp.setContentLength(EEPROM_MAX);
-  panelHttp.send(200, "application/octet-stream", "");
-  auto client = panelHttp.client();
-  uint8_t block[256];
-  for (uint16_t offset = 0; offset < EEPROM_MAX; offset += sizeof(block)) {
-    const size_t count = min(sizeof(block), size_t(EEPROM_MAX - offset));
-    for (size_t i = 0; i < count; ++i) block[i] = EEPROMread(offset + i);
-    if (client.write(block, count) != count) break;
-  }
-}
-
-static uint8_t *panelBackupUpload;
-static size_t panelBackupSize;
-
-static void clearPanelBackupUpload() {
-  delete[] panelBackupUpload;
-  panelBackupUpload = nullptr;
-  panelBackupSize = 0;
-}
-
-static void receivePanelBackup() {
-  HTTPUpload &upload = panelHttp.upload();
-  if (upload.status == UPLOAD_FILE_START) {
-    clearPanelBackupUpload();
-    if (panelUploadAllowed()) panelBackupUpload = new (std::nothrow) uint8_t[EEPROM_MAX];
-  } else if (upload.status == UPLOAD_FILE_WRITE && panelBackupUpload) {
-    if (upload.currentSize > EEPROM_MAX - panelBackupSize) {
-      clearPanelBackupUpload();
-      return;
-    }
-    memcpy(panelBackupUpload + panelBackupSize, upload.buf, upload.currentSize);
-    panelBackupSize += upload.currentSize;
-  } else if (upload.status == UPLOAD_FILE_ABORTED) {
-    clearPanelBackupUpload();
-  }
-}
-
-static void finishPanelBackup() {
-  if (!panelUploadAllowed()) {
-    clearPanelBackupUpload();
-    panelError(403, "Требуется заголовок управления");
-    return;
-  }
-  if (!panelBackupUpload || panelBackupSize != EEPROM_MAX || panelBackupUpload[0] != EEPROM_OK) {
-    clearPanelBackupUpload();
-    panelError(400, "Неверный файл резервной копии EEPROM");
-    return;
-  }
-  for (uint16_t i = 0; i < EEPROM_MAX; ++i) EEPROMwrite(i, panelBackupUpload[i]);
-  clearPanelBackupUpload();
-  if (!commitPanelSettings()) { panelError(500, "Ошибка восстановления EEPROM"); return; }
-  panelRestart();
-}
-
 void startPanelHttp() {
   const char *keys[] = {"X-Panel-Control"};
   // Match the array overload on both ESP8266 2.x and 3.x.
@@ -1588,8 +1525,6 @@ void startPanelHttp() {
     panelHttp.send_P(200, "text/html; charset=utf-8", PANEL_WEB);
 #endif
   });
-  panelHttp.on("/api/v1/backup", HTTP_GET, downloadPanelBackup);
-  panelHttp.on("/api/v1/backup", HTTP_POST, finishPanelBackup, receivePanelBackup);
   panelHttp.on("/api/v1/preferences", HTTP_GET, panelPreferences);
   panelHttp.on("/api/v1/text", HTTP_GET, panelReadText);
   panelHttp.on("/api/v1/maps", HTTP_GET, []() {

@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.94")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.95")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -336,12 +336,18 @@ void setup() {
 
   DEBUGLN();
 
-  if (sMATRIX_TYPE == 2) {
-    pWIDTH = mapWIDTH;
-    pHEIGHT = mapHEIGHT;
+  const uint16_t storedWidth = sMATRIX_TYPE == 2 ? mapWIDTH : uint16_t(sWIDTH) * mWIDTH;
+  const uint16_t storedHeight = sMATRIX_TYPE == 2 ? mapHEIGHT : uint16_t(sHEIGHT) * mHEIGHT;
+  if (storedWidth < 4 || storedHeight < 4 ||
+      storedWidth > PANEL_MAX_SIDE || storedHeight > PANEL_MAX_SIDE ||
+      uint32_t(storedWidth) * storedHeight > 1024) {
+    DEBUGLN(F("Invalid stored matrix size. Using 16x16 for this boot."));
+    sWIDTH = sHEIGHT = pWIDTH = pHEIGHT = 16;
+    mWIDTH = mHEIGHT = 1;
+    sMATRIX_TYPE = 0;
   } else {
-    pWIDTH = sWIDTH * mWIDTH;
-    pHEIGHT = sHEIGHT * mHEIGHT;
+    pWIDTH = storedWidth;
+    pHEIGHT = storedHeight;
   }
 
   NUM_LEDS = pWIDTH * pHEIGHT;

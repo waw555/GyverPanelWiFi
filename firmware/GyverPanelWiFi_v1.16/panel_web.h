@@ -127,26 +127,8 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <div class="row"><button class="primary">Сохранить настройки времени</button><button type="button" id="ntpRefresh">Синхронизировать сейчас</button></div>
 </fieldset></form><p id="ntpStatus" role="status">Загрузка настроек времени…</p>
 <form id="manualTime"><label>Дата и время вручную <input type="datetime-local" required></label><button>Установить время</button></form></section>
-<section id="weatherSection" hidden><h2>Погода</h2>
-<form id="weatherForm">
-<label>Сервис погоды <select name="provider"><option value="0">Выключен</option><option value="1">Яндекс</option><option value="2">OpenWeatherMap</option></select></label>
-<label id="yandexSettings">Код региона Яндекса <input name="yandexRegion" type="number" min="0" max="2147483647" required></label>
-<div id="openWeatherSettings">
-<label>ID города OpenWeatherMap <input name="openWeatherCity" type="number" min="0" max="2147483647" required></label>
-<label>Ключ OpenWeatherMap <input name="key" type="password" maxlength="32" autocomplete="new-password"></label>
-<label><input name="resetKey" type="checkbox"> Удалить личный ключ и использовать ключ прошивки</label>
-</div>
-<label>Интервал обновления, мин <input name="period" type="number" min="1" max="255" required></label>
-<label><input name="showInClock" type="checkbox"> Показывать температуру в часах</label>
-<label><input name="dayColor" type="checkbox"> Цвет температуры днём</label>
-<label><input name="nightColor" type="checkbox"> Цвет температуры ночью</label>
-<div class="row"><button class="primary">Сохранить погоду</button><button type="button" id="weatherRefresh">Обновить погоду</button></div>
-</form><p id="weatherStatus" role="status"></p></section>
 <div id="preferences"></div>
-<section><h2>Резервная копия настроек</h2>
-<button id="downloadBackup">Сохранить на ПК</button>
-<form id="backupUpload"><label>Копия EEPROM с ПК <input type="file" accept=".bin" required></label><button>Восстановить из файла</button></form>
-<p>Копия EEPROM включает настройки матрицы и эффектов, сохранённые в EEPROM. Отдельные файлы LittleFS в неё не входят.</p></section>
+
 </div>
 </main>
 <nav class="bottom-nav" aria-label="Разделы панели">
@@ -513,18 +495,6 @@ async function effect(){
   if(current===selection)show(s);
 }
 const write=data=>request('control',data);
-function uploadFile(path,file){
-  return new Promise((resolve,reject)=>{
-    const xhr=new XMLHttpRequest(), form=new FormData();
-    form.append('file',file);
-    xhr.open('POST','/api/v1/'+path);
-    xhr.setRequestHeader('X-Panel-Control','1');
-    xhr.timeout=120000;
-    xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve(xhr.responseText):reject(Error(xhr.responseText||xhr.status));
-    xhr.onerror=xhr.ontimeout=()=>reject(Error('Связь с панелью прервалась'));
-    xhr.send(form);
-  });
-}
 const effectSyncForm=$('effectSyncForm');
 function effectSyncState(state){
   const peers=state.peers.filter(peer=>peer.ip);
@@ -692,89 +662,6 @@ $('ntpRefresh').onclick=()=>refreshWithResult(
   })[state.status],
   ()=>$('ntpRefresh').disabled=!$('timeSettings').elements.ntp.checked
 );
-function weatherError(state){
-  if(!state.provider)return 'Погода выключена';
-  if(!state.online)return 'Подключите панель к роутеру';
-  if(!state.timeReady)return 'Установите дату и время для HTTPS';
-  if(state.provider===2&&state.status===401)return 'OpenWeatherMap отклонил API-ключ';
-  if(state.status===-100)return 'Ответ сервера не содержит данных о погоде';
-  return state.status>0?'Сервер погоды ответил HTTP '+state.status:'Не удалось подключиться к серверу погоды по HTTPS';
-}
-function weatherValue(state){
-  return state.temperature+' °C'+(state.description?' · '+state.description:'');
-}
-function showWeatherStatus(state){
-  let text=state.status===0&&state.provider&&state.online&&state.timeReady?'Ожидается обновление':weatherError(state);
-  if('temperature' in state){
-    text=state.status===200?weatherValue(state):weatherValue(state)+' · '+text;
-  }
-  $('weatherStatus').textContent=text;
-  $('weatherRefresh').disabled=!state.provider||!state.online||!state.timeReady;
-}
-function updateWeatherFields(){
-  const fields=$('weatherForm').elements, provider=fields.provider.value;
-  $('yandexSettings').hidden=provider!=='1';
-  $('openWeatherSettings').hidden=provider!=='2';
-  fields.yandexRegion.disabled=provider!=='1';
-  fields.openWeatherCity.disabled=provider!=='2';
-}
-function showWeatherSettings(state){
-  const f=$('weatherForm').elements;
-  for(const name of ['provider','period','yandexRegion','openWeatherCity'])f[name].value=state[name];
-  for(const name of ['showInClock','dayColor','nightColor'])f[name].checked=state[name];
-  f.key.placeholder=state.hasCustomKey?'Личный ключ сохранён':'Ключ из прошивки';
-  f.key.value='';
-  f.resetKey.checked=false;
-  updateWeatherFields();
-  showWeatherStatus(state);
-}
-async function loadWeather(){
-  showWeatherSettings(await request('weather'));
-  $('weatherSection').hidden=false;
-}
-let weatherPoll=0;
-function pollWeatherStatus(){
-  const poll=++weatherPoll;
-  for(const delay of [1000,3500,8000]){
-    setTimeout(async()=>{
-      if(poll!==weatherPoll)return;
-      try{
-        const state=await request('weather');
-        if(poll===weatherPoll)showWeatherStatus(state);
-      }catch{}
-    },delay);
-  }
-}
-$('weatherForm').elements.provider.onchange=updateWeatherFields;
-$('weatherForm').onsubmit=event=>{
-  event.preventDefault();
-  run(async()=>{
-    const f=event.target.elements, open=f.provider.value==='2';
-    const state=await write({action:'weatherSettings',provider:f.provider.value,period:f.period.value,
-      yandexRegion:f.yandexRegion.value,openWeatherCity:f.openWeatherCity.value,
-      showInClock:+f.showInClock.checked,dayColor:+f.dayColor.checked,nightColor:+f.nightColor.checked,
-      key:open?f.key.value:'',resetKey:+(open&&f.resetKey.checked)});
-    showWeatherSettings(state);
-    $('message').textContent='Настройки погоды сохранены';
-    if(state.provider&&state.online&&state.timeReady)pollWeatherStatus();
-  })();
-};
-$('weatherRefresh').onclick=()=>{
-  ++weatherPoll;
-  let available=true;
-  return refreshWithResult(
-    $('weatherRefresh'),$('weatherStatus'),'weatherRefresh','weather','Ожидаем данные от сервиса погоды…',
-    state=>{
-      available=Boolean(state.provider&&state.online&&state.timeReady);
-      if(!available)return 'Не удалось обновить погоду. '+weatherError(state)+'.';
-      if(state.status===0)return;
-      if(state.status===200&&'temperature' in state)return 'Погода обновлена. '+weatherValue(state);
-      return 'Не удалось обновить погоду. '+weatherError(state)+'.'
-        +('temperature' in state?' Последние данные '+weatherValue(state):'');
-    },
-    ()=>$('weatherRefresh').disabled=!available
-  );
-};
 async function loadPins(nodeMcu){
   const state=await request('pins');
   const form=$('pinForm'), topology=$('dataTopology'), hint=$('dataPinHint');
@@ -952,11 +839,6 @@ function renderSchedule(state,names){
       timingEffect(key+'Effect',state[key+'Effect'],'Эффект режима '+i,names,true));
     controls.append(row);
   }
-  for(const [key,title] of [['sunriseEffect','Рассвет'],['sunsetEffect','Закат']]){
-    const row=document.createElement('div'), label=document.createElement('span');
-    row.className='timing-row solar';label.textContent=title;
-    row.append(label,timingEffect(key,state[key],title,names,true));controls.append(row);
-  }
 }
 function renderAlarm(state,names){
   const {controls,actions}=timingForm('alarmPreferences','alarm');
@@ -1024,26 +906,6 @@ $('textSource').onchange=run(async()=>{
   catch(error){source.value=source.dataset.saved;throw error;}
   finally{source.disabled=false;}
 });
-$('downloadBackup').onclick=run(async()=>{
-  const response=await fetch('/api/v1/backup',{headers:{'X-Panel-Control':'1'},cache:'no-store'});
-  if(!response.ok)throw Error(await response.text());
-  const file=await response.blob();
-  if(file.size!==4096)throw Error('Получена неполная резервная копия');
-  const url=URL.createObjectURL(file), link=document.createElement('a');
-  link.href=url;link.download='GyverPanelWiFi-eeprom.bin';link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-  $('message').textContent='Копия EEPROM готова к скачиванию';
-});
-$('backupUpload').onsubmit=event=>{
-  event.preventDefault();
-  const file=event.target.querySelector('input').files[0];
-  if(!file||!confirm('Восстановить настройки EEPROM из файла и перезапустить панель?'))return;
-  run(async()=>{
-    if(file.size!==4096)throw Error('Размер файла EEPROM должен быть 4096 байт');
-    await uploadFile('backup',file);
-    $('message').textContent='Копия восстановлена. Панель перезапускается.';
-  })();
-};
 $('saveMap').onclick=run(async()=>{
   await write({action:'map',index:$('mapIndex').value});
   $('message').textContent='Карта сохранена. Панель перезапускается.';
@@ -1274,14 +1136,12 @@ async function loadView(view){
       await load('Настройки и расписание',async()=>{
         const p=await request('preferences');
         renderPreferences(p,effectNames);
-        $('weatherSection').dataset.available=String('weather' in p);
         preferencesRendered=true;
       });
     }
     if(view==='settings'){
       await load('Подключение выводов',()=>loadPins(panelState?.nodeMcu));
       await load('Wi-Fi и точка доступа',loadNetwork);
-      if($('weatherSection').dataset.available==='true')await load('Погода',loadWeather);
       await load('Общее полотно',loadWall);
       await load('Синхронизация',loadEffectSync);
       await load('Карты',loadMaps);
