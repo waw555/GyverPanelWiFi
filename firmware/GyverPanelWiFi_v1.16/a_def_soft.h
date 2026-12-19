@@ -28,7 +28,7 @@
 
 // ------------------------ Сервер времени ---------------------
 
-#define DEFAULT_NTP_SERVER "ru.pool.ntp.org"     // NTP сервер по умолчанию "time.nist.gov"
+#define DEFAULT_NTP_SERVER "ru.pool.ntp.org"     // NTP сервер по умолчанию
 #define DEFAULT_AP_NAME    "PanelAP"             // Имя точки доступа по умолчанию 
 #define DEFAULT_AP_PASS    "12341234"            // Пароль точки доступа по умолчанию
 

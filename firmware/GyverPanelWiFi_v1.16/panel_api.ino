@@ -1442,28 +1442,6 @@ static void panelWrite() {
     }
     panelGameDemo();
     return;
-  } else if (action == "game") {
-    const int game = panelNumber("game", sizeof(PANEL_GAME_MODES) - 1);
-    if (game < 0) {
-      panelError(400, "Invalid game");
-      return;
-    }
-    set_isTurnedOff(false);
-    setManualModeTo(true);
-    setEffect(PANEL_GAME_MODES[game]);
-    gameDemo = false;
-    gamePaused = true;
-  } else if (action == "key") {
-    const int key = panelNumber("key", 4);
-    if (key < 0 || gameDemo || !(thisMode == MC_MAZE || thisMode == MC_SNAKE ||
-                               thisMode == MC_TETRIS || thisMode == MC_ARKANOID || thisMode == MC_TENNIS_DEMO)) {
-      panelError(409, "Start a game first");
-      return;
-    }
-    buttons = key == 4 ? 5 : key;
-    gamePaused = false;
-    panelHttp.send(200, "application/json", "{}");
-    return;
   } else {
     panelError(400, "Invalid action");
     return;

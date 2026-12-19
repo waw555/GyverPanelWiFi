@@ -781,95 +781,19 @@ void parsing() {
         break;
 
       // ----------------------------------------------------
-      // 3 - управление играми из приложение WiFi Panel Player
-      //   - $3 0;   включить на устройстве демо-режим
-      //   - $3 1;   включить игру "Лабиринт" в режиме ожидания начала игры
-      //   - $3 2;   включить игру "Змейка" в режиме ожидания начала игры
-      //   - $3 3;   включить игру "Тетрис" в режиме ожидания начала игры
-      //   - $3 4;   включить игру "Арканоид" в режиме ожидания начала игры
-      //   - $3 10 - кнопка вверх
-      //   - $3 11 - кнопка вправо
-      //   - $3 12 - кнопка вниз
-      //   - $3 13 - кнопка влево
-      //   - $3 14 - центральная кнопка джойстика (ОК)
-      // ----------------------------------------------------
-
+      // 3 — прежняя команда включения демо-режима: $3 0;
       case 3:
         if (intData[1] == 0) {
-          // Включить на устройстве демо-режим
           FastLED.clear();
           FastLEDshow();
           setManualModeTo(false);
           nextMode();
           sendAcknowledge(cmdSource);
-        } else
-        if (intData[1] == 1) {
-          // Игра "Лабиринт"
-          setManualModeTo(true);
-          setEffect(MC_MAZE);
-          gameDemo = false;
-          gamePaused = true;
-          sendPageParams(12, cmdSource);
-        } else
-        if (intData[1] == 2) {
-          // Игра "Змейка"
-          setManualModeTo(true);
-          setEffect(MC_SNAKE);
-          gameDemo = false;
-          gamePaused = true;
-          sendPageParams(12, cmdSource);
-        } else
-        if (intData[1] == 3) {
-          // Игра "Тетрис"
-          setManualModeTo(true);
-          setEffect(MC_TETRIS);
-          gameDemo = false;
-          gamePaused = true;
-          sendPageParams(12, cmdSource);
-        } else
-        if (intData[1] == 4) {
-          // Игра "Арканоид"
-          setManualModeTo(true);
-          setEffect(MC_ARKANOID);
-          gameDemo = false;
-          gamePaused = true;
-          sendPageParams(12, cmdSource);
-        } else
-        if (intData[1] == 10) {
-          // кнопка вверх
-          buttons = 0;
-          gamePaused = false;
-          sendAcknowledge(cmdSource);
-        } else
-        if (intData[1] == 11) {
-          // кнопка вправо
-          buttons = 1;
-          gamePaused = false;
-          sendAcknowledge(cmdSource);
-        } else
-        if (intData[1] == 12) {
-          // кнопка вниз
-          buttons = 2;
-          gamePaused = false;
-          sendAcknowledge(cmdSource);
-        } else
-        if (intData[1] == 13) {
-          // кнопка влево
-          buttons = 3;
-          gamePaused = false;
-          sendAcknowledge(cmdSource);
-        } else
-        if (intData[1] == 14) {
-          // кнопка влево
-          buttons = 5;
-          gamePaused = false;
-          sendAcknowledge(cmdSource);
-        }
-        else {
+        } else {
           #if (USE_MQTT == 1)
           notifyUnknownCommand(incomeBuffer);
           #endif
-        }        
+        }
         break;
 
       // ----------------------------------------------------

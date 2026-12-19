@@ -11,7 +11,7 @@ input[type=range]{width:100%;padding:0;accent-color:var(--accent);min-height:30p
 input[type=checkbox]{min-height:0;accent-color:var(--accent);width:1.1em;height:1.1em;vertical-align:middle}
 input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var(--accent);color:#132820;font-weight:650}button:disabled{opacity:.55}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}output{color:var(--accent)}summary{cursor:pointer;font-weight:650;padding:10px 0}details+details{border-top:1px solid var(--line)}
-.panel-header{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 16px;align-items:center}.panel-header p{margin:0;text-align:right;font-size:.875rem;overflow-wrap:anywhere}.effect-icon{display:inline-grid;place-items:center;width:44px;padding:0}.effect-icon svg{width:20px;height:20px}#message{color:#e8c799}#message:empty{display:none}#gamesView .row{justify-content:center}.arrows{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}.arrows button{min-height:56px;font-size:1.15rem}.up{grid-column:2}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel-header{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 16px;align-items:center}.panel-header p{margin:0;text-align:right;font-size:.875rem;overflow-wrap:anywhere}.effect-icon{display:inline-grid;place-items:center;width:44px;padding:0}.effect-icon svg{width:20px;height:20px}#message{color:#e8c799}#message:empty{display:none}#gamesView .row{justify-content:center}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #settingsView section>form,#wallForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:4px 16px}
 #settingsView section>form>button,#wallForm>button{justify-self:start;align-self:end;margin-top:8px}
 #settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
@@ -63,8 +63,8 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 
 </div>
 <div id="gamesView" hidden>
-<section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option><option>Теннис</option></select><button id="startGame">Выбрать игру</button><label><input id="gameDemoEnabled" type="checkbox" disabled> Демо режим</label></div>
-<div class="arrows"><button type="button" class="up" data-key="0" aria-label="Вверх">↑</button><span></span><button data-key="3" aria-label="Влево">←</button><button data-key="4">ОК</button><button data-key="1" aria-label="Вправо">→</button><span></span><button data-key="2" aria-label="Вниз">↓</button></div></section>
+<section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option><option>Теннис</option></select><label><input id="gameDemoEnabled" type="checkbox" disabled> Демо режим</label></div>
+</section>
 </div>
 <div id="alarmView" hidden>
 <section><h2>Будильник</h2><div id="alarmPreferences"></div></section>
@@ -175,7 +175,7 @@ function openView(){
 }
 window.addEventListener('hashchange',openView);
 openView();
-let settings=null, selection=0, gameActive=false, panelBrightness=0;
+let settings=null, selection=0, panelBrightness=0;
 let initializing=true, pendingRequests=0;
 async function request(path, data) {
   const post=data!==undefined;
@@ -1072,7 +1072,6 @@ async function activateEffect(id,updatePicker=false){
   effectButtons.forEach(button=>button.disabled=true);
   try{
     status(await write(id==='text'?{action:'scrollText',configured:1}:{action:'select',id}));
-    gameActive=false;
     if(updatePicker){
       effectPicker.value=id;
       await effect();
@@ -1170,10 +1169,6 @@ $('gameDemoEnabled').onchange=run(async()=>{
     $('message').textContent='Настройка демо игры сохранена.';
   }finally{gameDemoSaving=false;showGameDemo();}
 });
-$('startGame').onclick=run(async()=>{await write({action:'game',game:$('game').selectedIndex});gameActive=true;$('message').textContent='Игра выбрана. Нажмите ОК или стрелку.'});
-const key=k=>run(()=>write({action:'key',key:k}))();
-document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>key(b.dataset.key));
-document.addEventListener('keydown',event=>{const k=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Enter'].indexOf(event.key);if(activeView==='games'&&gameActive&&k>=0&&!event.repeat&&!event.target.matches('input,select,button,textarea,a')){event.preventDefault();key(k)}});
 let demoListFlags=null;
 const demoListForm=$('demoList'), demoListEntries=$('demoListEntries'), saveDemoList=$('saveDemoList');
 function showDemoList(flags){
