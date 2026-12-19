@@ -145,7 +145,7 @@ static void importedAddPixel(int x, int y, const CRGB& color) {
   if (index >= 0 && uint32_t(index) < NUM_LEDS) leds[index] += color;
 }
 
-// 76/77 «Салют 2025» (MC_FIREWORKS_2025).
+// 76/77 «Пазл» (MC_FIREWORKS_2025).
 // Разноцветные залпы со следами и расходящимися частицами.
 // Скорость меняет шаг симуляции; отдельного ползунка залпов нет.
 void matrix2025FireworksRoutine() {
@@ -195,12 +195,44 @@ static void drawFireworkBackground() {
   leds[random16(NUM_LEDS)] = CRGB(2, 0, 2);
 }
 
-static void stepFireworkShell(ImportedParticle &shell, ImportedParticle *sparks) {
+static bool advanceFireworkShell(ImportedParticle &shell) {
   shell.x += shell.vx;
   shell.y += shell.vy;
   shell.vy -= 3;
-  if (shell.vy <= 0) {
-    shell.active = false;
+  shell.active = shell.vy > 0;
+  return shell.active;
+}
+
+static void stepSingleFirework(ImportedParticle &shell, ImportedParticle *sparks,
+                               uint8_t pattern, uint8_t hue) {
+  const int16_t x = (shell.x + 128) >> 8, y = (shell.y + 128) >> 8;
+  if (advanceFireworkShell(shell)) {
+    const int16_t headX = (shell.x + 128) >> 8, headY = (shell.y + 128) >> 8;
+    for (uint8_t i = 1; i <= 4 && i <= headY; ++i) {
+      const uint8_t heat = 150 - 30 * i;
+      const int16_t tailX = (shell.x - int32_t(shell.vx) * i * 3 + 128) >> 8;
+      importedAddPixel(tailX, headY - i, CRGB(heat, heat / 4, heat / 18));
+    }
+    importedAddPixel(headX, headY, CRGB(255, 242, 188));
+    return;
+  }
+
+  importedAddPixel(x, y, CRGB(255, 230, 160));
+  const uint8_t rotation = random8();
+  for (uint8_t i = 0; i < FIREWORKS_SPARKS; ++i) {
+    const uint8_t angle = rotation + uint16_t(i) * 256 / FIREWORKS_SPARKS;
+    const uint8_t speed = pattern == 0 ? 105 : pattern == 1 ? random8(55, 134) : random8(65, 110);
+    const int16_t vx = (int16_t(cos8(angle)) - 128) * speed / 128;
+    const int16_t radialY = (int16_t(sin8(angle)) - 128) * speed / 128;
+    const int16_t vy = pattern == 2 ? 18 + radialY / 3 : radialY;
+    const CRGB color = pattern == 2 ? CRGB(255, 158, 33) :
+        CRGB(CHSV(pattern == 1 ? hue + i * 21 : hue, 235, 255));
+    sparks[i] = {shell.x, shell.y, vx, vy, color, true};
+  }
+}
+
+static void stepFireworkShell(ImportedParticle &shell, ImportedParticle *sparks) {
+  if (!advanceFireworkShell(shell)) {
     const uint8_t count = random8(6, FIREWORKS_SPARKS + 1);
     for (uint8_t i = 0; i < count; ++i) {
       sparks[i] = {shell.x, shell.y, int16_t(random16(301) - 150),
@@ -228,28 +260,33 @@ static void stepFireworkSparks(ImportedParticle *sparks, bool glitter) {
   }
 }
 
-// «Салют» и «Салют 2»: одна ракета. Версия 2 оставляет падающие блестящие искры.
+// «Салют»: одно яркое ядро с хвостом и три формы взрыва — кольцо,
+// разноцветные лучи и золотой дождь. «Салют 2» оставляет блестящие искры.
 void fireworksXYRoutine(bool glitter) {
   static ImportedParticle shell;
   static ImportedParticle sparks[FIREWORKS_SPARKS];
   static uint16_t launchCountdown;
+  static uint8_t pattern, hue;
   if (loadingFlag) {
     loadingFlag = false;
     shell.active = false;
     for (auto& spark : sparks) spark.active = false;
     launchCountdown = 0;
+    pattern = random8(3);
   }
   drawFireworkBackground();
   if (shell.active) {
-    stepFireworkShell(shell, sparks);
+    if (glitter) stepFireworkShell(shell, sparks);
+    else stepSingleFirework(shell, sparks, pattern, hue);
   } else if (launchCountdown) {
     --launchCountdown;
   } else {
-    const uint8_t hue = random8();
+    hue = random8();
     shell = launchFirework(int32_t(pWIDTH - 1) * 128, hue);
+    if (!glitter) pattern = (pattern + random8(1, 3)) % 3;
     launchCountdown = random16(60, 200);
   }
-  stepFireworkSparks(sparks, glitter);
+  stepFireworkSparks(sparks, glitter || pattern == 2);
 }
 
 static uint8_t fireworksVolleyLimit() {
