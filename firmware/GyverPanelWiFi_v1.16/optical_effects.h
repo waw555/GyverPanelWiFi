@@ -34,38 +34,7 @@ static void renderHoloTunnel(uint32_t time) {
   }
 }
 
-// Vertical slices of a ghost, shown with only a short dim trail behind the
-// active slice. Bit zero is the bottom of the sprite.
-static constexpr uint8_t ghostSlices[] = {
-  0x0E, 0x3F, 0x76, 0x7F, 0xFF, 0x7F, 0x76, 0x3F, 0x0E
-};
-
-static void renderRunningGhost(uint32_t time) {
-  constexpr int16_t sliceCount = sizeof(ghostSlices);
-  constexpr int16_t trail = 3;
-  const int16_t width = min(int(pWIDTH), int(sliceCount));
-  const int16_t height = min(int(pHEIGHT), 8);
-  const int16_t left = (pWIDTH - width) / 2, bottom = (pHEIGHT - height) / 2;
-  const uint32_t tick = time / 42;
-  const int16_t passLength = width + trail + 2;
-  const int16_t head = tick % passLength;
-  const bool right = (tick / passLength & 1) == 0;
-  const uint8_t hue = 116 + (tick / passLength % 4) * 23;
-  for (int16_t age = 0; age < trail; ++age) {
-    const int16_t column = head - age;
-    if (column < 0 || column >= width) continue;
-    const int16_t x = right ? column : width - 1 - column;
-    const uint8_t slice = ghostSlices[x * sliceCount / width];
-    const uint8_t light = age == 0 ? 128 : age == 1 ? 56 : 21;
-    for (int16_t y = 0; y < height; ++y) {
-      if (slice & (1 << (y * 8 / height))) {
-        drawPixelXY(left + x, bottom + y, CHSV(hue, 190, light));
-      }
-    }
-  }
-}
-
-static void renderOpticalEffect(uint8_t mode) {
+static void renderOpticalEffect() {
   static uint32_t previous, time;
   const uint32_t now = millis();
   if (loadingFlag) {
@@ -74,10 +43,9 @@ static void renderOpticalEffect(uint8_t mode) {
     time = 0;
   }
   if (!pWIDTH || !pHEIGHT) return;
-  const uint16_t speed = 55 + uint16_t(255 - getEffectSpeedValue(mode)) * 105 / 255;
+  const uint16_t speed = 55 + uint16_t(255 - getEffectSpeedValue(MC_HOLO_TUNNEL)) * 105 / 255;
   time += min<uint32_t>(now - previous, 100) * speed / 100;
   previous = now;
   FastLED.clear();
-  if (mode == MC_HOLO_TUNNEL) renderHoloTunnel(time);
-  else renderRunningGhost(time);
+  renderHoloTunnel(time);
 }

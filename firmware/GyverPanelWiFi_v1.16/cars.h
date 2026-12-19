@@ -78,3 +78,36 @@ static void renderCars(uint8_t roadWidth, const Plot &plot) {
     drawRoadVehicle(left, bottom, right, lane, roadWidth, plot);
   }
 }
+
+// A single road across both panels. Change direction only after the rear clears the edge.
+template <typename Plot>
+static void renderSingleRoad(uint8_t roadWidth, const Plot &plot) {
+  static RoadLane lane;
+  static uint32_t previous;
+  static bool right;
+  const uint32_t now = millis();
+  if (loadingFlag) {
+    loadingFlag = false;
+    lane = {0, 0, carHues[0][0], 2};
+    previous = now;
+    right = false;
+  }
+  const uint32_t elapsed = min<uint32_t>(now - previous, 100);
+  previous = now;
+  const uint16_t speed = 80 + uint16_t(255 - getEffectSpeedValue(MC_CARS_2)) * 150 / 255;
+  lane.travel += elapsed * carSpeed[lane.vehicle] * speed / 100;
+  const uint32_t distance = uint32_t(roadWidth + carWidths[lane.vehicle] + lane.gap) * 1000;
+  if (lane.travel >= distance) {
+    lane.travel -= distance;
+    lane.vehicle = (lane.vehicle + 1) % 3;
+    lane.hue = carHues[lane.vehicle][0];
+    right = !right;
+  }
+  const int16_t bottom = max(0, (int(pHEIGHT) - 8) / 3);
+  if (bottom > 0) {
+    for (uint8_t x = 0; x < roadWidth; ++x) plot(x, bottom - 1, CRGB(16, 16, 18));
+  }
+  const int16_t position = lane.travel / 1000;
+  const int16_t left = right ? position - carWidths[lane.vehicle] : roadWidth - position;
+  drawRoadVehicle(left, bottom, right, lane, roadWidth, plot);
+}

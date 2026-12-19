@@ -4651,15 +4651,15 @@ void processImportedEffect(uint8_t mode) {
     renderWindowEffect(mode);
     return;
   }
-  if (mode == MC_HOLO_TUNNEL || mode == MC_RUNNING_GHOST) {
-    renderOpticalEffect(mode);
+  if (mode == MC_HOLO_TUNNEL) {
+    renderOpticalEffect();
     return;
   }
   if (mode == MC_BUTTERFLY) {
     renderButterfly();
     return;
   }
-  if (mode == MC_CARS) {
+  if (mode == MC_CARS || mode == MC_CARS_2) {
     renderPanelTravel(mode);
     return;
   }

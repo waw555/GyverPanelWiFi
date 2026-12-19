@@ -30,6 +30,7 @@ static uint8_t wallEffectId(uint8_t mode) {
     case MC_TRAIN: return 1;
     case MC_AIRPLANE: return 2;
     case MC_CARS: return 3;
+    case MC_CARS_2: return 4;
     default: return 0;
   }
 }
@@ -133,7 +134,7 @@ void pollPanelWall() {
     if (header.type != wallwire::state) continue;
     if (header.kind == wallwire::frame &&
         (header.width != pWIDTH || header.height != pHEIGHT || !wallDimensions(pWIDTH, pHEIGHT) ||
-         (header.effect < 1 || header.effect > 3))) continue;
+         (header.effect < 1 || header.effect > 4))) continue;
     if (header.session == wallReceivedSession && !wallwire::newer(header.sequence, wallReceivedSequence)) continue;
     const bool changed = !wallSeen || header.kind != wallAppliedKind ||
                          header.effect != wallAppliedEffect || header.session != wallReceivedSession;
@@ -310,13 +311,13 @@ void renderPanelTravel(uint8_t mode) {
   const uint32_t now = millis();
   const bool panoramic = mode == thisMode && panelWallRendering(mode);
   const uint8_t width = pWIDTH + (panoramic ? panelWallPeerWidth() : 0);
-  if (mode == MC_CARS) {
+  if (mode == MC_CARS || mode == MC_CARS_2) {
     FastLED.clear();
     const uint8_t peerWidth = panoramic ? panelWallPeerWidth() : 0;
     const uint8_t localStart = panoramic && panelWallRole() == WALL_LEADER_RIGHT ? peerWidth : 0;
     uint8_t *remote = wallTx + wallwire::headerSize;
     if (panoramic) memset(remote, 0, size_t(peerWidth) * pHEIGHT * 3);
-    renderCars(width, [&](int16_t x, int16_t y, CRGB color) {
+    const auto plot = [&](int16_t x, int16_t y, CRGB color) {
       if (x >= localStart && x - localStart < pWIDTH) {
         drawPixelXY(x - localStart, y, color);
       } else {
@@ -326,7 +327,9 @@ void renderPanelTravel(uint8_t mode) {
         pixel[1] = color.g;
         pixel[2] = color.b;
       }
-    });
+    };
+    if (mode == MC_CARS_2) renderSingleRoad(width, plot);
+    else renderCars(width, plot);
     if (panoramic) {
       wallFrameReady = true;
       wallFrameEffect = mode;

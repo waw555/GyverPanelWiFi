@@ -117,8 +117,8 @@ constexpr uint8_t CARDIOGRAM_PAUSE_DEFAULT = 1;
   "Цветная волна,Волна Aurora,Кардиограмма," \
   "Гравитационная линза,Неоновая волна,Спираль,Ледяной разлом,Орбиты планет,Коралловый риф,Врата гиперпространства,Магнитные дуги,Песчаный прилив,Реактор," \
   "Зелёный радар,ДНК — двойная спираль," \
-  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь,Машинки,Голографический тоннель,Бегущий призрак," \
-  "Глаза в окне,,Световые ворота,Сигнал,,,Бабочка"
+  "Радужная восьмёрка,Цветная вертушка,Синяя галактика,Кардиограмма 2,Куб 3D,Планета 3D,Паровозик,Самолёт,The Matrix,Салют 2,Пирамида 3D,Тетрис-дождь,Машинки,Голографический тоннель,," \
+  "Глаза в окне,,Световые ворота,Сигнал,,,Бабочка,Машинки 2"
 
 #if (USE_SD == 1)                      
 #define EFFECT_LIST F("Часы,Лампа,Снегопад,Кубик,Радуга,Пейнтбол,Огонь,Матрица,Шарики,Звездопад,Конфетти," \
@@ -285,7 +285,8 @@ constexpr uint8_t AIRCRAFT_AUTO = 8;
 #define MC_WINDOW_HEART (MC_WINDOW_SIGNAL + 1)
 #define MC_WINDOW_WAVE (MC_WINDOW_HEART + 1)
 #define MC_BUTTERFLY (MC_WINDOW_WAVE + 1)
-#define MAX_EFFECT (MC_BUTTERFLY + 1)
+#define MC_CARS_2 (MC_BUTTERFLY + 1)
+#define MAX_EFFECT (MC_CARS_2 + 1)
 
 inline bool isWindowEffect(uint8_t effect) {
   return effect == MC_WINDOW_EYES || effect == MC_WINDOW_GATES || effect == MC_WINDOW_SIGNAL;
@@ -328,7 +329,7 @@ void mapTwinkleRoutineRelease();
 
 inline bool removedEffect(int effect) {
   return effect < 0 || effect >= MAX_EFFECT || effect == MC_WINDOW_ECLIPSE ||
-         effect == MC_WINDOW_HEART || effect == MC_WINDOW_WAVE;
+         effect == MC_WINDOW_HEART || effect == MC_WINDOW_WAVE || effect == MC_RUNNING_GHOST;
 }
 
 inline bool isImportedEffect(uint8_t effect) {
