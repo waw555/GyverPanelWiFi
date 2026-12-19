@@ -11,7 +11,7 @@ input[type=range]{width:100%;padding:0;accent-color:var(--accent);min-height:30p
 input[type=checkbox]{min-height:0;accent-color:var(--accent);width:1.1em;height:1.1em;vertical-align:middle}
 input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var(--accent);color:#132820;font-weight:650}button:disabled{opacity:.55}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}output{color:var(--accent)}summary{cursor:pointer;font-weight:650;padding:10px 0}details+details{border-top:1px solid var(--line)}
-.panel-header{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 16px;align-items:center}.panel-header p{margin:0;text-align:right;font-size:.875rem;overflow-wrap:anywhere}.effect-icon{display:inline-grid;place-items:center;width:44px;padding:0}.effect-icon svg{width:20px;height:20px}#message{color:#e8c799}#message:empty{display:none}#gamesView .row{justify-content:center}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel-header{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 16px;align-items:center}.panel-header p{margin:0;text-align:right;font-size:.875rem;overflow-wrap:anywhere}.effect-icon{display:inline-grid;place-items:center;width:44px;padding:0}.effect-icon svg{width:20px;height:20px}#message{color:#e8c799}#message:empty{display:none}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #settingsView section>form,#wallForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:4px 16px}
 #settingsView section>form>button,#wallForm>button{justify-self:start;align-self:end;margin-top:8px}
 #settingsView form label>input:not([type=checkbox]):not([type=number]),#settingsView form label>select{display:block;margin-top:4px;width:100%}
@@ -62,10 +62,6 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 </form></section>
 
 </div>
-<div id="gamesView" hidden>
-<section><h2>Игры</h2><div class="row"><select id="game" aria-label="Игра"><option>Лабиринт</option><option>Змейка</option><option>Тетрис</option><option>Арканоид</option><option>Теннис</option></select><label><input id="gameDemoEnabled" type="checkbox" disabled> Демо режим</label></div>
-</section>
-</div>
 <div id="alarmView" hidden>
 <section><h2>Будильник</h2><div id="alarmPreferences"></div></section>
 </div>
@@ -82,11 +78,12 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <button id="saveGeometry">Сохранить размер и перезапустить</button><div id="maps" hidden><label>Карта индексов <select id="mapIndex"></select></label><button id="saveMap">Применить карту и перезапустить</button></div>
 <h3>Тест подключения</h3><p>Один диод пробежит по физической цепочке DATA. Первый светится зелёным, последний красным.</p>
 <div class="row"><button id="startWiringTest">Запустить тест</button><button id="stopWiringTest">Остановить</button></div></section>
-<section><h2>Составная матрица и общее полотно</h2><h3>Сегменты матрицы</h3><div class="row"><label>Сегментов по ширине <input id="columns" type="number" min="1" max="15"></label><label>Сегментов по высоте <input id="rows" type="number" min="1" max="15"></label></div>
+<section><h2>Составная матрица</h2><p>Модули одного контроллера. Для одной матрицы укажите 1×1. Изменения применяет кнопка «Сохранить размер и перезапустить» в блоке «Размер и подключение».</p><div class="row"><label>Сегментов по ширине <input id="columns" type="number" min="1" max="15"></label><label>Сегментов по высоте <input id="rows" type="number" min="1" max="15"></label></div>
 <label>Первый сегмент <select id="segmentAngle"><option>Снизу слева</option><option>Сверху слева</option><option>Сверху справа</option><option>Снизу справа</option></select></label>
 <label>Направление сегментов <select id="segmentDirection"><option>Вправо</option><option>Вверх</option><option>Влево</option><option>Вниз</option></select></label>
 <label>Разводка сегментов <select id="segmentLayout"><option>Зигзаг</option><option>Параллельная</option></select></label>
-<h3>Общее полотно</h3><form id="wallForm">
+</section>
+<section><h2>Общее полотно</h2><p>Две панели с отдельными контроллерами показывают один рисунок по Wi-Fi.</p><form id="wallForm">
 <label>Роль <select name="role"><option value="0">Отдельная панель</option><option value="1">Ведущая, слева</option><option value="2">Ведомая, справа</option><option value="3">Ведущая, справа</option><option value="4">Ведомая, слева</option></select></label>
 <label>IP второй панели <input name="peer" inputmode="decimal" placeholder="Например, 192.168.1.25"></label>
 <label id="wallWidth">Ширина второй панели <input name="peerWidth" type="number" min="4" max="32" value="12"></label>
@@ -154,7 +151,6 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 </main>
 <nav class="bottom-nav" aria-label="Разделы панели">
 <a href="#effects" data-view="effects" aria-current="page"><span class="icon" aria-hidden="true">✦</span>Эффекты</a>
-<a href="#games" data-view="games"><span class="icon" aria-hidden="true">▦</span>Игры</a>
 <a href="#alarm" data-view="alarm"><span class="icon" aria-hidden="true">◴</span>Будильник</a>
 <a href="#schedule" data-view="schedule"><span class="icon" aria-hidden="true">◷</span>Расписание</a>
 <a href="#settings" data-view="settings"><span class="icon" aria-hidden="true">⚙</span>Настройки</a>
@@ -164,7 +160,7 @@ const $=id=>document.getElementById(id);
 let activeView='effects';
 function openView(){
   const requested=location.hash.slice(1);
-  activeView=['effects','games','alarm','schedule','settings'].includes(requested)?requested:'effects';
+  activeView=['effects','alarm','schedule','settings'].includes(requested)?requested:'effects';
   document.querySelectorAll('[data-view]').forEach(link=>{
     const current=link.dataset.view===activeView;
     $(link.dataset.view+'View').hidden=!current;
@@ -1153,23 +1149,6 @@ $('restartPanel').onclick=run(async()=>{
   }catch(error){button.disabled=false;throw error;}
 });
 $('saveGeometry').onclick=run(async()=>{await write({action:'geometry',width:$('width').value,height:$('height').value,angle:$('angle').selectedIndex,direction:$('direction').selectedIndex,layout:$('layout').selectedIndex,columns:$('columns').value,rows:$('rows').value,segmentAngle:$('segmentAngle').selectedIndex,segmentDirection:$('segmentDirection').selectedIndex,segmentLayout:$('segmentLayout').selectedIndex});$('message').textContent='Панель перезапускается. Обновите страницу через несколько секунд.'});
-let gameDemoMask=null, gameDemoSaving=false;
-function showGameDemo(){
-  const checkbox=$('gameDemoEnabled');
-  checkbox.checked=Boolean(gameDemoMask&(1<<$('game').selectedIndex));
-  checkbox.disabled=gameDemoMask===null||gameDemoSaving;
-}
-$('game').onchange=showGameDemo;
-$('gameDemoEnabled').onchange=run(async()=>{
-  const game=$('game').selectedIndex, enabled=+$('gameDemoEnabled').checked;
-  gameDemoSaving=true;
-  $('gameDemoEnabled').disabled=true;
-  try{
-    gameDemoMask=(await write({action:'gameDemo',game,enabled})).mask;
-    if(demoListFlags!==null&&!/[01]/.test(demoListChanges()))showDemoList((await request('demo-list')).flags);
-    $('message').textContent='Настройка демо игры сохранена.';
-  }finally{gameDemoSaving=false;showGameDemo();}
-});
 let demoListFlags=null;
 const demoListForm=$('demoList'), demoListEntries=$('demoListEntries'), saveDemoList=$('saveDemoList');
 function showDemoList(flags){
@@ -1275,7 +1254,7 @@ async function loadView(view){
         }
       });
     }
-    if(!effectNames&&view!=='games'){
+    if(!effectNames){
       const names=await load('Список эффектов',()=>request('effects'));
       if(names)effectNames=names;
     }
@@ -1297,12 +1276,6 @@ async function loadView(view){
         renderPreferences(p,effectNames);
         $('weatherSection').dataset.available=String('weather' in p);
         preferencesRendered=true;
-      });
-    }
-    if(view==='games'){
-      await load('Демо режим игр',async()=>{
-        gameDemoMask=(await request('game-demo')).mask;
-        showGameDemo();
       });
     }
     if(view==='settings'){
