@@ -842,11 +842,15 @@ const preferenceGroups={
   'Питание и автосмена':{current:'Лимит тока, мА (0 — без ограничения)',manual:'Ручной выбор эффекта',random:'Случайный порядок',autoplay:'Длительность эффекта, с',idle:'Возврат к автосмене, мин',color:'Цвет лампы'},
   'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',displayOff:'Гасить TM1637 вместе с панелью'},
   'Бегущая строка':{textOverlay:'Строка поверх эффектов',textPeriod:'Интервал показа, с',textColorMode:'Режим цвета (0–2)',textColor:'Цвет строки',textSpeed:'Скорость прокрутки'},
-  'Синхронизация E1.31':{syncMode:'Режим работы (0 — отдельно, 1 — ведущая, 2 — ведомая)',syncData:'Данные (0 — физический порядок, 1 — координаты, 2 — команды)',syncGroup:'Группа'},
+  'Синхронизация E1.31':{syncMode:'Режим работы',syncData:'Данные',syncGroup:'Группа'},
   'MQTT':{mqttEnabled:'MQTT включён',mqttServer:'Сервер',mqttPort:'Порт',mqttUser:'Пользователь',mqttPassword:'Пароль',mqttPrefix:'Префикс темы'}
 };
 function renderPreferences(state,names){
   const flags=new Set(['clockOrientation']);
+  const choices={
+    syncMode:['Отдельно','Ведущая','Ведомая'],
+    syncData:['Физический порядок','Координаты','Команды']
+  };
   const container=$('preferences');
   container.replaceChildren();
   for(const [title,fields] of Object.entries(preferenceGroups)){
@@ -857,9 +861,15 @@ function renderPreferences(state,names){
     const legacy=title==='MQTT';
     for(const [field,label] of Object.entries(fields)){
       if(!(field in state)&&!(field==='mqttPassword'&&'mqttServer' in state))continue;
-      const initial=state[field], caption=document.createElement('label'), input=document.createElement('input');
+      const initial=state[field], caption=document.createElement('label');
+      const options=choices[field], input=document.createElement(options?'select':'input');
       input.name=field;
-      if(typeof initial==='boolean'||flags.has(field)){input.type='checkbox';input.checked=Boolean(initial);}
+      if(options){
+        input.append(...options.map((label,value)=>new Option(label,value)));
+        input.value=initial;
+        input.required=true;
+      }
+      else if(typeof initial==='boolean'||flags.has(field)){input.type='checkbox';input.checked=Boolean(initial);}
       else if(['color','textColor','clockColor'].includes(field)){input.type='color';input.value='#'+initial.toString(16).padStart(6,'0');}
       else {input.type=field==='mqttPassword'?'password':typeof initial==='number'?'number':'text';input.value=initial??'';}
       caption.append(label,input);
