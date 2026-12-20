@@ -12,6 +12,7 @@ static void renderMeteor() {
   struct Meteor {
     Fragment fragments[12];
     int16_t startX, impactX;
+    uint16_t startAt;
   };
   static Meteor meteors[5];
   static uint32_t previous;
@@ -20,22 +21,29 @@ static void renderMeteor() {
   const uint8_t rawSetting = getEffectScaleParamValue(MC_METEOR);
   const uint8_t setting = rawSetting <= 5 ? rawSetting : 0;
   const uint16_t fallTime = 650 + uint16_t(pHEIGHT) * 12;
-  constexpr uint8_t stagger = 60;
+  constexpr uint16_t afterImpact = 1700;
 
   const uint32_t now = millis();
   const uint16_t elapsed = min<uint32_t>(now - previous, 100) *
                            (55 + uint16_t(255 - getEffectSpeedValue(MC_METEOR))) / 150;
   previous = now;
-  if (loadingFlag || setting != lastSetting || age >= fallTime + 1700 + (count - 1) * stagger) {
+  if (loadingFlag || !count || setting != lastSetting || age >= meteors[count - 1].startAt + fallTime + afterImpact) {
     loadingFlag = false;
     lastSetting = setting;
     age = 0;
     count = setting == 5 ? random8(1, 6) : setting + 1;
     const int16_t drift = max(1, int(pWIDTH) / 3);
+    uint8_t sectors[] = {0, 1, 2, 3, 4};
+    uint16_t startAt = 0;
     for (uint8_t i = 0; i < count; ++i) {
       auto &meteor = meteors[i];
-      const uint8_t first = 1 + uint16_t(i) * (pWIDTH - 2) / count;
-      const uint8_t end = max(int(first) + 1, 1 + (i + 1) * (pWIDTH - 2) / count);
+      const uint8_t draw = random8(i, count);
+      const uint8_t sector = sectors[draw];
+      sectors[draw] = sectors[i];
+      const uint8_t first = 1 + uint16_t(sector) * (pWIDTH - 2) / count;
+      const uint8_t end = max(int(first) + 1, 1 + (sector + 1) * (pWIDTH - 2) / count);
+      meteor.startAt = startAt;
+      startAt += random16(260, 1001);
       meteor.impactX = random8(first, end);
       meteor.startX = meteor.impactX + (random8(2) ? drift : -drift);
       uint8_t fragmentIndex = 0;
@@ -55,10 +63,10 @@ static void renderMeteor() {
   for (uint8_t x = 0; x < pWIDTH; ++x) plot(x, 0, CRGB(19, 9, 3));
 
   for (uint8_t i = 0; i < count; ++i) {
-    if (age < i * stagger) break;
-    const uint16_t flightAge = age - i * stagger;
-    if (flightAge >= fallTime + 1700) continue;
     const auto &meteor = meteors[i];
+    if (age < meteor.startAt) break;
+    const uint16_t flightAge = age - meteor.startAt;
+    if (flightAge >= fallTime + afterImpact) continue;
     const int16_t startX = meteor.startX, impactX = meteor.impactX;
     if (flightAge < fallTime) {
       const uint16_t t = uint32_t(flightAge) * 256 / fallTime;
