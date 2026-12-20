@@ -34,7 +34,6 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 }
 #settingsView section>form,#wallForm{grid-template-columns:minmax(0,1fr)}
 #settingsView .row>label{flex-basis:100%}
-#settingsView .preference-block{margin:0}
 </style>
 <header class="panel-header"><h1>Gyver LED Panel WiFi</h1><div><p id="identity">Подключение…</p><p id="message" role="status"></p></div></header>
 <main>
@@ -735,7 +734,6 @@ function renderPreferences(state,names){
   container.replaceChildren();
   for(const [title,fields] of Object.entries(preferenceGroups)){
     const section=document.createElement('section'), heading=document.createElement('h2');
-    section.className='preference-block';
     heading.textContent=title;section.append(heading);
     const form=document.createElement('form'), inputs=[];
     const legacy=title==='MQTT';
