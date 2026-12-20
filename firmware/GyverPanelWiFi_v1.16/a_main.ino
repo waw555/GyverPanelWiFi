@@ -129,37 +129,7 @@ void process() {
 
     if (wifi_connected) {
 
-      // Если настройки программы предполагают синхронизацию с NTP сервером и время пришло - выполнить синхронизацию
-      if (useNtp) {
-        if ((ntp_t > 0) && getNtpInProgress && (millis() - ntp_t > 5000)) {
-          DEBUGLN(F("Таймаут NTP запроса!"));
-          ntp_cnt++;
-          getNtpInProgress = false;
-          if (manualNtpResult == ManualNtpResult::Pending) manualNtpResult = ManualNtpResult::Timeout;
-          if (init_time && ntp_cnt >= 10) {
-            DEBUGLN(F("Не удалось установить соединение с NTP сервером."));  
-            refresh_time = false;
-          }
-          
-          #if (USE_MQTT == 1)
-          DynamicJsonDocument doc(256);
-          String out;
-          doc["act"]         = F("TIME");
-          doc["server_name"] = ntpServerName;
-          doc["server_ip"]   = timeServerIP.toString();
-          doc["result"]      = F("TIMEOUT");
-          serializeJson(doc, out);      
-          SendMQTT(out, TOPIC_TME);
-          #endif
-        }
-        
-        bool timeToSync = ntpSyncTimer.isReady();
-        if (timeToSync) { ntp_cnt = 0; refresh_time = true; }
-        if (timeToSync || (refresh_time && (ntp_t == 0 || (millis() - ntp_t > 30000)) && (ntp_cnt < 10 || !init_time))) {
-          ntp_t = millis();
-          getNTP();
-        }
-      }
+      pollNtpTimer();
 
       #if (USE_WEATHER == 1)  
         if (useWeather > 0 && init_time) {
@@ -2136,12 +2106,7 @@ void parsing() {
 
     // NTP packet from time server
     if (haveIncomeData && udp.remotePort() == 123) {
-      if (getNtpInProgress && packetSize >= NTP_PACKET_SIZE && udp.remoteIP() == timeServerIP &&
-          (incomeBuffer[0] & 7) == 4 && (incomeBuffer[0] & 0xC0) != 0xC0 &&
-          uint8_t(incomeBuffer[1]) >= 1 && uint8_t(incomeBuffer[1]) <= 15 &&
-          memcmp(incomeBuffer + 24, packetBuffer + 40, 8) == 0) {
-        parseNTP();
-      }
+      processNtpReply(incomeBuffer, packetSize);
       haveIncomeData = false;
       bufIdx = 0;      
     }

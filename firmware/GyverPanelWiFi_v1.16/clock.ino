@@ -62,11 +62,11 @@ void sendNTPpacket(IPAddress& address) {
   yield();
 }
 
-void parseNTP() {
+static void parseNTP(const char *reply) {
   getNtpInProgress = false;
   DEBUGLN(F("Разбор пакета NTP"));
-  unsigned long highWord = word(incomeBuffer[40], incomeBuffer[41]);
-  unsigned long lowWord = word(incomeBuffer[42], incomeBuffer[43]);
+  unsigned long highWord = word(uint8_t(reply[40]), uint8_t(reply[41]));
+  unsigned long lowWord = word(uint8_t(reply[42]), uint8_t(reply[43]));
   // combine the four bytes (two words) into a long integer
   // this is NTP time (seconds since Jan 1 1900):
   unsigned long secsSince1900 = highWord << 16 | lowWord;    
@@ -123,6 +123,14 @@ void parseNTP() {
   serializeJson(doc, out);      
   SendMQTT(out, TOPIC_TME);
   #endif
+}
+
+void processNtpReply(const char *reply, int length) {
+  if (!getNtpInProgress || length < NTP_PACKET_SIZE || udp.remoteIP() != timeServerIP ||
+      (reply[0] & 7) != 4 || (reply[0] & 0xC0) == 0xC0 ||
+      uint8_t(reply[1]) < 1 || uint8_t(reply[1]) > 15 ||
+      memcmp(reply + 24, packetBuffer + 40, 8) != 0) return;
+  parseNTP(reply);
 }
 
 void getNTP() {
@@ -1462,4 +1470,53 @@ void printNtpServerName() {
   DEBUG(ntpServerName);
   DEBUG(F(" -> "));
   DEBUGLN(timeServerIP);
+}
+
+
+void pollNtpTimer() {
+  // Если настройки программы предполагают синхронизацию с NTP сервером и время пришло - выполнить синхронизацию
+  if (wifi_connected && useNtp) {
+    if (getNtpInProgress && (millis() - ntp_t > 5000)) {
+      DEBUGLN(F("Таймаут NTP запроса!"));
+      ntp_cnt++;
+      getNtpInProgress = false;
+      if (manualNtpResult == ManualNtpResult::Pending) manualNtpResult = ManualNtpResult::Timeout;
+      if (init_time && ntp_cnt >= 10) {
+        DEBUGLN(F("Не удалось установить соединение с NTP сервером."));
+        refresh_time = false;
+      }
+
+      #if (USE_MQTT == 1)
+      DynamicJsonDocument doc(256);
+      String out;
+      doc["act"]         = F("TIME");
+      doc["server_name"] = ntpServerName;
+      doc["server_ip"]   = timeServerIP.toString();
+      doc["result"]      = F("TIMEOUT");
+      serializeJson(doc, out);
+      SendMQTT(out, TOPIC_TME);
+      #endif
+    }
+
+    bool timeToSync = ntpSyncTimer.isReady();
+    if (timeToSync) { ntp_cnt = 0; refresh_time = true; }
+    if (timeToSync || (refresh_time && (ntp_t == 0 || (millis() - ntp_t > 30000)) && (ntp_cnt < 10 || !init_time))) {
+      ntp_t = millis();
+      getNTP();
+    }
+  }
+}
+
+void pollFollowerNtp() {
+  const int length = udp.parsePacket();
+  if (length > 0) {
+    // The leader owns rendering. Only consume time replies on the local UDP socket.
+    if (udp.remotePort() == 123 && length >= NTP_PACKET_SIZE) {
+      char reply[NTP_PACKET_SIZE];
+      const int read = udp.read(reply, sizeof(reply));
+      processNtpReply(reply, read);
+    }
+    udp.flush();
+  }
+  pollNtpTimer();
 }
