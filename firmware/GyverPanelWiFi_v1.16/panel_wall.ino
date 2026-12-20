@@ -1,5 +1,6 @@
 #include "wall_packet.h"
 #include "cars.h"
+#include "snowplow.h"
 
 static WiFiUDP wallUdp;
 static bool wallSocket, wallFrameReady, wallDisplay, wallSeen;
@@ -31,6 +32,7 @@ static uint8_t wallEffectId(uint8_t mode) {
     case MC_AIRPLANE: return 2;
     case MC_CARS: return 3;
     case MC_CARS_2: return 4;
+    case MC_SNOWPLOW: return 5;
     default: return 0;
   }
 }
@@ -134,7 +136,7 @@ void pollPanelWall() {
     if (header.type != wallwire::state) continue;
     if (header.kind == wallwire::frame &&
         (header.width != pWIDTH || header.height != pHEIGHT || !wallDimensions(pWIDTH, pHEIGHT) ||
-         (header.effect < 1 || header.effect > 4))) continue;
+         (header.effect < 1 || header.effect > 5))) continue;
     if (header.session == wallReceivedSession && !wallwire::newer(header.sequence, wallReceivedSequence)) continue;
     const bool changed = !wallSeen || header.kind != wallAppliedKind ||
                          header.effect != wallAppliedEffect || header.session != wallReceivedSession;
@@ -311,7 +313,7 @@ void renderPanelTravel(uint8_t mode) {
   const uint32_t now = millis();
   const bool panoramic = mode == thisMode && panelWallRendering(mode);
   const uint8_t width = pWIDTH + (panoramic ? panelWallPeerWidth() : 0);
-  if (mode == MC_CARS || mode == MC_CARS_2) {
+  if (mode == MC_CARS || mode == MC_CARS_2 || mode == MC_SNOWPLOW) {
     FastLED.clear();
     const uint8_t peerWidth = panoramic ? panelWallPeerWidth() : 0;
     const uint8_t localStart = panoramic && panelWallRole() == WALL_LEADER_RIGHT ? peerWidth : 0;
@@ -329,6 +331,7 @@ void renderPanelTravel(uint8_t mode) {
       }
     };
     if (mode == MC_CARS_2) renderSingleRoad(width, plot);
+    else if (mode == MC_SNOWPLOW) renderSnowplow(width, plot);
     else renderCars(width, plot);
     if (panoramic) {
       wallFrameReady = true;

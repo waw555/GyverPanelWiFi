@@ -453,7 +453,7 @@ function show(s){
       effectChoice('Направление движения',directions.map((label,i)=>[i,label]),s.patternDirection,
         value=>settings.density=Math.floor((value+.5)*256/5));
     }
-    else param('density',s.densityControl,'Заполнение / параметр 1',s.reverseDensity);
+    else param('density',s.densityControl,s.densityTitle||'Заполнение / параметр 1',s.reverseDensity);
     param('style',s.styleControl,s.styleTitle||'Вариант / параметр 2');
     if(s.styleControl?.endsWith('>Сегменты')){
       const hint=document.createElement('small');
@@ -724,7 +724,7 @@ async function loadPins(nodeMcu){
 }
 const preferenceGroups={
   'Питание и автосмена':{current:'Лимит тока, мА (0 — без ограничения)',manual:'Ручной выбор эффекта',random:'Случайный порядок',autoplay:'Длительность эффекта, с',idle:'Возврат к автосмене, мин',color:'Цвет лампы'},
-  'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер (0 — авто, 1 — малый, 2 — большой)',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета (0–3)',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов (0–6)',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',displayOff:'Гасить TM1637 вместе с панелью'},
+  'Часы':{clockOverlay:'Часы поверх эффектов',clockSize:'Размер',clockOrientation:'Вертикальные часы',clockColorMode:'Режим цвета',clockColor:'Цвет часов',clockSpeed:'Скорость прокрутки',nightBrightness:'Яркость ночных часов',nightColor:'Цвет ночных часов',showDate:'Показывать дату',dateDuration:'Показывать дату, с',dateInterval:'Интервал показа даты, с',displayOff:'Гасить TM1637 вместе с панелью'},
   'Бегущая строка':{textOverlay:'Строка поверх эффектов',textPeriod:'Интервал показа, с',textColorMode:'Режим цвета (0–2)',textColor:'Цвет строки',textSpeed:'Скорость прокрутки'},
   'Синхронизация E1.31':{syncMode:'Режим работы',syncData:'Данные',syncGroup:'Группа'},
   'MQTT':{mqttEnabled:'MQTT включён',mqttServer:'Сервер',mqttPort:'Порт',mqttUser:'Пользователь',mqttPassword:'Пароль',mqttPrefix:'Префикс темы'}
@@ -732,6 +732,9 @@ const preferenceGroups={
 function renderPreferences(state,names){
   const flags=new Set(['clockOrientation']);
   const choices={
+    clockSize:['Авто','Малый','Большой'],
+    clockColorMode:['Однотонный','Цвет каждой цифры','Цвет часов, минут и точек','Выбранный цвет'],
+    nightColor:['Красный','Зелёный','Синий','Бирюзовый','Пурпурный','Жёлтый','Белый'],
     syncMode:['Отдельно','Ведущая','Ведомая'],
     syncData:['Физический порядок','Координаты','Команды']
   };

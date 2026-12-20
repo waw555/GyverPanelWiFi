@@ -64,7 +64,9 @@ String panelEffectControl(uint8_t effect, bool second) {
     case MC_TENNIS_DEMO: return second ? F("Оттенок ракеток") : F("Размер ракеток");
     case MC_NEON_TORUS: return second ? F("Смещение оттенка") : F("Толщина кольца");
     case MC_TRAIN: case MC_AIRPLANE: case MC_PLANET_3D: case MC_CARS:
-    case MC_HOLO_TUNNEL: case MC_CARS_2: case MC_SNOWPLOW: case MC_METEOR: return F("X");
+    case MC_HOLO_TUNNEL: case MC_CARS_2: return F("X");
+    case MC_SNOWPLOW: return second ? F("L>0>Слева,Справа,Авто") : F("L>0>3,4,5,6,7,8");
+    case MC_METEOR: return second ? F("X") : F("L>0>1,2,3,4,5,Авто");
     case MC_TETRIS_RAIN: return second ? F("L>0>Случайная (3–6),3 пикселя,4 пикселя,5 пикселей,6 пикселей") : F("Высота слоя");
     case MC_PYRAMID_3D: return second ? F("Оттенок граней") : F("Размер пирамиды");
     case MC_CUBE_3D: case MC_NEON_WAVE: return F("X");
@@ -180,7 +182,10 @@ static void panelSettings(uint8_t effect) {
   doc["speed"] = 255 - getEffectSpeed(effect);
   doc["contrast"] = getEffectContrast(effect);
   const uint8_t density = getScaleForEffect(effect);
-  doc["density"] = density;
+  const bool countSelect = effect == MC_SNOWPLOW || effect == MC_METEOR;
+  doc["density"] = countSelect && density > 5 ? 0 : density;
+  if (effect == MC_SNOWPLOW) doc["densityTitle"] = F("Количество снега, рядов");
+  if (effect == MC_METEOR) doc["densityTitle"] = F("Количество метеоритов");
   if (effect == MC_FIREWORKS_VOLLEY) doc["fireworksLimit"] = fireworksVolleyLimit();
   if (effect == MC_PLANET_ORBITS) doc["orbitPlanets"] = orbitPlanetCount(density);
   if (effect == MC_CARDIOGRAM_LEGACY) doc["pause"] = cardiogramPauseSeconds(CARDIOGRAM_LEGACY_PAUSE_ADDR);
@@ -242,7 +247,8 @@ static void panelSettings(uint8_t effect) {
   if (effect == MC_ANALYZER) doc["spectrumBars"] = map8(density, 2, 5);
   if (effect == MC_PATTERNS) doc["patternDirection"] = map8(density, 0, 4);
   if (effect == MC_RUBIK) doc["rubikSize"] = rubikSizeFromScale(density);
-  doc["styleTitle"] = String(panelStyleTitle(effect));
+  if (effect == MC_SNOWPLOW) doc["styleTitle"] = F("Сторона уборки");
+  else doc["styleTitle"] = String(panelStyleTitle(effect));
   const uint8_t style = getScaleForEffect2(effect);
   doc["style"] = (effect == MC_MATRIX_SPIRAL_ORBITS || effect == MC_MATRIX_CARDIOGRAM) && style > 2 ? 0 : style;
   doc["densityControl"] = panelEffectControl(effect, false);
@@ -1149,6 +1155,8 @@ static void panelWrite() {
       const int speed = panelNumber("speed", 255), contrast = panelNumber("contrast", 255);
       const int density = panelNumber("density", 255), style = panelNumber("style", 255);
       if (speed < 0 || contrast < 10 || density < 0 || style < 0 ||
+          ((effect == MC_SNOWPLOW || effect == MC_METEOR) && density > 5) ||
+          (effect == MC_SNOWPLOW && style > 2) ||
           ((effect == MC_MATRIX_SPIRAL_ORBITS || effect == MC_MATRIX_CARDIOGRAM) && style > 2)) {
         panelError(400, "Invalid effect settings");
         return;

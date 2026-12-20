@@ -9,25 +9,40 @@ static void renderMeteor() {
     uint8_t vy;
     uint8_t heat;
   };
-  static Fragment fragments[12];
+  struct Meteor {
+    Fragment fragments[12];
+    int16_t startX, impactX;
+  };
+  static Meteor meteors[5];
   static uint32_t previous;
-  static uint16_t age, fallTime;
-  static int16_t startX, impactX;
+  static uint16_t age;
+  static uint8_t count, lastSetting;
+  const uint8_t rawSetting = getEffectScaleParamValue(MC_METEOR);
+  const uint8_t setting = rawSetting <= 5 ? rawSetting : 0;
+  const uint16_t fallTime = 650 + uint16_t(pHEIGHT) * 12;
+  constexpr uint8_t stagger = 60;
 
   const uint32_t now = millis();
   const uint16_t elapsed = min<uint32_t>(now - previous, 100) *
                            (55 + uint16_t(255 - getEffectSpeedValue(MC_METEOR))) / 150;
   previous = now;
-  if (loadingFlag || age >= fallTime + 1700) {
+  if (loadingFlag || setting != lastSetting || age >= fallTime + 1700 + (count - 1) * stagger) {
     loadingFlag = false;
+    lastSetting = setting;
     age = 0;
-    fallTime = 650 + uint16_t(pHEIGHT) * 12;
-    impactX = random8(1, pWIDTH - 1);
+    count = setting == 5 ? random8(1, 6) : setting + 1;
     const int16_t drift = max(1, int(pWIDTH) / 3);
-    startX = impactX + (random8(2) ? drift : -drift);
-    for (uint8_t i = 0; i < sizeof(fragments) / sizeof(*fragments); ++i) {
-      const int8_t spread = random8(35, 115);
-      fragments[i] = {int8_t(i & 1 ? spread : -spread), random8(76, 142), random8(165, 255)};
+    for (uint8_t i = 0; i < count; ++i) {
+      auto &meteor = meteors[i];
+      const uint8_t first = 1 + uint16_t(i) * (pWIDTH - 2) / count;
+      const uint8_t end = max(int(first) + 1, 1 + (i + 1) * (pWIDTH - 2) / count);
+      meteor.impactX = random8(first, end);
+      meteor.startX = meteor.impactX + (random8(2) ? drift : -drift);
+      uint8_t fragmentIndex = 0;
+      for (auto &fragment : meteor.fragments) {
+        const int8_t spread = random8(35, 115);
+        fragment = {int8_t(fragmentIndex++ & 1 ? spread : -spread), random8(76, 142), random8(165, 255)};
+      }
     }
   } else {
     age += elapsed;
@@ -35,44 +50,51 @@ static void renderMeteor() {
 
   FastLED.clear();
   const auto plot = [](int16_t x, int16_t y, const CRGB &color) {
-    if (x >= 0 && x < pWIDTH && y >= 0 && y < pHEIGHT) drawPixelXY(x, y, color);
+    importedAddPixel(x, y, color);
   };
   for (uint8_t x = 0; x < pWIDTH; ++x) plot(x, 0, CRGB(19, 9, 3));
 
-  if (age < fallTime) {
-    const uint16_t t = uint32_t(age) * 256 / fallTime;
-    const uint16_t progress = uint32_t(t) * (256 + t) / 512;
-    const int16_t altitude = pHEIGHT + 1;
-    const int16_t y = 1 + (int32_t(altitude) * (256 - progress) + 128) / 256;
-    const auto xAt = [&](int16_t height) {
-      return startX + int32_t(impactX - startX) * (altitude + 1 - height) / altitude;
-    };
-    const uint8_t tail = min<uint8_t>(7, pHEIGHT - 1);
-    for (uint8_t i = tail; i > 0; --i) {
-      const uint8_t heat = 225 - i * 175 / tail;
-      plot(xAt(y + i), y + i, CRGB(heat, heat / 4, heat / 24));
+  for (uint8_t i = 0; i < count; ++i) {
+    if (age < i * stagger) break;
+    const uint16_t flightAge = age - i * stagger;
+    if (flightAge >= fallTime + 1700) continue;
+    const auto &meteor = meteors[i];
+    const int16_t startX = meteor.startX, impactX = meteor.impactX;
+    if (flightAge < fallTime) {
+      const uint16_t t = uint32_t(flightAge) * 256 / fallTime;
+      const uint16_t progress = uint32_t(t) * (256 + t) / 512;
+      const int16_t altitude = pHEIGHT + 1;
+      const int16_t y = 1 + (int32_t(altitude) * (256 - progress) + 128) / 256;
+      const auto xAt = [&](int16_t height) {
+        return startX + int32_t(impactX - startX) * (altitude + 1 - height) / altitude;
+      };
+      const uint8_t tail = min<uint8_t>(7, pHEIGHT - 1);
+      for (uint8_t i = tail; i > 0; --i) {
+        const uint8_t heat = 225 - i * 175 / tail;
+        plot(xAt(y + i), y + i, CRGB(heat, heat / 4, heat / 24));
+      }
+      plot(xAt(y), y, CRGB(255, 242, 188));
+      continue;
     }
-    plot(xAt(y), y, CRGB(255, 242, 188));
-    return;
-  }
 
-  const uint16_t sinceImpact = age - fallTime;
-  if (sinceImpact < 360) {
-    const uint8_t glow = 255 - uint32_t(sinceImpact) * 255 / 360;
-    const int16_t radius = 1 + sinceImpact / 120;
-    for (int16_t dx = -radius; dx <= radius; ++dx) {
-      plot(impactX + dx, 0, CRGB(glow, glow / 3, 0));
+    const uint16_t sinceImpact = flightAge - fallTime;
+    if (sinceImpact < 360) {
+      const uint8_t glow = 255 - uint32_t(sinceImpact) * 255 / 360;
+      const int16_t radius = 1 + sinceImpact / 120;
+      for (int16_t dx = -radius; dx <= radius; ++dx) {
+        plot(impactX + dx, 0, CRGB(glow, glow / 3, 0));
+      }
+      plot(impactX, 1, CRGB(glow, glow * 2 / 3, glow / 3));
     }
-    plot(impactX, 1, CRGB(glow, glow * 2 / 3, glow / 3));
-  }
 
-  const int16_t tick = sinceImpact / 25;
-  for (const Fragment &fragment : fragments) {
-    const int32_t height = 256 + int32_t(fragment.vy) * tick - int32_t(3) * tick * tick;
-    if (height < 256) continue;
-    const int16_t x = impactX + int32_t(fragment.vx) * tick / 256;
-    const int16_t y = height / 256;
-    const uint8_t heat = max(0, int(fragment.heat) - tick * 4);
-    plot(x, y, CRGB(heat, heat / 2, heat / 9));
+    const int16_t tick = sinceImpact / 25;
+    for (const Fragment &fragment : meteor.fragments) {
+      const int32_t height = 256 + int32_t(fragment.vy) * tick - int32_t(3) * tick * tick;
+      if (height < 256) continue;
+      const int16_t x = impactX + int32_t(fragment.vx) * tick / 256;
+      const int16_t y = height / 256;
+      const uint8_t heat = max(0, int(fragment.heat) - tick * 4);
+      plot(x, y, CRGB(heat, heat / 2, heat / 9));
+    }
   }
 }

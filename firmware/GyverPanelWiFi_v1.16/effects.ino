@@ -524,7 +524,7 @@ uint8_t defaultEffectDensity(uint8_t mode) {
     case MC_NOISE_LAVA: case MC_NOISE_PLASMA: case MC_NOISE_RAINBOW:
     case MC_NOISE_RAINBOW_STRIP: case MC_NOISE_ZEBRA: case MC_NOISE_FOREST:
     case MC_NOISE_OCEAN: case MC_LIGHTERS: return effectPercent(20);
-    case MC_FIRE: case MC_AIRPLANE: return 0;
+    case MC_FIRE: case MC_AIRPLANE: case MC_SNOWPLOW: case MC_METEOR: return 0;
     case MC_TRAIN: case MC_PLANET_ORBITS: case MC_MATRIX_COLOR_WAVE: case MC_PYRAMID_3D: return 128;
     case MC_TETRIS_RAIN: return 255;
     case MC_FIREWORKS_VOLLEY: return 8;
@@ -4643,7 +4643,6 @@ void draw() {
 #include "neon_wave.h"
 #include "tetris_rain.h"
 #include "butterfly.h"
-#include "snowplow.h"
 #include "meteor.h"
 #include "optical_effects.h"
 #include "window_effects.h"
@@ -4662,7 +4661,7 @@ void processImportedEffect(uint8_t mode) {
     return;
   }
   if (mode == MC_SNOWPLOW) {
-    renderSnowplow();
+    renderPanelTravel(mode);
     return;
   }
   if (mode == MC_BUTTERFLY) {
