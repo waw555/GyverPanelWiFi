@@ -772,9 +772,7 @@ static bool panelScheduleEffect(const String &key, long &value) {
 }
 
 static int panelSaveSchedule() {
-  long sunrise, sunset;
   ScheduleSlot slots[WEB_SCHEDULE_SLOTS];
-  if (!panelScheduleEffect("sunriseEffect", sunrise) || !panelScheduleEffect("sunsetEffect", sunset)) return 400;
   for (uint8_t i = 0; i < WEB_SCHEDULE_SLOTS; ++i) {
     const String key = "schedule" + String(i + 1);
     long time, effect;
@@ -783,8 +781,6 @@ static int panelSaveSchedule() {
     slots[i] = {uint8_t(time / 60), uint8_t(time % 60), int16_t(effect)};
   }
   if (!saveExtraSchedule(slots + 4)) return 500;
-  set_dawn_effect_id(sunrise);
-  set_dusk_effect_id(sunset);
 #define PANEL_APPLY_SLOT(n) \
   set_AM##n##_hour(slots[n - 1].hour); \
   set_AM##n##_minute(slots[n - 1].minute); \
