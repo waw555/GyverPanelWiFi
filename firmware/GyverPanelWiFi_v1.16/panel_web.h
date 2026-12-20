@@ -805,7 +805,7 @@ function timeInput(name,minutes,title){
 function timingEffect(name,value,title,names,schedule){
   const select=document.createElement('select');
   select.name=name;select.required=true;select.setAttribute('aria-label',title);
-  if(schedule)select.append(new Option('Пропустить',-3),new Option('Выключить панель',-2),new Option('Ночные часы',-1),new Option('Случайный эффект',0));
+  if(schedule)select.append(new Option('Пропустить',-3),new Option('Выключить панель',-2),new Option('Ночные часы',-1),new Option('Демо Режим',0));
   names.forEach((effect,index)=>{if(effect)select.append(new Option(effect,schedule?index+1:index));});
   select.value=value;
   if(select.selectedIndex<0)select.selectedIndex=0;
