@@ -110,9 +110,6 @@ void loadPanelPins() {
 #endif
   panelPins.powerActiveLow = POWER_ON == LOW;
   for (auto &gpio : panelPins.button) gpio = -1;
-  if (PIN_BTN != panelPins.data[0] && PIN_BTN != panelPins.power && panelButtonGpioAllowed(PIN_BTN)) {
-    panelPins.button[0] = PIN_BTN;
-  }
   panelPins.powerButtonActiveHigh = BUTTON_TYPE == 0;
 }
 

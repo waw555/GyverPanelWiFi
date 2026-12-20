@@ -79,10 +79,11 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <button>Сохранить полотно и перезапустить</button></form>
 <p id="wallStatus" role="status"></p></section>
 <section><h2>Синхронизация настроек эффектов</h2><form id="effectSyncForm">
-<label>IP ведущей панели <input name="source" placeholder="Заполняется на ведомой"></label>
-<div id="effectSyncPeers"></div>
-<label><input name="automatic" type="checkbox"> Автоматически отправлять изменения</label>
-<button>Сохранить синхронизацию и перезапустить</button></form></section>
+<label>Роль <select id="effectSyncRole" disabled><option value="leader">Ведущая</option><option value="follower">Ведомая</option></select></label>
+<label id="effectSyncSource" hidden>IP ведущей панели <input name="source" inputmode="decimal" disabled></label>
+<div id="effectSyncPeers" hidden></div>
+<label id="effectSyncAutomatic" hidden><input name="automatic" type="checkbox" disabled> Автоматически отправлять изменения</label>
+<button id="saveEffectSync" disabled>Сохранить синхронизацию и перезапустить</button></form></section>
 <section><h2>Подключение выводов</h2>
 <form id="pinForm">
 <label>Выход на матрицу <select id="dataTopology"><option value="1">Один DATA, модули цепочкой</option><option value="separate">Свой DATA на каждый модуль</option></select></label>
@@ -499,19 +500,29 @@ async function loadEffectSync(){
     input.name='peer'+index;input.value=peer.ip;input.placeholder='IP ведомой панели';
     label.append('Ведомая панель '+(index+1)+' ',input);$('effectSyncPeers').append(label);
   });
+  const role=$('effectSyncRole');
+  role.value=state.wallRole||(state.source?'follower':'leader');
+  role.disabled=Boolean(state.wallRole);
   const update=()=>{
-    $('effectSyncPeers').hidden=Boolean(fields.source.value);
-    $('effectSyncPeers').querySelectorAll('input').forEach(input=>input.disabled=Boolean(fields.source.value));
-    fields.automatic.disabled=Boolean(fields.source.value);
+    const follower=role.value==='follower';
+    $('effectSyncSource').hidden=!follower;
+    fields.source.disabled=!follower;
+    fields.source.required=follower;
+    $('effectSyncPeers').hidden=follower;
+    $('effectSyncPeers').querySelectorAll('input').forEach(input=>input.disabled=follower);
+    $('effectSyncAutomatic').hidden=follower;
+    fields.automatic.disabled=follower;
   };
-  fields.source.oninput=update;update();
+  role.onchange=update;
+  update();
+  $('saveEffectSync').disabled=false;
   effectSyncState(state);
 }
 effectSyncForm.onsubmit=event=>{
   event.preventDefault();
   run(async()=>{
     const fields=effectSyncForm.elements;
-    await write({...Object.fromEntries(new FormData(effectSyncForm)),action:'effectSyncConfig',automatic:+(!fields.source.value&&fields.automatic.checked)});
+    await write({...Object.fromEntries(new FormData(effectSyncForm)),action:'effectSyncConfig',automatic:+(!fields.automatic.disabled&&fields.automatic.checked)});
     $('message').textContent='Настройки сохранены. Панель перезапускается.';
   })();
 };

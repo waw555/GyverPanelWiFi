@@ -404,6 +404,9 @@ static void panelRestart() {
 static void effectSyncStatus() {
   DynamicJsonDocument doc(640);
   const IPAddress source = effectSyncSource();
+  const uint8_t wallRole = panelWallRole();
+  if (wallIsLeader(wallRole)) doc["wallRole"] = "leader";
+  else if (wallIsFollower(wallRole)) doc["wallRole"] = "follower";
   doc["automatic"] = effectSyncAutomatic();
   doc["pending"] = effectSyncWaiting();
   doc["source"] = source == IPAddress(0, 0, 0, 0) ? String() : source.toString();
