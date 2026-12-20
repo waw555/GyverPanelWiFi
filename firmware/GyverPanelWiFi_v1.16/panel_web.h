@@ -25,13 +25,6 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 .timing-row{display:grid;grid-template-columns:6.25rem 7rem minmax(0,1fr);align-items:center;gap:8px}
 .timing-row>select,.timing-row>input{width:100%;min-width:0}
 .timing-row.solar>select{grid-column:2/-1}
-.alarm-days{display:grid;gap:6px;margin-bottom:14px}
-.alarm-fields{display:grid;gap:6px;margin-bottom:14px}
-.alarm-fields label,.alarm-day label{margin:0}
-.alarm-fields label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
-.alarm-fields label:first-child{grid-column:1/-1;grid-template-columns:auto minmax(0,1fr)}
-.alarm-fields input[type=number]{width:5rem}
-.alarm-day{display:grid;grid-template-columns:1fr 7rem;align-items:center;gap:8px}
 @media(max-width:440px){.timing-row{grid-template-columns:7rem minmax(0,1fr);gap:4px 8px}.timing-row:not(.solar)>span{grid-column:1/-1}.timing-row.solar>select{grid-column:2}}
 #knobs label:has(>select),#settingsView label:has(>select,>input:not([type=checkbox]):not([type=range])){
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;
@@ -61,9 +54,6 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 <button id="saveDemoList" type="submit" class="primary" disabled>Сохранить список демо</button>
 </form></section>
 
-</div>
-<div id="alarmView" hidden>
-<section><h2>Будильник</h2><div id="alarmPreferences"></div></section>
 </div>
 <div id="scheduleView" hidden>
 <section><h2>Расписание</h2><div id="schedulePreferences"></div></section>
@@ -133,7 +123,6 @@ input[type=number]{width:7em}button{cursor:pointer}button.primary{background:var
 </main>
 <nav class="bottom-nav" aria-label="Разделы панели">
 <a href="#effects" data-view="effects" aria-current="page"><span class="icon" aria-hidden="true">✦</span>Эффекты</a>
-<a href="#alarm" data-view="alarm"><span class="icon" aria-hidden="true">◴</span>Будильник</a>
 <a href="#schedule" data-view="schedule"><span class="icon" aria-hidden="true">◷</span>Расписание</a>
 <a href="#settings" data-view="settings"><span class="icon" aria-hidden="true">⚙</span>Настройки</a>
 </nav>
@@ -142,7 +131,7 @@ const $=id=>document.getElementById(id);
 let activeView='effects';
 function openView(){
   const requested=location.hash.slice(1);
-  activeView=['effects','alarm','schedule','settings'].includes(requested)?requested:'effects';
+  activeView=['effects','schedule','settings'].includes(requested)?requested:'effects';
   document.querySelectorAll('[data-view]').forEach(link=>{
     const current=link.dataset.view===activeView;
     $(link.dataset.view+'View').hidden=!current;
@@ -793,7 +782,6 @@ function renderPreferences(state,names){
     }
   }
   renderSchedule(state,names);
-  renderAlarm(state,names);
 }
 function timeInput(name,minutes,title){
   const input=document.createElement('input');
@@ -824,12 +812,10 @@ function timingForm(container,action){
     try{
       const data={};
       for(const [key,value] of new FormData(form)){
-        if(key.startsWith('day'))data.alarmDays=(data.alarmDays||0)|Number(value);
-        else if(key.endsWith('Time')||key.startsWith('alarmTime')){
+        if(key.endsWith('Time')){
           const [hour,minute]=value.split(':').map(Number);data[key]=hour*60+minute;
         }else data[key]=Number(value);
       }
-      if(action==='alarm')data.alarmDays??=0;
       await write({action,...data});
       $('message').textContent='Сохранено в панели';
     }finally{save.disabled=false;}
@@ -846,31 +832,6 @@ function renderSchedule(state,names){
       timingEffect(key+'Effect',state[key+'Effect'],'Эффект режима '+i,names,true));
     controls.append(row);
   }
-}
-function renderAlarm(state,names){
-  const {controls,actions}=timingForm('alarmPreferences','alarm');
-  const fields=document.createElement('div'), days=document.createElement('div');
-  fields.className='alarm-fields';days.className='alarm-days';
-  const effect=document.createElement('label');
-  effect.append('Эффект рассвета',timingEffect('alarmEffect',state.alarmEffect,'Эффект рассвета',names,false));fields.append(effect);
-  for(const [key,title,max] of [['dawnDuration','Рассвет, мин',59],['alarmDuration','Будильник, мин',10]]){
-    const label=document.createElement('label'), input=document.createElement('input');
-    input.type='number';input.name=key;input.min=1;input.max=max;input.value=state[key];input.required=true;
-    label.append(title,input);fields.append(label);
-  }
-  const namesOfDays=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
-  namesOfDays.forEach((day,i)=>{
-    const row=document.createElement('div'), label=document.createElement('label'), checkbox=document.createElement('input');
-    row.className='alarm-day';checkbox.type='checkbox';checkbox.name='day'+i;
-    checkbox.value=1<<i;checkbox.checked=Boolean(state.alarmDays & (1<<i));
-    label.append(checkbox,' '+day);
-    row.append(label,timeInput('alarmTime'+(i+1),state.alarmTimes[i],'Время · '+day));days.append(row);
-  });
-  controls.append(fields,days);
-  const stop=document.createElement('button');
-  stop.type='button';stop.textContent='Остановить будильник';
-  stop.onclick=run(async()=>{await write({action:'stopAlarm'});$('message').textContent='Будильник остановлен';});
-  actions.append(stop);
 }
 async function loadText(){
   const {limit,lines,source:selected,autoplay}=await request('text');
@@ -1139,7 +1100,7 @@ async function loadView(view){
       await load('Эффект',effect);
       await load('Список демо',async()=>showDemoList((await request('demo-list')).flags));
     }
-    if(['alarm','schedule','settings'].includes(view)&&effectNames&&!preferencesRendered){
+    if(['schedule','settings'].includes(view)&&effectNames&&!preferencesRendered){
       await load('Настройки и расписание',async()=>{
         const p=await request('preferences');
         renderPreferences(p,effectNames);

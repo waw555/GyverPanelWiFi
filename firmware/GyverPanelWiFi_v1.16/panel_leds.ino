@@ -186,10 +186,6 @@ void pollPanelDirections() {
     GButton &button = directionButtons[i - 1];
     button.tick(digitalRead(gpio) == LOW);
     if (!button.isPress() && !button.isStep()) continue;
-    if (isAlarming || isAlarmActive) {
-      stopAlarm();
-      continue;
-    }
     if (isTurnedOff) continue;
     if (i == 1 || i == 3) {
       brightDirection = i == 1;

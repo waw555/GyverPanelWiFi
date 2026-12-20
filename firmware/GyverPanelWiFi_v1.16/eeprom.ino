@@ -20,11 +20,7 @@ void loadSettings() {
   //   17 - Кол-во секунд отображения даты                                                                   // getShowDateDuration()         // putShowDateDuration(showDateDuration)
   //   18 - Отображать дату каждые N секунд                                                                  // getShowDateInterval()         // putShowDateInterval(showDateInterval)
   //   19 - тип часов горизонтальной ориентации 0-авто 1-малые 3х5 2 - большие 5х7                           // getClockSize()                // putClockSize(CLOCK_SIZE)
-  //   20 - Будильник, дни недели                                                                            // getAlarmWeekDay()             // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
-  //   21 - Будильник, продолжительность "рассвета"                                                          // getDawnDuration()             // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
-  //   22 - Будильник, эффект "рассвета"                                                                     // getAlarmEffect()              // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
   //   23 - режим куба 3D, флаги цветов и кардиограммы
-  //   24 - Будильник, играть звук N минут после срабатывания                                                // getAlarmDuration()            // putAlarmParams(alarmWeekDay, dawnDuration, alarmEffect, alarmDuration)
   //   25-27 - маркер, автосмена и источник отдельной бегущей строки
   //   28 - Номер последнего активного спец-режима или -1, если были включены обычные эффекты                // getCurrentSpecMode()          // putCurrentSpecMode(xxx)                     
   //   29 - Номер последнего активированного вручную режима                                                  // getCurrentManualMode()        // putCurrentManualMode(xxx)
@@ -38,20 +34,6 @@ void loadSettings() {
   //   37 - Режим 2 по времени - минуты                                                                      // getAM2minute()                // putAM2minute(AM2_minute)
   //   38 - Режим 2 по времени - = " = как для режима 1                                                      // getAM2effect()                // putAM2effect(AM2_effect_id)
   //   39 - Цвет ночных часов:  0 - R; 1 - G; 2 - B; 3 - C; 4 - M; 5 - Y; 6 - W;                             // getNightClockColor()          // putNightClockColor(nightClockColor)          
-  //   40 - Будильник, время: понедельник : часы                                                             // getAlarmHour(1)               // putAlarmTime(1, alarmHour[0], alarmMinute[0])  // for (byte i=0; i<7; i++) alarmHour[i] = getAlarmHour(i+1)
-  //   41 - Будильник, время: понедельник : минуты                                                           // getAlarmMinute(1)             // putAlarmTime(1, alarmHour[0], alarmMinute[0])  // for (byte i=0; i<7; i++) alarmMinute[i] = getAlarmMinute(i+1)
-  //   42 - Будильник, время: вторник : часы                                                                 // getAlarmHour(2)               // putAlarmTime(2, alarmHour[1], alarmMinute[1])  // for (byte i=0; i<7; i++) putAlarmTime(i+1, alarmHour[i], alarmMinute[i])
-  //   43 - Будильник, время: вторник : минуты                                                               // getAlarmMinute(2)             // putAlarmTime(2, alarmHour[1], alarmMinute[1])
-  //   44 - Будильник, время: среда : часы                                                                   // getAlarmHour(3)               // putAlarmTime(3, alarmHour[2], alarmMinute[2])
-  //   45 - Будильник, время: среда : минуты                                                                 // getAlarmMinute(3)             // putAlarmTime(3, alarmHour[2], alarmMinute[2])
-  //   46 - Будильник, время: четверг : часы                                                                 // getAlarmHour(4)               // putAlarmTime(4, alarmHour[3], alarmMinute[3])
-  //   47 - Будильник, время: четверг : минуты                                                               // getAlarmMinute(4)             // putAlarmTime(4, alarmHour[3], alarmMinute[3])
-  //   48 - Будильник, время: пятница : часы                                                                 // getAlarmHour(5)               // putAlarmTime(5, alarmHour[4], alarmMinute[4])
-  //   49 - Будильник, время: пятница : минуты                                                               // getAlarmMinute(5)             // putAlarmTime(5, alarmHour[4], alarmMinute[4])
-  //   50 - Будильник, время: суббота : часы                                                                 // getAlarmHour(6)               // putAlarmTime(6, alarmHour[5], alarmMinute[5])
-  //   51 - Будильник, время: суббота : минуты                                                               // getAlarmMinute(6)             // putAlarmTime(6, alarmHour[5], alarmMinute[5])
-  //   52 - Будильник, время: воскресенье : часы                                                             // getAlarmHour(7)               // putAlarmTime(7, alarmHour[6], alarmMinute[6])
-  //   53 - Будильник, время: воскресенье : минуты                                                           // getAlarmMinute(7)             // putAlarmTime(7, alarmHour[6], alarmMinute[6])
   //  54-63   - имя точки доступа    - 10 байт                                                               // getSoftAPName().toCharArray(apName, sizeof(apName))       // putSoftAPName(String(apName))       // char apName[11] = ""
   //  64-79   - пароль точки доступа - 16 байт                                                               // getSoftAPPass().toCharArray(apPass, 17)       // putSoftAPPass(String(apPass))       // char apPass[17] = "" 
   //   80 - ширина сегмента матрицы
@@ -237,18 +219,9 @@ void loadSettings() {
     showDateDuration    = getShowDateDuration();
     showDateInterval    = getShowDateInterval();
 
-    alarmWeekDay        = getAlarmWeekDay();
-    alarmEffect         = getAlarmEffect();
-    alarmDuration       = getAlarmDuration();
-    dawnDuration        = getDawnDuration();
 
     needTurnOffClock    = getTurnOffClockOnLampOff();
 
-    // Загрузить недельные будильники / часы, минуты /
-    for (uint8_t i=0; i<7; i++) {
-      alarmHour[i] = getAlarmHour(i+1);
-      alarmMinute[i] = getAlarmMinute(i+1);
-    }
  
     if (EEPROMread(CARDIOGRAM_LEGACY_PAUSE_ADDR) == 0) {
       putEffectParams(MC_CARDIOGRAM_LEGACY, defaultEffectSpeed(MC_CARDIOGRAM_LEGACY), defaultEffectUsage(MC_CARDIOGRAM_LEGACY), false, false,
@@ -256,7 +229,6 @@ void loadSettings() {
       for (uint16_t address : {35, 38, 163, 166, 243, 248}) {
         if (EEPROMread(address) == MC_CARDIOGRAM_LEGACY + 1) EEPROMwrite(address, uint8_t(-3));
       }
-      if (EEPROMread(22) == MC_CARDIOGRAM_LEGACY) EEPROMwrite(22, MC_DAWN_ALARM);
       if (EEPROMread(29) == MC_CARDIOGRAM_LEGACY) EEPROMwrite(29, MC_CLOCK);
       EEPROMwrite(CARDIOGRAM_LEGACY_PAUSE_ADDR, CARDIOGRAM_PAUSE_DEFAULT + 1);
       saveSettings();
@@ -463,11 +435,7 @@ void saveDefaults() {
   putShowDateInterval(showDateInterval);
   putTurnOffClockOnLampOff(needTurnOffClock);
 
-  putAlarmParams(alarmWeekDay,dawnDuration,alarmEffect,alarmDuration);
 
-  for (uint8_t i=0; i<7; i++) {
-    putAlarmTime(i+1, alarmHour[i], alarmMinute[i]);
-  }
 
   // Настройки по умолчанию для эффектов
   for (uint8_t i = 0; i < MAX_EFFECT; i++) {
@@ -1112,56 +1080,6 @@ void putClockSize(uint8_t c_size) {
   if (c_size != getClockSize()) {
     EEPROMwrite(19, c_size);
   }
-}
-
-void putAlarmParams(uint8_t alarmWeekDay, uint8_t dawnDuration, uint8_t alarmEffect, uint8_t alarmDuration) {  
-  if (alarmWeekDay != getAlarmWeekDay()) {
-    EEPROMwrite(20, alarmWeekDay);
-  }
-  if (dawnDuration != getDawnDuration()) {
-    EEPROMwrite(21, dawnDuration);
-  }
-  if (alarmEffect != getAlarmEffect()) {
-    EEPROMwrite(22, alarmEffect);
-  }
-  //   24 - Будильник, длительность звука будильника, минут
-  if (alarmDuration != getAlarmDuration()) {
-    EEPROMwrite(24, alarmDuration);
-  }
-}
-
-uint8_t getAlarmHour(uint8_t day) { 
-  return constrain(EEPROMread(40 + 2 * (day - 1)), 0, 23);
-}
-
-uint8_t getAlarmMinute(uint8_t day) { 
-  return constrain(EEPROMread(40 + 2 * (day - 1) + 1), 0, 59);
-}
-
-void putAlarmTime(uint8_t day, uint8_t hour, uint8_t minute) { 
-  if (hour != getAlarmHour(day)) {
-    EEPROMwrite(40 + 2 * (day - 1), constrain(hour, 0, 23));
-  }
-  if (minute != getAlarmMinute(day)) {
-    EEPROMwrite(40 + 2 * (day - 1) + 1, constrain(minute, 0, 59));
-  }
-}
-
-uint8_t getAlarmWeekDay() { 
-  return EEPROMread(20);
-}
-
-uint8_t getDawnDuration() { 
-  return constrain(EEPROMread(21),1,59);
-}
-
-uint8_t getAlarmEffect() {
-  const uint8_t effect = EEPROMread(22);
-  return removedEffect(effect) ? MC_DAWN_ALARM : effect;
-}
-
-uint8_t getAlarmDuration() { 
-  return constrain(EEPROMread(24),1,10);
 }
 
 bool getUseSoftAP() {

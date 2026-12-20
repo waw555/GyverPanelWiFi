@@ -37,11 +37,7 @@
   X("schedule" #n "Minute", AM##n##_minute, set_AM##n##_minute(value), 0, 59) \
   X("schedule" #n "Effect", AM##n##_effect_id, set_AM##n##_effect_id(value), -3, MAX_EFFECT)
 
-#define PANEL_ALARM_SETTINGS(X) \
-  X("alarmDays", alarmWeekDay, set_alarmWeekDay(value), 0, 127) \
-  X("dawnDuration", dawnDuration, set_dawnDuration(value), 1, 59) \
-  X("alarmDuration", alarmDuration, set_alarmDuration(value), 1, 10) \
-  X("alarmEffect", alarmEffect, set_alarmEffect(value), 0, MAX_EFFECT - 1) \
+#define PANEL_SCHEDULE_SETTINGS(X) \
   X("sunriseEffect", dawn_effect_id, set_dawn_effect_id(value), -3, MAX_EFFECT) \
   X("sunsetEffect", dusk_effect_id, set_dusk_effect_id(value), -3, MAX_EFFECT) \
   PANEL_SCHEDULE_SLOT(X, 1) PANEL_SCHEDULE_SLOT(X, 2) PANEL_SCHEDULE_SLOT(X, 3) PANEL_SCHEDULE_SLOT(X, 4)
@@ -76,4 +72,4 @@
 
 #define PANEL_PREFERENCES(X) \
   PANEL_GENERAL_SETTINGS(X) PANEL_CLOCK_SETTINGS(X) PANEL_TEXT_SETTINGS(X) \
-  PANEL_ALARM_SETTINGS(X) PANEL_SYNC_SETTINGS(X) PANEL_WEATHER_SETTINGS(X) PANEL_DISPLAY_SETTINGS(X)
+  PANEL_SCHEDULE_SETTINGS(X) PANEL_SYNC_SETTINGS(X) PANEL_WEATHER_SETTINGS(X) PANEL_DISPLAY_SETTINGS(X)

@@ -29,7 +29,7 @@ void stopPanelWiringTest() {
   if (!wiringTestActive) return;
   wiringTestActive = false;
   FastLED.clear(true);
-  setPanelPower(!wallIsFollower(panelWallRole()) && (!isTurnedOff || isAlarming));
+  setPanelPower(!wallIsFollower(panelWallRole()) && !isTurnedOff);
   loadingFlag = true;
 }
 

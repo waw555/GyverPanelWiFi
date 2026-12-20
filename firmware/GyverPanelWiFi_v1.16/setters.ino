@@ -39,7 +39,7 @@ void set_globalBrightness(uint8_t value) {
     commandSetBrightness(value);
   #endif
   if (globalBrightness == value) return;
-  const bool normalOutput = !specialMode && !isAlarming && !isAlarmActive &&
+  const bool normalOutput = !specialMode &&
                             FastLED.getBrightness() == globalBrightness;
   putMaxBrightness(value);
   globalBrightness = getMaxBrightness();
@@ -79,27 +79,6 @@ void set_idleTime(uint32_t value) {
   putIdleTime(value);
   idleTime = getIdleTime();
   addKeyToChanged("IT");
-}
-
-// AL isAlarming 
-void set_isAlarming(bool value) {
-  if (isAlarming == value) return;
-  isAlarming = value;
-  addKeyToChanged("AL");
-}
-
-// AL isAlarmActive
-void set_isAlarmActive(bool value) {
-  if (isAlarmActive == value) return;
-  isAlarmActive = value;
-  addKeyToChanged("AL");
-}
-
-// AL isAlarmStopped
-void set_isAlarmStopped(bool value) {
-  if (isAlarmStopped == value) return;
-  isAlarmStopped = value;
-  addKeyToChanged("AL");
 }
 
 // RM useRandomSequence
@@ -618,61 +597,6 @@ void set_needTurnOffClock(bool value) {
   putTurnOffClockOnLampOff(value);
   needTurnOffClock = getTurnOffClockOnLampOff();
   addKeyToChanged("OF");
-}
-
-// AD dawnDuration
-void set_dawnDuration(uint8_t value) {
-  if (dawnDuration == value) return;
-  uint8_t alarmWeekDay = getAlarmWeekDay();
-  uint8_t alarmEffect = getAlarmEffect();
-  uint8_t alarmDuration = getAlarmDuration();  
-  putAlarmParams(alarmWeekDay,value,alarmEffect,alarmDuration);
-  dawnDuration = getDawnDuration();
-  addKeyToChanged("AD");
-}
-
-// AW alarmWeekDay
-void set_alarmWeekDay(uint8_t value) {
-  if (alarmWeekDay == value) return;
-  uint8_t dawnDuration = getDawnDuration();
-  uint8_t alarmEffect = getAlarmEffect();
-  uint8_t alarmDuration = getAlarmDuration();  
-  putAlarmParams(value,dawnDuration,alarmEffect,alarmDuration);
-  alarmWeekDay = getAlarmWeekDay();
-  addKeyToChanged("AW");
-}
-
-// AE alarmEffect
-void set_alarmEffect(uint8_t value) {
-  if (alarmEffect == value) return;
-  uint8_t alarmWeekDay = getAlarmWeekDay();
-  uint8_t dawnDuration = getDawnDuration();
-  uint8_t alarmDuration = getAlarmDuration();  
-  putAlarmParams(alarmWeekDay,dawnDuration,value,alarmDuration);
-  alarmEffect = getAlarmEffect();
-  addKeyToChanged("AE");
-}
-
-// MD alarmDuration
-void set_alarmDuration(uint8_t value) {
-  if (alarmDuration == value) return;
-  uint8_t alarmWeekDay = getAlarmWeekDay();
-  uint8_t dawnDuration = getDawnDuration();
-  uint8_t alarmEffect = getAlarmEffect();
-  putAlarmParams(alarmWeekDay,dawnDuration,alarmEffect,value);
-  alarmDuration = getAlarmDuration();  
-  addKeyToChanged("MD");
-}
-
-// AT alarmHour[], alarmMinute[]
-void set_alarmTime(uint8_t wd, uint8_t hour_value, uint8_t minute_value) {
-  uint8_t old_hour   = getAlarmHour(wd);
-  uint8_t old_minute = getAlarmMinute(wd);
-  if (old_hour == hour_value && old_minute == minute_value) return;
-  putAlarmTime(wd, hour_value, minute_value);
-  alarmHour[wd-1] = getAlarmHour(wd);
-  alarmMinute[wd-1] = getAlarmMinute(wd);
-  addKeyToChanged("AT");
 }
 
 // AU useSoftAP

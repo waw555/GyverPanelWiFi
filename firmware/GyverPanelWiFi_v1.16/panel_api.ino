@@ -688,8 +688,6 @@ static void panelPreferences() {
   }
   doc["ntpServer"] = ntpServerName;
   doc["ntpDefault"] = F(DEFAULT_NTP_SERVER);
-  JsonArray times = doc["alarmTimes"].to<JsonArray>();
-  for (int day = 0; day < 7; ++day) times.add(60 * alarmHour[day] + alarmMinute[day]);
 #if USE_MQTT == 1
   doc["mqttEnabled"] = useMQTT;
   doc["mqttServer"] = mqtt_server;
@@ -716,13 +714,6 @@ static bool panelSavePreference() {
   if (field == "mqttPrefix" && input.length() < sizeof(mqtt_prefix)) { set_MqttPrefix(input); return true; }
 #endif
   if (!panelInteger(input, value)) return false;
-  if (field == "alarmTime") {
-    const int day = panelNumber("day", 7);
-    if (day < 1 || value < 0 || value >= 1440) return false;
-    set_alarmTime(day, value / 60, value % 60);
-    calculateDawnTime();
-    return true;
-  }
 #if USE_MQTT == 1
   if (field == "mqttEnabled" && value >= 0 && value <= 1) { set_useMQTT(value); return true; }
   if (field == "mqttPort" && value > 0 && value <= 32767) { set_mqtt_port(value); return true; }
@@ -793,26 +784,6 @@ static int panelSaveSchedule() {
   return commitPanelSettings() ? 200 : 500;
 }
 
-static bool panelSaveAlarm() {
-  const int days = panelNumber("alarmDays", 127);
-  const int dawn = panelNumber("dawnDuration", 59);
-  const int duration = panelNumber("alarmDuration", 10);
-  const int effect = panelNumber("alarmEffect", MAX_EFFECT - 1);
-  if (days < 0 || dawn < 1 || duration < 1 || effect < 0 || removedEffect(effect)) return false;
-  int times[7];
-  for (uint8_t i = 0; i < 7; ++i) {
-    long time;
-    if (!panelInteger(panelHttp.arg("alarmTime" + String(i + 1)), time) || time < 0 || time >= 1440) return false;
-    times[i] = time;
-  }
-  set_alarmWeekDay(days);
-  set_dawnDuration(dawn);
-  set_alarmDuration(duration);
-  set_alarmEffect(effect);
-  for (uint8_t i = 0; i < 7; ++i) set_alarmTime(i + 1, times[i] / 60, times[i] % 60);
-  calculateDawnTime();
-  return true;
-}
 
 static void panelReadText() {
   if (!panelHttp.hasArg("index")) {
@@ -968,7 +939,6 @@ static void panelWrite() {
     set_SYNC_TIME_PERIOD(period);
     set_timeZoneOffset(timezone);
     panelRefreshTime();
-    calculateDawnTime();
     if (!commitPanelSettings()) {
       panelError(500, "Не удалось сохранить настройки времени.");
       return;
@@ -1042,7 +1012,6 @@ static void panelWrite() {
         set_specialBrightness(nightClockBrightness);
         FastLED.setBrightness(specialBrightness);
       }
-      calculateDawnTime();
       saveSettings();
       panelPreferences();
     }
@@ -1060,17 +1029,12 @@ static void panelWrite() {
     setCurrentTime(hour, minute, 0, day, month, year);
     panelHttp.send(200, "application/json", "{}");
     return;
-  } else if (action == "schedule" || action == "alarm") {
-    const int status = action == "schedule" ? panelSaveSchedule() :
-                       !panelSaveAlarm() ? 400 : commitPanelSettings() ? 200 : 500;
+  } else if (action == "schedule") {
+    const int status = panelSaveSchedule();
     if (status != 200) {
       panelError(status, status == 400 ? "Проверьте время и настройки" : "Не удалось сохранить настройки");
       return;
     }
-    panelHttp.send(200, "application/json", "{}");
-    return;
-  } else if (action == "stopAlarm") {
-    stopAlarm();
     panelHttp.send(200, "application/json", "{}");
     return;
   } else if (action == "textSettings") {

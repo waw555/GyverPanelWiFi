@@ -1813,7 +1813,7 @@ uint8_t DAWN_NINUTES = 20;            // Продолжительность ра
 
 // 47/47 «Рассвет» (MC_DAWN_ALARM).
 // Световой рассвет с постепенным нарастанием света.
-// Длительность и запуск задаются в будильнике; отдельных P1/P2 нет.
+// Самостоятельный эффект. Нарастание света занимает 10 минут.
 void dawnProcedure() {
 
   if (loadingFlag) {
@@ -1823,8 +1823,7 @@ void dawnProcedure() {
     FastLED.clear();  // очистить
     FastLED.setBrightness(dawnBrightness);        
 
-    if (realDawnDuration <= 0 || realDawnDuration > dawnDuration) realDawnDuration = dawnDuration;
-    uint32_t interval = realDawnDuration * 60000UL / (MAX_DAWN_BRIGHT - MIN_DAWN_BRIGHT);
+    constexpr uint32_t interval = 600000UL / (MAX_DAWN_BRIGHT - MIN_DAWN_BRIGHT);
     dawnTimer.setInterval(interval);
   }
 
@@ -1834,20 +1833,8 @@ void dawnProcedure() {
     FastLED.setBrightness(dawnBrightness);
   }
 
-  uint8_t effect = isAlarming ? alarmEffect : MC_DAWN_ALARM;
-  if (effect == MC_DAWN_ALARM) {
-    if (DEVICE_TYPE == 0) dawnLampSpiral();
-    else dawnLampSquare();
-  } else {
-    if (effect == MC_FILL_COLOR && globalColor == 0) {
-      set_globalColor(getColorInt(CHSV(getEffectSpeedValue(MC_FILL_COLOR), getEffectScaleParamValue(MC_FILL_COLOR), 255)));
-      if (globalColor == 0) set_globalColor(0xFFFFFF);
-    }
-    processEffect(effect);
-  }
-
-  // Сбрасывать флаг нужно ПОСЛЕ того как инициализированы: И процедура рассвета И применяемый эффект,
-  // используемый в качестве рассвета
+  if (DEVICE_TYPE == 0) dawnLampSpiral();
+  else dawnLampSquare();
   loadingFlag = false;
 }
   
@@ -2085,7 +2072,7 @@ void fillColorProcedure() {
   static uint32_t lastFrame = 0;
   static bool wasCycling = false;
   const uint32_t now = millis();
-  const bool cycling = thisMode == MC_FILL_COLOR && !specialMode && !isAlarming && lampAutoColorEnabled();
+  const bool cycling = thisMode == MC_FILL_COLOR && !specialMode && lampAutoColorEnabled();
   if (loadingFlag || (cycling && !wasCycling)) {
     phase = 0;
     lastFrame = now;
@@ -2094,9 +2081,7 @@ void fillColorProcedure() {
   wasCycling = cycling;
   uint8_t effectBrightness = 255;
 
-  uint8_t bright = isAlarming && !isAlarmStopped 
-    ? dawnBrightness
-    : (specialMode ? specialBrightness : effectBrightness);
+  const uint8_t bright = specialMode ? specialBrightness : effectBrightness;
 
   CRGB color = globalColor;
   if (cycling) {

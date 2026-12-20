@@ -184,21 +184,11 @@ void process() {
       #endif
     } 
     
-    if (init_time && !(wifi_connected && useNtp)) {
-      // Если нет соединения WiFi (возможно работает в режиме AP) - вместо запроса текущего времени интернета
-      // выполнить (пере)расчет времени рассвета, т.к. если рассвет выключить вручную до наступления времени будильника -
-      // следующее время рассвета считается неправильно. В часах без подключения к интернету и синхронизации времени с NTP сервера
-      // рассвет на следующий день не срабатывает, т.к. рассчитан неправильно
-      bool timeToSync = ntpSyncTimer.isReady();
-      if (timeToSync) calculateDawnTime();
-    }
-
     bool needProcessEffect = true;
 
     #if (USE_E131 == 1)
         
-    // Если сработал будильник - отрабатывать его эффект, даже если идет стриминг с мастера    
-    if (workMode == SLAVE && (e131_streaming || e131_wait_command) && (!(isAlarming || isAlarmActive))) {
+    if (workMode == SLAVE && (e131_streaming || e131_wait_command)) {
       needProcessEffect = e131_wait_command;
       // Если идет прием потока данных с MASTER-устройства - проверить наличие пакета от мастера
       if (e131 && !e131->isEmpty()) {
@@ -275,7 +265,7 @@ void process() {
       // При яркости = 1 остаются гореть только красные светодиоды и все эффекты теряют вид.
       // поэтому отображать эффект "ночные часы"
       uint8_t br = specialMode ? specialBrightness : globalBrightness;
-      if (br == 1 && !(loadingFlag || isAlarming || thisMode == MC_TEXT || thisMode == MC_DRAW || thisMode == MC_LOADIMAGE)) {
+      if (br == 1 && !(loadingFlag || thisMode == MC_TEXT || thisMode == MC_DRAW || thisMode == MC_LOADIMAGE)) {
         if (allowHorizontal || allowVertical) 
           customRoutine(MC_CLOCK);    
         else
@@ -292,7 +282,6 @@ void process() {
     if (!(e131 && workMode == SLAVE && syncMode == COMMAND))
     #endif
     {
-      checkAlarmTime();
       checkAutoMode1Time();
       checkAutoMode2Time();
       checkAutoMode3Time();
@@ -344,13 +333,6 @@ void process() {
       DEBUG(F("Кнопка нажата "));  
       DEBUG(clicks);
       DEBUGLN(F(" раз"));  
-    }
-
-    // Любое нажатие кнопки останавливает будильник
-    if ((isAlarming || isAlarmActive) && (isButtonHold || clicks > 0)) {
-      DEBUG(F("Выключение будильника кнопкой."));  
-      stopAlarm();
-      clicks = 0;
     }
 
     // Одинарный клик - включить . выключить панель
@@ -431,7 +413,7 @@ void process() {
     }
     
     // Проверить - если долгое время не было ручного управления - переключиться в автоматический режим
-    if (!(isAlarming || isAlarmActive)) checkIdleState();
+    checkIdleState();
 
     // Если есть несохраненные в EEPROM данные - сохранить их
     if (saveSettingsTimer.isReady()) {
@@ -507,7 +489,7 @@ void parsing() {
   bool    err = false;
   int32_t pntX, pntY, pntColor, pntIdx, idx;
   String  pictureLine;
-  uint8_t alarmHourVal, alarmMinuteVal, b_tmp;
+  uint8_t b_tmp;
   int16_t  tmp_eff;
 
   // Программа передает изображение в матрицу по стороне с меньшей длиной, чтобы избежать переполнение буфера приема 
@@ -959,40 +941,6 @@ void parsing() {
               // Передается в одном пакете - использовать SoftAP, имя точки и пароль
               // После получения пароля - перезапустить создание точки доступа
               if (useSoftAP) startSoftAP();
-              break;
-              
-            case 6:
-              // Настройки будильника в формате $6 6|DD EF WD AD HH1 MM1 HH2 MM2 HH3 MM3 HH4 MM4 HH5 MM5 HH6 MM6 HH7 MM7
-              // DD    - установка продолжительности рассвета (рассвет начинается за DD минут до установленного времени будильника)
-              // EF    - установка эффекта, который будет использован в качестве рассвета
-              // WD    - установка дней пн-вс как битовая маска
-              // AD    - продолжительность "звонка" сработавшего будильника
-              // HHx   - часы дня недели x (1-пн..7-вс)
-              // MMx   - минуты дня недели x (1-пн..7-вс)
-              //
-              // Остановить будильник, если он сработал
-              
-              set_isAlarming(false);
-              set_isAlarmStopped(false);
-
-              // Настройки содержат 18 элементов (см. формат выше)
-              tmp_eff = CountTokens(str, ' ');
-              if (tmp_eff == 18) {
-              
-                set_dawnDuration(constrain(GetToken(str, 1, ' ').toInt(),1,59));
-                set_alarmEffect(GetToken(str, 2, ' ').toInt());
-                set_alarmWeekDay(GetToken(str, 3, ' ').toInt());
-                set_alarmDuration(constrain(GetToken(str, 4, ' ').toInt(),1,10));
-                
-                for(uint8_t i=0; i<7; i++) {
-                  alarmHourVal = constrain(GetToken(str, i*2+5, ' ').toInt(), 0, 23);
-                  alarmMinuteVal = constrain(GetToken(str, i*2+6, ' ').toInt(), 0, 59);
-                  set_alarmTime(i+1, alarmHourVal, alarmMinuteVal);
-                }
-
-                // Рассчитать время начала рассвета будильника
-                calculateDawnTime();            
-              }
               break;
               
             case 7:
@@ -1777,12 +1725,6 @@ void parsing() {
           if (sendImageFlag) 
             sendImageLine();
           else {
-            /* Почему-то в момент срабатывания рассвета/будильника при наличии данной конструкции
-             * приложение на телефоне не может подключиться к устройству пока не закончи работать будильник 
-            if ((isAlarming || isAlarmActive) && !isAlarmStopped) {
-              sendPageParams(95);  // Параметры, статуса IsAlarming (AL:1), чтобы изменить в смартфоне отображение активности будильника  
-            } 
-            */
             sendAcknowledge(cmdSource);
           }
         } else {                          // запрос параметров страницы приложения
@@ -1925,36 +1867,6 @@ void parsing() {
           } else {
             sendAcknowledge(cmdSource);
           }
-        }
-        break;
-
-      // ----------------------------------------------------
-      //  20 - настройки и управление будильников
-      // - $20 0;       - отключение будильника (сброс состояния isAlarming)
-      // - $20 2 X VV MA MB;
-      //      X    - исп звук будильника X=0 - нет, X=1 - да 
-      //     VV    - максимальная громкость
-      //     MA    - номер файла звука будильника
-      //     MB    - номер файла звука рассвета
-      // - $20 3 X NN VV; - пример звука будильника
-      //      X - 1 играть 0 - остановить
-      //     NN - номер файла звука будильника из папки SD:/01
-      //     VV - уровень громкости
-      // - $20 4 X NN VV; - пример звука рассвета
-      //      X - 1 играть 0 - остановить
-      //     NN - номер файла звука рассвета из папки SD:/02
-      //     VV - уровень громкости
-      // - $20 5 VV; - установит уровень громкости проигрывания примеров (когда уже играет)
-      //     VV - уровень громкости
-      // ----------------------------------------------------
-      
-      case 20:
-        if (intData[1] == 0) {
-          stopAlarm();
-          if (cmdSource == UDP) sendPageParams(5, cmdSource);
-          else sendAcknowledge(cmdSource);
-        } else {
-          err = true;
         }
         break;
 
@@ -2355,9 +2267,6 @@ void sendPageParams(uint8_t page, eSources src) {
     case 4:  // Настройки часов
       str = getStateString("UP|FM|AL|CE|CC|CO|CK|NC|SC|C1|DC|DD|DI|NP|NT|NZ|NS|DW|OF|TM");
       break;
-    case 5:  // Настройки будильника
-      str = getStateString("UP|FM|AL|AW|AT|AD|AE|MX|MU|MD|MV|MA|MB|MP");
-      break;
     case 6:  // Настройки подключения
       str = getStateString("UP|FM|AL|AU|AN|AA|NW|NA|IP|QZ|QA|QP|QS|QU|QW|QD|QR|QK");
       break;
@@ -2383,11 +2292,6 @@ void sendPageParams(uint8_t page, eSources src) {
       str = getStateString("TS|TY");
       addKeyToChanged("TY");       // Отправить также строку в канал MQTT
       addKeyToChanged("TS");       // Текст в строке мог быть изменен - отправить в канал MQTT состояние строк
-      break;
-    case 95:  // Ответ состояния будильника - сообщение по инициативе сервера
-      str = getStateString("AL");
-      cmd95 = str;
-      src = BOTH;
       break;
     case 97:  // Запрос списка эффектов с SD-карты
       #if (USE_SD == 1)
@@ -2634,13 +2538,10 @@ String getStateValue(String &key, int16_t effect, JsonVariant* value = nullptr) 
     return str + "IT:" + String(idleTime / 60 / 1000);
   }
 
-  // Сработал будильник 0-нет, 1-да
+  // Legacy clients expect AL in the state response.
   if (key == "AL") {
-    if (value) {
-      value->set((isAlarming || isAlarmActive) && !isAlarmStopped);
-      return String((isAlarming || isAlarmActive) && !isAlarmStopped);
-    }
-    return str + "AL:" + String(((isAlarming || isAlarmActive) && !isAlarmStopped));
+    if (value) value->set(false);
+    return value ? String(0) : str + "AL:0";
   }
 
   // Смена режимов в случайном порядке, где Х = 0 - выкл; 1 - вкл
@@ -3124,54 +3025,6 @@ String getStateValue(String &key, int16_t effect, JsonVariant* value = nullptr) 
       return String(needTurnOffClock);
     }
     return str + "OF:" + String(needTurnOffClock);
-  }
-
-  // Продолжительность рассвета, мин
-  if (key == "AD") {
-    if (value) {
-      value->set(dawnDuration);
-      return String(dawnDuration);
-    }
-    return str + "AD:" + String(dawnDuration);
-  }
-
-  // Битовая маска дней недели будильника
-  if (key == "AW") {
-    if (value) {
-      value->set(alarmWeekDay);
-      return String(alarmWeekDay);
-    }
-    str = "AW:";
-    for (uint8_t i=0; i<7; i++) {
-       if (((alarmWeekDay>>i) & 0x01) == 1) str+="1"; else str+="0";  
-       if (i<6) str+='.';
-    }
-    return str;
-  }
-
-  // Часы-минуты времени будильника по дням недели
-  if (key == "AT") {
-    if (value) {
-      for (uint8_t i=0; i<7; i++) {      
-        str += "|" + String(i+1) + " " + String(alarmHour[i]) + " " + String(alarmMinute[i]);
-      }
-      value->set(str.substring(1));
-      return str.substring(1);
-    }
-    for (uint8_t i=0; i<7; i++) {      
-      str += "|AT:" + String(i+1) + " " + String(alarmHour[i]) + " " + String(alarmMinute[i]);
-    }
-    // Убрать первый '|'
-    return str.substring(1);
-  }
-
-  // Эффект применяемый в рассвете: Индекс в списке в приложении смартфона начинается с 1
-  if (key == "AE") {
-    if (value) {
-      value->set(alarmEffect);
-      return String(alarmEffect);
-    }
-    return str + "AE:" + String(alarmEffect);
   }
 
   if (key == "MX") {
@@ -4048,8 +3901,6 @@ void resetModes() {
 void resetModesExt() {
   resetModes();
   gamePaused = false;
-  set_isAlarming(false); 
-  set_isAlarmActive(false);
   set_manualMode(false);
   autoplayTimer = millis();
   set_autoplayTime(getAutoplayTime());  
@@ -4294,7 +4145,6 @@ void setCurrentTime(uint8_t hh, uint8_t mm, uint8_t ss, uint8_t dd, uint8_t nn, 
   init_time = true; refresh_time = false; ntp_cnt = 0;
   debug_hours = -1;  debug_mins = -1;
   rescanTextEvents();
-  calculateDawnTime();      
   #if (USE_E131 == 1)
     commandSetCurrentTime(hh,mm,ss,dd,nn,yy);
   #endif  
