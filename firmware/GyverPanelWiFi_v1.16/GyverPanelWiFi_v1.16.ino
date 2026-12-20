@@ -8,7 +8,7 @@
 // https://raw.githubusercontent.com/esp8266/esp8266.github.io/master/stable/package_esp8266com_index.json
 // https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-#define FIRMWARE_VER F("WiFiPanel v.1.16.104")
+#define FIRMWARE_VER F("WiFiPanel v.1.16.105")
 
 // -------------------------------------------------------------------------------------------------------
 // Версии (что нового): 
@@ -94,6 +94,7 @@
 
 #include "a_def_hard.h"     // Определение параметров матрицы, пинов подключения и т.п
 #include "panel_pins.h"
+#include "wall_packet.h"
 #include "a_def_soft.h"     // Определение параметров эффектов, переменных программы и т.п.
 
 #if (USE_MQTT == 1)
@@ -587,6 +588,7 @@ void loop() {
       process();
     } else {
       pollFollowerNtp();
+      renderPanelWallFollower();
     }
     sendPanelWall();
     #if (USE_E131 == 1)

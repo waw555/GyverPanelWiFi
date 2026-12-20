@@ -7,7 +7,7 @@ static bool wallSocket, wallFrameReady, wallDisplay, wallSeen;
 static uint32_t wallSession, wallSequence, wallReceivedAt, wallSentAt, wallAckAt;
 static uint32_t wallReceivedSession, wallReceivedSequence, wallAckSequence;
 static uint32_t wallFirstStateSequence;
-static uint8_t wallFrameEffect;
+static uint8_t wallFrameEffect, wallMirrorBrightness;
 static uint8_t wallLastKind = 255, wallLastEffect = 255, wallAppliedKind = 255, wallAppliedEffect = 255;
 static uint8_t wallRx[wallwire::headerSize + WALL_MAX_PIXELS * 3];
 static uint8_t wallTx[wallwire::headerSize + WALL_MAX_PIXELS * 3];
@@ -26,15 +26,13 @@ IPAddress panelWallPeer() {
                    EEPROMread(WALL_SETTINGS_ADDR + 4), EEPROMread(WALL_SETTINGS_ADDR + 5));
 }
 
+static constexpr uint8_t wallFrameModes[] = {MC_TRAIN, MC_AIRPLANE, MC_CARS, MC_CARS_2, MC_SNOWPLOW};
+
 static uint8_t wallEffectId(uint8_t mode) {
-  switch (mode) {
-    case MC_TRAIN: return 1;
-    case MC_AIRPLANE: return 2;
-    case MC_CARS: return 3;
-    case MC_CARS_2: return 4;
-    case MC_SNOWPLOW: return 5;
-    default: return 0;
+  for (uint8_t i = 0; i < sizeof(wallFrameModes); ++i) {
+    if (wallFrameModes[i] == mode) return i + 1;
   }
+  return 0;
 }
 
 bool panelWallEffectSupported(uint8_t mode) {
@@ -77,6 +75,51 @@ bool panelWallPeerConfirmed() {
   return wallSeen && millis() - (wallIsFollower(panelWallRole()) ? wallReceivedAt : wallAckAt) < 2000;
 }
 
+uint8_t panelWallBrightnessLimit() {
+  return wallIsFollower(panelWallRole()) && wallSeen && wallAppliedKind == wallwire::mirror
+      ? wallMirrorBrightness : 255;
+}
+
+void renderPanelWallFollower() {
+  if (wallSeen && wallAppliedKind == wallwire::mirror && !isTurnedOff) customRoutine(thisMode);
+}
+
+static bool applyWallMirror(const wallwire::Header &header, const uint8_t *data, size_t size, bool changed) {
+  const uint8_t special = data[0];
+  const bool text = header.effect == wallwire::textEffect;
+  if ((special != 255 && special >= MAX_SPEC_EFFECT) || (text && special != 255) ||
+      (!text && removedEffect(header.effect))) return false;
+
+  if (text) {
+    char input[wallwire::maxTextBytes + 1];
+    const size_t length = size - wallwire::mirrorFields;
+    memcpy(input, data + wallwire::mirrorFields, length);
+    input[length] = '\0';
+    if ((changed || thisMode != MC_TEXT || !standaloneText || fullTextFlag || syncText != input) &&
+        !startStandaloneText(String(input), -1)) return false;
+  } else if (changed || thisMode != header.effect ||
+             specialModeId != (special == 255 ? -1 : special)) {
+    resetModes();
+    overlayDelayed = false;
+    FastLED.clear();
+    specialMode = special != 255;
+    specialModeId = specialMode ? special : -1;
+    specialClock = special == 10;
+    set_isNightClock(special == 8);
+    set_thisMode(header.effect);
+    loadingFlag = true;
+    setTimersForMode(thisMode);
+    FastLED.setBrightness(specialMode ? data[1] : globalBrightness);
+  }
+
+  if (specialMode && specialBrightness != data[1]) FastLED.setBrightness(data[1]);
+  specialBrightness = data[1];
+  globalColor = uint32_t(data[2]) << 16 | uint32_t(data[3]) << 8 | data[4];
+  wallMirrorBrightness = header.brightness;
+  set_isTurnedOff(false);
+  return true;
+}
+
 uint8_t panelWallReportedKind() {
   return wallIsFollower(panelWallRole()) ? wallAppliedKind : wallLastKind;
 }
@@ -105,6 +148,7 @@ void pollPanelWall() {
   }
   if (wallIsFollower(role) && wallSeen && millis() - wallReceivedAt >= 2000) {
     wallSeen = false;
+    set_isTurnedOff(true);
     FastLED.clear(true);
     setPanelPower(false);
   }
@@ -136,17 +180,26 @@ void pollPanelWall() {
     if (header.type != wallwire::state) continue;
     if (header.kind == wallwire::frame &&
         (header.width != pWIDTH || header.height != pHEIGHT || !wallDimensions(pWIDTH, pHEIGHT) ||
-         (header.effect < 1 || header.effect > 5))) continue;
+         (header.effect < 1 || header.effect > sizeof(wallFrameModes)))) continue;
     if (header.session == wallReceivedSession && !wallwire::newer(header.sequence, wallReceivedSequence)) continue;
     const bool changed = !wallSeen || header.kind != wallAppliedKind ||
                          header.effect != wallAppliedEffect || header.session != wallReceivedSession;
+    if (header.kind == wallwire::mirror &&
+        !applyWallMirror(header, wallRx + wallwire::headerSize, size - wallwire::headerSize, changed)) continue;
     wallReceivedSession = header.session;
     wallReceivedSequence = header.sequence;
     wallReceivedAt = now;
     wallSeen = true;
     wallDisplay = true;
-    setPanelPower(header.kind == wallwire::frame);
+    const bool lit = header.kind == wallwire::frame || header.kind == wallwire::mirror;
+    set_isTurnedOff(!lit);
+    setPanelPower(lit);
     if (header.kind == wallwire::frame) {
+      if (changed || thisMode != wallFrameModes[header.effect - 1]) {
+        resetModes();
+        overlayDelayed = false;
+        set_thisMode(wallFrameModes[header.effect - 1]);
+      }
       const uint8_t *rgb = wallRx + wallwire::headerSize;
       for (uint8_t y = 0; y < header.height; ++y) {
         for (uint8_t x = 0; x < header.width; ++x, rgb += 3) {
@@ -154,7 +207,7 @@ void pollPanelWall() {
         }
       }
       FastLED.show(min(globalBrightness, header.brightness));
-    } else if (changed) {
+    } else if (changed && !lit) {
       FastLED.clear(true);
     }
     wallAppliedKind = header.kind;
@@ -172,10 +225,12 @@ void sendPanelWall() {
   if (!wallIsLeader(panelWallRole()) || !wallSocket) return;
   const uint32_t now = millis();
   const uint8_t effect = thisMode;
+  const size_t textBytes = thisMode == MC_TEXT && standaloneText ? standaloneTextBytes(syncText) : 0;
   const uint8_t kind = isTurnedOff ? wallwire::dark :
-      (panelWallRendering(effect) ? wallwire::frame : wallwire::solo);
-  // The SD-card build shifts local effect IDs. Frame IDs stay common on the wire.
-  const uint8_t wireEffect = kind == wallwire::frame ? wallEffectId(effect) : effect;
+      panelWallRendering(effect) ? wallwire::frame :
+      (!removedEffect(thisMode) || textBytes) ? wallwire::mirror : wallwire::solo;
+  const uint8_t wireEffect = kind == wallwire::frame ? wallEffectId(effect) :
+                             kind == wallwire::mirror && textBytes ? wallwire::textEffect : effect;
   const bool changed = kind != wallLastKind || wireEffect != wallLastEffect;
   if (kind == wallwire::frame && (!wallFrameReady || wallFrameEffect != effect)) return;
   if (!changed && (now - wallSentAt < (kind == wallwire::frame ? 32 : 250))) return;
@@ -189,9 +244,21 @@ void sendPanelWall() {
   const uint8_t width = kind == wallwire::frame ? panelWallPeerWidth() : 0;
   const uint8_t height = kind == wallwire::frame ? pHEIGHT : 0;
   const wallwire::Header header = {wallwire::state, kind, wireEffect, width, height,
-                                   panelOutputBrightness(), wallSession, ++wallSequence};
+                                   kind == wallwire::mirror ? globalBrightness : panelOutputBrightness(),
+                                   wallSession, ++wallSequence};
   wallwire::encode(wallTx, header);
-  wallSendDatagram(wallTx, wallwire::headerSize + uint16_t(width) * height * 3);
+  size_t payload = uint16_t(width) * height * 3;
+  if (kind == wallwire::mirror) {
+    uint8_t *data = wallTx + wallwire::headerSize;
+    data[0] = specialMode ? uint8_t(specialModeId) : 255;
+    data[1] = specialBrightness;
+    data[2] = globalColor >> 16;
+    data[3] = globalColor >> 8;
+    data[4] = globalColor;
+    memcpy(data + wallwire::mirrorFields, syncText.c_str(), textBytes);
+    payload = wallwire::mirrorFields + textBytes;
+  }
+  wallSendDatagram(wallTx, wallwire::headerSize + payload);
   wallFrameReady = false;
 }
 

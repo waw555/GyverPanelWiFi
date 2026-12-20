@@ -362,7 +362,7 @@ uint8_t currentEffectOutputScale() {
 }
 
 uint8_t panelOutputBrightness() {
-  const uint8_t ceiling = min(globalBrightness, FastLED.getBrightness());
+  const uint8_t ceiling = min(panelWallBrightnessLimit(), min(globalBrightness, FastLED.getBrightness()));
   return panelBrightnessProduct(ceiling, currentEffectOutputScale());
 }
 

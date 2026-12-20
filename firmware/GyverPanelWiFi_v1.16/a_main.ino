@@ -3888,12 +3888,11 @@ void setEffect(int16_t eff) {
   setTimersForMode(thisMode);  
   setIdleTimer();
 
-  putCurrentSpecMode(-1);
-  if (manualMode){
-    putCurrentManualMode(thisMode);
-  } else {
-    autoplayTimer = millis();
+  if (!wallIsFollower(panelWallRole())) {
+    putCurrentSpecMode(-1);
+    if (manualMode) putCurrentManualMode(thisMode);
   }
+  if (!manualMode) autoplayTimer = millis();
 
   gameDemo = true;
   gamePaused = false;

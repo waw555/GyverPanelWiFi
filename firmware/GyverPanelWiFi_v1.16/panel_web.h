@@ -229,7 +229,7 @@ function effectFlag(name,title){
 }
 function wallEffectOption(enabled){
   const label=document.createElement('label'), select=document.createElement('select');
-  select.append(new Option('Одна панель',0),new Option('Общее полотно',1));
+  select.append(new Option('Каждая панель отдельно',0),new Option('Общее полотно',1));
   select.value=+enabled;select.onchange=()=>settings.wall=+select.value===1;
   label.append('Воспроизведение ',select);$('knobs').append(label);
 }
@@ -542,7 +542,7 @@ wallFields.role.onchange=()=>{
   wallFields.peer.required=paired;
 };
 function showWallStatus(state){
-  const modes=['Одна панель','Общее полотно','Выключено'];
+  const modes=['Одна панель','Общее полотно','Выключено','Одинаковый эффект'];
   $('wallStatus').textContent=state.role===0?'':(state.confirmed?'Вторая панель на связи · '+modes[state.mode]:'Ожидание подтверждения от второй панели');
 }
 async function loadWall(){
