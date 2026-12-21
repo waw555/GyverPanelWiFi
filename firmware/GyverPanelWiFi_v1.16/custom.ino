@@ -803,8 +803,10 @@ void setTimersForMode(uint8_t aMode) {
       if (aMode == MC_ARKANOID) {
         effectTimer.setInterval(50);
         gameTimer.setInterval(efSpeed);  
-      } else if (aMode == MC_SINELON || aMode == MC_CONFETTI || aMode == MC_BPM) {
-        effectTimer.setInterval(13);
+      } else if (aMode == MC_CONFETTI) {
+        effectTimer.setInterval(2500 / legacyDemoTempo(aMode));
+      } else if (aMode == MC_SINELON || aMode == MC_BPM) {
+        effectTimer.setInterval(25);
       } else if (aMode == MC_TWINKLE2 || aMode == MC_SOFTTWINKLES) {
         effectTimer.setInterval(25);
       } else {

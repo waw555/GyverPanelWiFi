@@ -4135,7 +4135,29 @@ void addGlitter( fract8 chanceOfGlitter)
 
 // 55/55 «Конфетти 2» (MC_CONFETTI).
 // Случайные цветные точки вспыхивают на затухающем фоне.
-// Темп затухания и число добавляемых точек заданы алгоритмом. P1/P2 отсутствуют.
+// Keep the factory tempo at its existing value while allowing slower and faster motion.
+uint16_t legacyDemoTempo(uint8_t effect) {
+  const uint8_t speed = getEffectSpeedValue(effect);
+  if (speed <= D_EFFECT_SPEED) return 100 + (D_EFFECT_SPEED - speed) * 100 / D_EFFECT_SPEED;
+  return 100 - (speed - D_EFFECT_SPEED) * 70 / (255 - D_EFFECT_SPEED);
+}
+
+static uint32_t legacyDemoTime(uint8_t effect) {
+  static uint32_t previous, animationTime;
+  static uint8_t carry;
+  const uint32_t now = millis();
+  if (loadingFlag) {
+    previous = animationTime = now;
+    carry = 0;
+  }
+  const uint32_t step = min<uint32_t>(now - previous, 100) * legacyDemoTempo(effect) + carry;
+  animationTime += step / 100;
+  carry = step % 100;
+  previous = now;
+  return animationTime;
+}
+
+// Скорость меняет частоту появления искр. P1/P2 отсутствуют.
 void confettiRoutine()
 {
   if (loadingFlag) {
@@ -4154,40 +4176,31 @@ void confettiRoutine()
 
 // 52/52 «Синелон» (MC_SINELON).
 // Яркая точка движется по синусоиде и оставляет след.
-// Темп и затухание встроены. Отдельных P1/P2 нет.
-void sinelonRoutine()
-{
+// Скорость меняет темп движения. Отдельных P1/P2 нет.
+void sinelonRoutine() {
+  const uint32_t animationTime = legacyDemoTime(MC_SINELON);
+  const uint16_t pos = beatsin16(13, 0, NUM_LEDS - 1, millis() - animationTime);
+  static uint16_t previousPosition;
   if (loadingFlag) {
-    // modeCode = MC_RUBIK;
-    loadingFlag = false;     
-    FastLED.clear();    
-  }  
-
-  // do some periodic updates
-  EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
- /* // a colored dot sweeping back and forth, with fading trails
-  fadeToBlackBy( leds, NUM_LEDS, 20);
-  int pos = beatsin16( 13, 0, NUM_LEDS-1 );
-  leds[pos] += CHSV( gHue, 255, 192);*/
-    // a colored dot sweeping 
-  // back and forth, with 
-  // fading trails
-  fadeToBlackBy( leds, NUM_LEDS, 20);
-  int pos = beatsin16(13, 0, NUM_LEDS - 1);
-  static int prevpos = 0;
-  if( pos < prevpos ) { 
-    fill_solid( leds+pos, (prevpos-pos)+1, CHSV(gHue,220,255));
-  } else { 
-    fill_solid( leds+prevpos, (pos-prevpos)+1, CHSV( gHue,220,255));
+    loadingFlag = false;
+    previousPosition = pos;
+    FastLED.clear();
   }
-  prevpos = pos;
+
+  EVERY_N_MILLISECONDS(20) { ++gHue; }
+  fadeToBlackBy(leds, NUM_LEDS, 20);
+  const uint16_t first = min(pos, previousPosition), last = max(pos, previousPosition);
+  fill_solid(leds + first, last - first + 1, CHSV(gHue, 220, 255));
+  previousPosition = pos;
 }
 
 // 56/56 «Синелон 2» (MC_SINELON2).
 // Вариация синусоидально движущихся точек со световым следом.
-// Отдельных P1/P2 нет, траектория и темп заданы алгоритмом.
+// Скорость меняет темп движения. Отдельных P1/P2 нет.
 void sinelone2Routine()
 {
+  const uint32_t animationTime = legacyDemoTime(MC_SINELON2);
+  const uint32_t timebase = millis() - animationTime;
   if (loadingFlag) {
     // modeCode = MC_RUBIK;
     loadingFlag = false;     
@@ -4198,15 +4211,17 @@ void sinelone2Routine()
   EVERY_N_MILLISECONDS( 20 ) { gHue++; } // slowly cycle the "base color" through the rainbow
   // a colored dot sweeping back and forth, with fading trails
   fadeToBlackBy( leds, NUM_LEDS, 20);
-  int pos = beatsin16( 13, 0, NUM_LEDS-1 );
+  int pos = beatsin16(13, 0, NUM_LEDS - 1, timebase);
   leds[pos] += CHSV( gHue, 255, 192);
 }
 
 // 57/57 «Ритм» (MC_BPM).
 // Цветовые полосы пульсируют с заданным ритмом.
-// Частота пульсации и палитра заданы кодом. P1/P2 отсутствуют.
+// Скорость меняет частоту пульсации. P1/P2 отсутствуют.
 void bpmRoutine()
 {
+  const uint32_t animationTime = legacyDemoTime(MC_BPM);
+  const uint32_t timebase = millis() - animationTime;
   if (loadingFlag) {
     // modeCode = MC_RUBIK;
     loadingFlag = false;     
@@ -4218,7 +4233,7 @@ void bpmRoutine()
   // colored stripes pulsing at a defined Beats-Per-Minute (BPM)
   uint8_t BeatsPerMinute = 62;
   CRGBPalette16 palette = PartyColors_p;
-  uint8_t beat = beatsin8( BeatsPerMinute, 64, 255);
+  uint8_t beat = beatsin8(BeatsPerMinute, 64, 255, timebase);
   for( int i = 0; i < NUM_LEDS; i++) { //9948
     leds[i] = ColorFromPalette(palette, gHue+(i*2), beat-gHue+(i*10));
   }
@@ -4226,9 +4241,11 @@ void bpmRoutine()
 
 // 53/53 «Жонглер» (MC_JUGGLE).
 // Несколько цветных точек качаются с разными периодами.
-// Число точек и частоты заданы в коде. P1/P2 отсутствуют.
+// Скорость меняет общий темп восьми точек. P1/P2 отсутствуют.
 void juggleRoutine()
 {
+  const uint32_t animationTime = legacyDemoTime(MC_JUGGLE);
+  const uint32_t timebase = millis() - animationTime;
   if (loadingFlag) {
     // modeCode = MC_RUBIK;
     loadingFlag = false;     
@@ -4241,7 +4258,7 @@ void juggleRoutine()
   fadeToBlackBy( leds, NUM_LEDS, 20);
   uint8_t dothue = 0;
   for( int i = 0; i < 8; i++) {
-    leds[beatsin16( i+7, 0, NUM_LEDS-1 )] |= CHSV(dothue, 200, 255);
+    leds[beatsin16(i + 7, 0, NUM_LEDS - 1, timebase)] |= CHSV(dothue, 200, 255);
     dothue += 32;
   }
 }
@@ -4250,39 +4267,42 @@ void juggleRoutine()
 
 // 58/58 «Великолепие» (MC_PRIDE).
 // Медленно меняющийся градиент с волнами яркости.
-// Временные коэффициенты фиксированы, отдельных P1/P2 нет.
+// Скорость меняет темп цветовых волн. Отдельных P1/P2 нет.
 void prideRoutine()
 {
+  const uint32_t animationTime = legacyDemoTime(MC_PRIDE);
+  const bool starting = loadingFlag;
   if (loadingFlag) {
     // modeCode = MC_RUBIK;
     loadingFlag = false;     
     FastLED.clear();    
   }
 
-  pride();
+  pride(animationTime, starting);
 }
 
 // This function draws rainbows with an ever-changing,
 // widely-varying set of parameters.
-void pride() 
+void pride(uint32_t animationTime, bool starting)
 {
   static uint16_t sPseudotime = 0;
   static uint16_t sLastMillis = 0;
   static uint16_t sHue16 = 0;
  
-  uint8_t sat8 = beatsin88( 87, 220, 250);
-  uint8_t brightdepth = beatsin88( 341, 96, 224);
-  uint16_t brightnessthetainc16 = beatsin88( 203, (25 * 256), (40 * 256));
-  uint8_t msmultiplier = beatsin88(147, 23, 60);
+  const uint32_t timebase = millis() - animationTime;
+  uint8_t sat8 = beatsin88( 87, 220, 250, timebase);
+  uint8_t brightdepth = beatsin88( 341, 96, 224, timebase);
+  uint16_t brightnessthetainc16 = beatsin88( 203, (25 * 256), (40 * 256), timebase);
+  uint8_t msmultiplier = beatsin88(147, 23, 60, timebase);
 
   uint16_t hue16 = sHue16;//gHue * 256;
-  uint16_t hueinc16 = beatsin88(113, 1, 3000);
+  uint16_t hueinc16 = beatsin88(113, 1, 3000, timebase);
   
-  uint16_t ms = millis();
-  uint16_t deltams = ms - sLastMillis ;
+  uint16_t ms = animationTime;
+  uint16_t deltams = starting ? 0 : ms - sLastMillis;
   sLastMillis  = ms;
   sPseudotime += deltams * msmultiplier;
-  sHue16 += deltams * beatsin88( 400, 5,9);
+  sHue16 += deltams * beatsin88(400, 5, 9, timebase);
   uint16_t brightnesstheta16 = sPseudotime;
   
   for( uint16_t i = 0 ; i < NUM_LEDS; i++) {

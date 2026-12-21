@@ -111,12 +111,6 @@ static bool panelEffectUsesSpeed(uint8_t effect) {
     case MC_PACIFICA:
     case MC_SHADOWS:
     case MC_IMAGE:
-    case MC_SINELON:
-    case MC_SINELON2:
-    case MC_JUGGLE:
-    case MC_CONFETTI:
-    case MC_BPM:
-    case MC_PRIDE:
     case MC_TWINKLE2:
     case MC_SOFTTWINKLES:
     case MC_MOUNTAIN:
