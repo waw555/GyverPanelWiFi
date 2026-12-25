@@ -594,7 +594,7 @@ void saveDefaults() {
 // This effect has a separate record to keep the legacy EEPROM layout intact.
 static constexpr const char *extendedEffectPaths[] = {"/pyramid.cfg", "/tetris-rain.cfg", "/cars.cfg", "/holo-tunnel.cfg", "/running-ghost.cfg",
   "/window-eyes.cfg", "/window-eclipse.cfg", "/window-gates.cfg",
-  "/window-signal.cfg", "/window-heart.cfg", "/window-wave.cfg", "/butterfly.cfg", "/cars-2.cfg", "/snowplow.cfg", "/meteor.cfg"};
+  "/window-signal.cfg", "/window-heart.cfg", "/window-wave.cfg", "/butterfly.cfg", "/cars-2.cfg", "/snowplow.cfg", "/meteor.cfg", "/ufo.cfg"};
 static_assert(sizeof(extendedEffectPaths) / sizeof(*extendedEffectPaths) == MAX_EFFECT - MC_PYRAMID_3D,
               "Every extended effect needs a settings file");
 static uint8_t extendedEffectSettings[MAX_EFFECT - MC_PYRAMID_3D][5];

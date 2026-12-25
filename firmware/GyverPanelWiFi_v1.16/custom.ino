@@ -757,7 +757,7 @@ void setTimersForMode(uint8_t aMode) {
     effectTimer.setInterval(map8(getEffectSpeedValue(aMode), 33, 180));
   } else if (aMode == MC_NEON_WAVE || aMode == MC_ANALYZER || aMode == MC_CARS ||
              aMode == MC_HOLO_TUNNEL || aMode == MC_CARS_2 || aMode == MC_BUTTERFLY ||
-             aMode == MC_SNOWPLOW || aMode == MC_METEOR || isWindowEffect(aMode)) {
+             aMode == MC_SNOWPLOW || aMode == MC_METEOR || aMode == MC_UFO || isWindowEffect(aMode)) {
     effectTimer.setInterval(25);
   } else if (aMode == MC_RAINBOW) {
     const uint8_t speed = getEffectSpeedValue(aMode);

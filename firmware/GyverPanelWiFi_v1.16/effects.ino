@@ -457,7 +457,7 @@ static uint8_t effectPercent(uint8_t percent) {
 uint8_t defaultEffectSpeed(uint8_t mode) {
   switch (mode) {
     case MC_SNOW: return DEFAULT_SNOW_SPEED;
-    case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE: case MC_SNOWPLOW: case MC_METEOR:
+    case MC_BALL: case MC_RAINBOW: case MC_PAINTBALL: case MC_FIRE: case MC_SNOWPLOW: case MC_METEOR: case MC_UFO:
     case MC_MATRIX: case MC_MATRIX_LEGACY: case MC_STARS: case MC_STARS2: case MC_TRAFFIC:
     case MC_DAWN_ALARM: case MC_LIGHTERS2: case MC_LIGHTERS3: case MC_TWINKLE:
     case MC_CHRISTMAS_TREE: case MC_TENNIS_DEMO: case MC_NEON_TORUS: case MC_NEON_WAVE:
@@ -497,7 +497,7 @@ uint8_t defaultEffectContrast(uint8_t mode) {
   if (mode == MC_SNOW) return DEFAULT_SNOW_CONTRAST;
   if (mode == MC_CIRCUS_MARQUEE) return 108;
   if (mode == MC_PYRAMID_3D || mode == MC_TETRIS_RAIN) return 133;
-  if (mode == MC_NEON_WAVE || mode == MC_SNOWPLOW || mode == MC_METEOR) return 133;
+  if (mode == MC_NEON_WAVE || mode == MC_SNOWPLOW || mode == MC_METEOR || mode == MC_UFO) return 133;
   if (mode == MC_CARDIOGRAM_LEGACY || isNewPanelEffect(mode) || (mode >= MC_CUBE_3D && mode <= MC_AIRPLANE)) return 133;
   if (mode == MC_STARS2) return 157;
   if (mode == MC_FIREWORKS_XY || mode == MC_FIREWORKS_GLITTER || mode == MC_FIREWORKS_VOLLEY) return 255;
@@ -4665,7 +4665,7 @@ void processImportedEffect(uint8_t mode) {
     renderMeteor();
     return;
   }
-  if (mode == MC_SNOWPLOW) {
+  if (mode == MC_SNOWPLOW || mode == MC_UFO) {
     renderPanelTravel(mode);
     return;
   }
